@@ -1,10 +1,10 @@
-import { SFX } from './audio.js';
-import { activeWeapon, dashCooldown } from './content.js';
-import { TILE, FINAL_DEPTH, clamp, dist, rand, randInt } from './util.js';
+import { SFX } from './audio.js?v=3';
+import { activeWeapon, dashCooldown } from './content.js?v=3';
+import { TILE, clamp, dist, rand, randInt } from './util.js?v=3';
 import {
   collidesWorld, getNavigation, hasLineOfSight, isPointSolid, makeEnemy, moveWithCollision,
-  spawnLootAt, tileIndex, tilePoint
-} from './world.js';
+  nearestWalkablePoint, spawnLootAt, tileIndex, tilePoint, updateFloorClearance
+} from './world.js?v=3';
 
 const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -17,6 +17,17 @@ function pointToSegment(px, py, x1, y1, x2, y2) {
 }
 
 export function createCombat(game, { particles, floatText, toast, refreshHud, gameOver }) {
+  function checkClearance() {
+    const floor = game.curFloor;
+    const previous = floor.initialFoes;
+    if (updateFloorClearance(floor)) {
+      SFX.unlock();
+      game.shake = 5;
+      toast('THE GRATE OPENS', 'Stairs to Floor -' + (floor.depth + 1) + ' are unlocked.');
+    }
+    if (previous !== floor.initialFoes) refreshHud();
+  }
+
   function damagePlayer(amount, source, backfire = false) {
     const p = game.player;
     if (game.mode !== 'play' || (!backfire && (p.invuln > 0 || p.dashTime > 0))) return false;
@@ -67,7 +78,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
     const f = game.curFloor;
     const candidate = { x: enemy.x + rand(-spread, spread), y: enemy.y + rand(-spread, spread) };
     const position = collidesWorld(f, candidate.x, candidate.y, 8)
-      ? tilePoint(f, tileIndex(f, enemy)) : candidate;
+      ? nearestWalkablePoint(f, candidate) : candidate;
     f.enemies.push(makeEnemy(type, position, f.depth, false, mini));
   }
 
@@ -82,7 +93,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
       spawnNearEnemy('sludge', enemy, 8, true);
       floatText(enemy.x, enemy.y - 16, 'SPLIT!', '#6eff54');
     }
-    const position = collidesWorld(f, enemy.x, enemy.y, 4) ? tilePoint(f, tileIndex(f, enemy)) : enemy;
+    const position = collidesWorld(f, enemy.x, enemy.y, 4) ? nearestWalkablePoint(f, enemy) : enemy;
     const { x, y } = position;
     const multiplier = p.buff?.id === 'eclipse' ? 2 : 1;
     const total = (enemy.coins + enemy.stolenCoins) * multiplier;
@@ -97,12 +108,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
     else if (roll < 0.21) f.pickups.push({ kind: 'vial', x, y, bob: 0 });
     else if (roll < (p.headgear === 'hat' ? 0.34 : 0.27)) spawnLootAt(f.pickups, x, y, f.depth, p.headgear, true);
 
-    if (enemy.isInitial && --f.initialFoes === 0 && f.depth < FINAL_DEPTH) {
-      f.stairsOpen = true;
-      SFX.unlock();
-      game.shake = 5;
-      toast('STAIRS UNLOCKED!', 'The iron grate opened. Descend to Floor -' + (f.depth + 1) + '.');
-    }
+    checkClearance();
     refreshHud();
   }
 
@@ -119,7 +125,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
     enemy.hp -= damage;
     enemy.hurtFlash = 0.14;
     if (burn > 0) enemy.burnT = Math.max(enemy.burnT, burn);
-    // Give flying enemies knockback only if their new position stays visible.
+    // Knockback respects the same walls as movement.
     moveWithCollision(game.curFloor, enemy, kx * 0.06, ky * 0.06, enemy.size * 0.35);
     SFX.hit();
     game.hitStop = Math.max(game.hitStop, crit ? 0.038 : 0.018);
@@ -169,7 +175,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
   function meleeAttack(w, angle, critChance, multiplier) {
     const p = game.player;
     const f = game.curFloor;
-    SFX[w.id]();
+    SFX[w.sound || w.id]();
     if (w.dashStep) moveWithCollision(f, p, p.fx * w.dashStep, p.fy * w.dashStep, 6.2);
     if (w.heatPerSwing) p.heat = Math.min(100, p.heat + w.heatPerSwing);
     game.slashes.push({ x: p.x, y: p.y, angle, arc: w.arc, range: w.range, color: w.color, life: 0.14, maxLife: 0.14 });
@@ -181,6 +187,11 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
       if (d >= 14 && Math.abs(angleDiff(angleTo(p, e), angle)) > w.arc * 0.58) continue;
       const critical = Math.random() < critChance;
       const fireWeakness = w.id === 'flame' && e.type === 'mummy' ? 1.8 : 1;
+      if (w.breaksShield && e.shieldUp) {
+        e.shieldUp = false;
+        e.stateT = 2.3;
+        floatText(e.x, e.y - 18, 'GUARD BROKEN', w.color);
+      }
       damageEnemy(e, w.dmg * multiplier * (critical ? 1.65 : 1) * fireWeakness, p.fx * w.knock, p.fy * w.knock, critical, w.burn);
     }
 
@@ -283,9 +294,16 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
 
     const critical = Math.random() < chance;
     const damage = w.dmg * multiplier * (critical ? 1.6 : 1);
-    if (w.id === 'bow') {
-      SFX.arrow();
-      firePlayerShot(angle, w.speed, { kind: 'arrow', dmg: damage, critical, pierce: w.pierce, bounces: w.bounces, color: w.color, life: 1.4 });
+    if (w.type === 'ranged') {
+      SFX[w.sound]();
+      const shots = w.shots || 1;
+      for (let shot = 0; shot < shots; shot++) {
+        const spread = (shot - (shots - 1) / 2) * (w.spread || 0);
+        firePlayerShot(angle + spread, w.speed, {
+          kind: w.projectile, dmg: damage, critical, pierce: w.pierce,
+          bounces: w.bounces, slow: w.slow, color: w.color, life: 1.4
+        });
+      }
     } else if (w.id === 'colt') {
       p.coltAmmo--;
       SFX.colt();
@@ -322,7 +340,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
     const angle = angleTo(e, p);
     const radius = e.size * 0.38;
     const visible = hasLineOfSight(f, e.x, e.y, p.x, p.y);
-    const route = e.ai !== 'bat' && !hasLineOfSight(f, e.x, e.y, p.x, p.y, radius);
+    const route = !hasLineOfSight(f, e.x, e.y, p.x, p.y, radius);
     if (Math.abs(p.x - e.x) > 3) e.facing = p.x >= e.x ? 1 : -1;
     let speed = e.spd;
     let heading = angle;
@@ -338,7 +356,63 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
         }
         break;
       case 'bat':
-        heading += Math.sin(e.animT * 7 + e.x * 0.01) * 0.9;
+        if (!route) heading += Math.sin(e.animT * 7 + e.x * 0.01) * 0.9;
+        break;
+      case 'arbalist':
+        if (e.state === 'aiming') {
+          speed = 0;
+          if ((e.stateT -= dt) <= 0) {
+            enemyShot(e, Math.atan2(e.telegraphY - e.y, e.telegraphX - e.x), 285, 'bolt', '#c5b489');
+            e.state = 'chase';
+            e.atkCd = 2.2;
+          }
+        } else if (visible && d < 200 && e.atkCd <= 0) {
+          e.state = 'aiming';
+          e.stateT = 0.75;
+          e.telegraphX = p.x;
+          e.telegraphY = p.y;
+          speed = 0;
+        } else if (visible && d < 85) {
+          heading += Math.PI;
+          followRoute = false;
+        }
+        break;
+      case 'spitter':
+        if (visible && d < 145) speed *= 0.35;
+        if (visible && d < 180 && e.atkCd <= 0) {
+          e.atkCd = 2.6;
+          for (const spread of [-0.22, 0, 0.22]) enemyShot(e, angle + spread, 125, 'venom', '#9baf66');
+        }
+        break;
+      case 'wraith':
+        if (e.state === 'materializing') {
+          speed = 0;
+          if ((e.stateT -= dt) <= 0) e.state = 'chase';
+        } else if (visible && d > 55 && d < 165 && e.atkCd <= 0) {
+          e.atkCd = 3.4;
+          const side = Math.sin(e.animT) >= 0 ? 1 : -1;
+          const x = p.x + Math.cos(angle + side * Math.PI / 2) * 43;
+          const y = p.y + Math.sin(angle + side * Math.PI / 2) * 43;
+          if (!collidesWorld(f, x, y, radius) && hasLineOfSight(f, p.x, p.y, x, y)) {
+            particles(e.x, e.y, '#929f9e', 10, 60);
+            e.x = x;
+            e.y = y;
+            e.state = 'materializing';
+            e.stateT = 0.55;
+            speed = 0;
+            particles(x, y, '#c8d1c9', 12, 65);
+          }
+        }
+        break;
+      case 'cultist':
+        if (visible && d < 145) speed = 0;
+        if (visible && d < 195 && e.atkCd <= 0) {
+          e.atkCd = 3.2;
+          game.hexes.push({ x: p.x, y: p.y, r: 25, life: 0.95, maxLife: 0.95, dmg: e.dmg, ownerName: e.name });
+          e.state = 'invoking';
+          e.stateT = 0.95;
+        }
+        if (e.state === 'invoking' && (e.stateT -= dt) <= 0) e.state = 'chase';
         break;
       case 'ranged':
       case 'warlock':
@@ -473,7 +547,8 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
           heading = angleTo(e, target);
         }
       }
-      const hit = moveWithCollision(f, e, Math.cos(heading) * speed * dt, Math.sin(heading) * speed * dt, radius, e.ai === 'bat');
+      if (e.slowT > 0) speed *= 0.45;
+      const hit = moveWithCollision(f, e, Math.cos(heading) * speed * dt, Math.sin(heading) * speed * dt, radius);
       if (hit && e.type === 'minotaur' && e.state === 'lunge') {
         e.state = 'stunned';
         e.stateT = 1.5;
@@ -518,6 +593,10 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
       }
 
       e.animT += dt;
+      e.slowT = Math.max(0, (e.slowT || 0) - dt);
+      if (collidesWorld(f, e.x, e.y, e.size * 0.38)) {
+        Object.assign(e, nearestWalkablePoint(f, e, e.size * 0.38));
+      }
       e.hurtFlash -= dt;
       e.atkCd -= dt;
       if (e.burnT > 0) {
@@ -542,6 +621,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
         }
       }
     }
+    checkClearance();
   }
 
   function updateProjectiles(dt) {
@@ -588,6 +668,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
           if (e.hp <= 0 || shot.hit.has(e) || dist(x, y, e.x, e.y) >= e.size * 0.55 + 4 ||
               !hasLineOfSight(f, x, y, e.x, e.y)) continue;
           shot.hit.add(e);
+          if (shot.slow) e.slowT = Math.max(e.slowT || 0, shot.slow);
           damageEnemy(e, shot.dmg, shot.vx * 0.28, shot.vy * 0.28, shot.critical);
           if (--shot.pierce <= 0) {
             shots.splice(i, 1);
@@ -595,7 +676,8 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
           }
         }
       } else if (dist(x, y, p.x, p.y) < 9 && hasLineOfSight(f, x, y, p.x, p.y)) {
-        damagePlayer(shot.dmg, shot.ownerName);
+        const damaged = damagePlayer(shot.dmg, shot.ownerName);
+        if (damaged && shot.kind === 'venom') p.slowTimer = Math.max(p.slowTimer, 1.8);
         particles(x, y, shot.color, 7, 80);
         shots.splice(i, 1);
         if (game.mode !== 'play') return;
@@ -603,5 +685,21 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
     }
   }
 
-  return { attack, dash, damageEnemy, damagePlayer, updateEnemies, updateProjectiles };
+  function updateHexes(dt) {
+    const f = game.curFloor;
+    const p = game.player;
+    for (let i = game.hexes.length - 1; i >= 0; i--) {
+      const hex = game.hexes[i];
+      hex.life -= dt;
+      if (hex.life > 0) continue;
+      game.hexes.splice(i, 1);
+      particles(hex.x, hex.y, '#ad5738', 20, 110);
+      SFX.flame();
+      if (p.buff?.id !== 'phase' && dist(p.x, p.y, hex.x, hex.y) < hex.r + 4 &&
+          hasLineOfSight(f, hex.x, hex.y, p.x, p.y)) damagePlayer(hex.dmg, hex.ownerName);
+      if (game.mode !== 'play') return;
+    }
+  }
+
+  return { attack, dash, damageEnemy, damagePlayer, updateEnemies, updateProjectiles, updateHexes };
 }

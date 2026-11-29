@@ -1,5 +1,5 @@
-import { ENEMY_TYPES } from './content.js';
-import { TILE, FINAL_DEPTH, clamp, dist, pick, rand, randInt } from './util.js';
+import { ENEMY_TYPES, WEAPONS } from './content.js?v=3';
+import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=3';
 
 export const T = { WALL: 0, FLOOR: 1, PILLAR: 2, BAR: 3, FIRE: 4, DOWN: 5, UP: 6, BOARD: 7 };
 const WALKABLE = new Set([T.FLOOR, T.DOWN, T.UP]);
@@ -174,10 +174,19 @@ export function generateDungeonFloor(depth, headgear) {
     spawnLootAt(pickups, point.x, point.y, depth, headgear, true);
   }
 
+  const introducedWeapon = { 2: 'warhammer', 3: 'crossbow', 4: 'halberd', 5: 'frost' }[depth];
+  if (introducedWeapon) {
+    const position = spawnTiles.find(point => dist(point.x, point.y, spawnUp.x, spawnUp.y) > TILE * 4 &&
+      !pickups.some(item => item.x === point.x && item.y === point.y));
+    if (position) pickups.push({ kind: 'weapon', weaponId: introducedWeapon, ...position, bob: 0 });
+  }
+
   if (isVault) {
     enemies.push(makeEnemy('lich', center(end.cx - 1, end.cy), depth, true));
     enemies.push(makeEnemy('minotaur', center(end.cx + 1, end.cy), depth, true));
   }
+  const introducedEnemy = { 2: 'crossbowman', 3: 'spitter', 4: 'wraith', 6: 'cultist' }[depth];
+  if (introducedEnemy) enemies.push(makeEnemy(introducedEnemy, enemyTiles[0], depth, true));
   const targetInitial = Math.min(13, 4 + depth);
   const eligible = enemyTiles.filter(site => !enemies.some(enemy => site.x === enemy.x && site.y === enemy.y));
   const distant = eligible.filter(site => dist(site.x, site.y, stairsUpPos.x, stairsUpPos.y) >= TILE * 4.5);
@@ -218,7 +227,7 @@ export function makeEnemy(type, { x, y }, depth, isInitial = false, isMini = fal
     size: isMini ? 11 : def.size,
     isMini, isInitial,
     facing: 1, state: 'idle', stateT: rand(0.4, 1.4), atkCd: rand(0.5, 1.3),
-    hurtFlash: 0, burnT: 0, burnTick: 0, shieldUp: false, stolenCoins: 0,
+    hurtFlash: 0, burnT: 0, burnTick: 0, slowT: 0, shieldUp: false, stolenCoins: 0,
     telegraphX: 0, telegraphY: 0, animT: rand(0, 10)
   };
 }
@@ -231,9 +240,11 @@ export function spawnLootAt(pickups, x, y, depth, headgear, forceEquipment = fal
     const equipment = Math.random();
     const position = { x, y, bob: rand(0, 6) };
     if (equipment < rareChance) {
-      pickups.push({ kind: 'weapon', weaponId: pick(['laser', 'flame', 'colt', 'katana']), ...position });
+      const rare = ['laser', 'flame', 'colt', 'katana', 'frost'].filter(id => (WEAPONS[id].minFloor || 1) <= depth);
+      pickups.push({ kind: 'weapon', weaponId: pick(rare), ...position });
     } else if (equipment < 0.62) {
-      pickups.push({ kind: 'weapon', weaponId: pick(['katana', 'bow', 'colt', 'flame', 'sword']), ...position });
+      const common = Object.keys(WEAPONS).filter(id => id !== 'laser' && (WEAPONS[id].minFloor || 1) <= depth);
+      pickups.push({ kind: 'weapon', weaponId: pick(common), ...position });
     } else if (equipment < 0.82) {
       pickups.push({ kind: 'gear', gearId: pick(['helmet', 'hood', 'hat']), ...position });
     } else {
@@ -265,12 +276,31 @@ export function collidesWorld(floor, x, y, radius) {
          isTileSolid(floor, x2, y1) || isTileSolid(floor, x2, y2);
 }
 
-export function moveWithCollision(floor, entity, dx, dy, radius, flies = false) {
-  if (flies) {
-    entity.x = clamp(entity.x + dx, TILE * 1.4, (floor.w - 1.4) * TILE);
-    entity.y = clamp(entity.y + dy, TILE * 2.2, (floor.h - 1.4) * TILE);
-    return false;
+export function nearestWalkablePoint(floor, point, radius = 9) {
+  let nearest = floor.spawnUp;
+  let best = Infinity;
+  for (let y = 0; y < floor.h; y++) {
+    for (let x = 0; x < floor.w; x++) {
+      if (isTileSolid(floor, x, y)) continue;
+      const candidate = center(x, y);
+      const distance = dist(point.x, point.y, candidate.x, candidate.y);
+      if (distance < best && !collidesWorld(floor, candidate.x, candidate.y, radius)) {
+        nearest = candidate;
+        best = distance;
+      }
+    }
   }
+  return nearest;
+}
+
+export function updateFloorClearance(floor) {
+  floor.initialFoes = floor.enemies.filter(enemy => enemy.isInitial && enemy.hp > 0).length;
+  const opened = floor.depth > 0 && floor.depth < FINAL_DEPTH && !floor.stairsOpen && floor.initialFoes === 0;
+  if (opened) floor.stairsOpen = true;
+  return opened;
+}
+
+export function moveWithCollision(floor, entity, dx, dy, radius) {
   let hitWall = false;
   const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / (TILE / 2)));
   for (let i = 0; i < steps; i++) {

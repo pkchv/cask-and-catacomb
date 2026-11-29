@@ -1,6 +1,6 @@
 # Cask & Catacomb — Descent to -10
 
-A pixel-art roguelike that starts in a tavern with two cats. Fight through nine procedurally generated floors, steal the Clockwork Astral Reliquary from the vault on Floor -10, and climb back to the Tavern. The return trip brings faster shadow respawns and a 5,000-coin bounty if you make it home.
+A dark fantasy pixel-art roguelike that starts in a tavern with two cats. Fight through nine procedurally generated floors, steal the Clockwork Astral Reliquary from the vault on Floor -10, and climb back to the Tavern. The return trip brings faster shadow respawns and a 5,000-coin bounty if you make it home.
 
 ## Controls
 
@@ -12,7 +12,15 @@ A pixel-art roguelike that starts in a tavern with two cats. Fight through nine 
 | Interact | E or Enter | USE |
 | Swap weapons | Q | SWAP |
 
+Each floor unlocks after its original wardens die. Shadow respawns and summoned minions do not relock the stairs. Bats follow the open corridors, and embedded enemies recover to a valid floor position.
+
 The barkeep heals you, and cats offer health or coins. Red arrows point toward a defender needed to open the stairs. The gold arrow leads down or to the Reliquary, and the cyan arrow leads up during the escape. High scores stay in the current browser.
+
+## Arms and encounters
+
+Ten weapons include a shield-breaking Warhammer, the long-reach Black Halberd, a Repeater that fires three bolts, and the Rime Staff, whose shards slow enemies. Floors -2 through -5 each place one of these weapons in the dungeon.
+
+Eighteen enemy types include Grave Arbalists with telegraphed bolts, Plague Crawlers with slowing venom, Ash Wraiths that blink and then materialize, and Cinder Acolytes that mark the ground before a curse strikes.
 
 ## Run locally
 
@@ -23,6 +31,8 @@ python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
 The game uses native JavaScript modules, Canvas and Web Audio. No build or package installation is required. For GitHub Pages, publish the root of `main`. All runtime file links are relative to the project root.
+
+Run the progression regression checks with `node --test tests/progression.test.mjs`. They cover seeded floor reachability, bat navigation through corridors, recovery from solid tiles, and clearing the last warden while shadow enemies remain.
 
 ## Add content
 

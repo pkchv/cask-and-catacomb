@@ -52,6 +52,18 @@ export const SFX = {
     this.noise(0.11, 0.13, 800, 3200);
     this.tone('triangle', 320, 120, 0.1, 0.09);
   },
+  hammer() {
+    this.noise(0.2, 0.19, 100, 1400);
+    this.tone('triangle', 120, 35, 0.22, 0.19);
+  },
+  crossbow() {
+    this.noise(0.06, 0.12, 800, 3000);
+    this.tone('triangle', 270, 95, 0.12, 0.1);
+  },
+  frost() {
+    this.tone('sine', 1500, 620, 0.2, 0.1);
+    this.noise(0.14, 0.06, 2500, 6000);
+  },
   katana() {
     this.noise(0.08, 0.12, 1800, 7000);
     this.tone('sine', 1100, 420, 0.09, 0.11);

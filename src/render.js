@@ -1,7 +1,7 @@
-import { activeWeapon, HEADGEAR, WEAPONS } from './content.js';
-import { SPRITES } from './sprites.js';
-import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js';
-import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js';
+import { activeWeapon, HEADGEAR, WEAPONS } from './content.js?v=3';
+import { SPRITES } from './sprites.js?v=3';
+import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=3';
+import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=3';
 
 export function createRenderer(canvas) {
   const viewport = canvas.parentElement;
@@ -176,6 +176,20 @@ export function createRenderer(canvas) {
       ctx.stroke();
       circle('#8224d273', spawner.x, spawner.y, 7);
     }
+    for (const hex of game.hexes) {
+      const progress = 1 - hex.life / hex.maxLife;
+      circle('rgba(141,50,30,' + (0.1 + progress * 0.3) + ')', hex.x, hex.y, hex.r);
+      ctx.strokeStyle = '#bd8060';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(hex.x, hex.y, hex.r, 0, Math.PI * 2);
+      ctx.moveTo(hex.x - 5, hex.y - 5);
+      ctx.lineTo(hex.x + 5, hex.y + 5);
+      ctx.moveTo(hex.x + 5, hex.y - 5);
+      ctx.lineTo(hex.x - 5, hex.y + 5);
+      ctx.stroke();
+      circle('#c79467', hex.x, hex.y, 2 + progress * 6);
+    }
     for (const prop of floor.props) {
       if (prop.hp > 0) drawSprite(prop.type, prop.x, prop.y);
     }
@@ -230,7 +244,7 @@ export function createRenderer(canvas) {
       const s = enemy.size;
       shadow(enemy.x, enemy.y + s * 0.42, s * 0.45, s * 0.2);
 
-      if (enemy.state === 'telegraph') {
+      if (enemy.state === 'telegraph' || enemy.state === 'aiming') {
         ctx.strokeStyle = '#ff3a4ac7';
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -250,11 +264,17 @@ export function createRenderer(canvas) {
       ctx.save();
       ctx.translate(Math.floor(enemy.x), Math.floor(enemy.y + bob));
       ctx.scale(enemy.facing, 1);
+      if (enemy.state === 'materializing') ctx.globalAlpha = 0.45;
       if (enemy.hurtFlash > 0) ctx.filter = 'brightness(2.5)';
       drawSprite(sprite, 0, 0, s);
       ctx.restore();
 
       if (enemy.shieldUp) outline('#9cd2ff', enemy.x - 9, enemy.y - 9, 18, 18);
+      if (enemy.slowT > 0) {
+        rect('#9bbfc8', enemy.x - 7, enemy.y + s / 2 + 1, 4, 1);
+        rect('#9bbfc8', enemy.x + 3, enemy.y + s / 2 + 1, 4, 1);
+      }
+      if (enemy.isInitial) rect('#b57a58', enemy.x - 1, enemy.y - s / 2 - 9, 2, 2);
       if (enemy.state === 'stunned') {
         const spin = Math.cos(time * 8) * 9;
         rect('#ffe152', enemy.x - spin - 1.5, enemy.y - 14, 3, 3);
@@ -321,9 +341,12 @@ export function createRenderer(canvas) {
       ctx.save();
       ctx.translate(shot.x, shot.y);
       ctx.rotate(shot.kind === 'bone' ? shot.rot || 0 : Math.atan2(shot.vy, shot.vx));
-      if (shot.kind === 'arrow') {
+      if (shot.kind === 'arrow' || shot.kind === 'bolt') {
         rect(shot.color, -6, -1.5, 12, 3);
         rect('#fff', 3, -2, 3, 4);
+      } else if (shot.kind === 'frost') {
+        rect(shot.color, -5, -1, 10, 2);
+        rect('#dde5df', 0, -3, 3, 6);
       } else if (shot.kind === 'bone') {
         rect(shot.color, -4, -1.5, 8, 3);
         rect(shot.color, -5, -2.5, 2, 5);
@@ -339,7 +362,7 @@ export function createRenderer(canvas) {
       ctx.globalAlpha = clamp(particle.life / particle.maxLife, 0, 1);
       rect(particle.color, Math.floor(particle.x), Math.floor(particle.y), particle.size, particle.size);
     }
-    ctx.font = 'bold 7px "Press Start 2P", monospace';
+    ctx.font = '12px "VT323", monospace';
     ctx.textAlign = 'center';
     for (const label of game.floatingTexts) {
       ctx.globalAlpha = clamp(label.life / label.maxLife, 0, 1);

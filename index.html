@@ -8,9 +8,9 @@
   <link rel="icon" href="data:,">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./style.css?v=2">
-  <script type="module" src="./src/game.js?v=2"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=VT323&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./style.css?v=3">
+  <script type="module" src="./src/game.js?v=3"></script>
 </head>
 <body>
   <main id="game-root">
@@ -24,7 +24,7 @@
         </div>
         <div id="floorBadge" class="hud-panel floor-badge">
           <div id="floorTitle">TAVERN (0)</div>
-          <div id="floorSub">SAFE HUB</div>
+          <div id="floorSub">SANCTUARY</div>
         </div>
         <div class="hud-panel score-panel">
           <div class="coin-line">COINS: <span id="coinText">0</span></div>
@@ -62,27 +62,26 @@
         <div id="joystickBase"><div id="joystickKnob"></div></div>
       </div>
       <div id="actionCluster">
-        <button id="btnSwap" class="act-btn" type="button" aria-label="Swap weapon">SWAP</button>
+        <button id="btnSwap" class="act-btn" type="button" aria-label="Swap weapon">ARMS</button>
         <button id="btnInteract" class="act-btn" type="button" aria-label="Interact">USE</button>
         <button id="btnDash" class="act-btn" type="button" aria-label="Dash">
           <span>DASH</span><span id="dashCooldownOverlay"></span>
         </button>
-        <button id="btnAttack" class="act-btn" type="button" aria-label="Attack">ATK</button>
+        <button id="btnAttack" class="act-btn" type="button" aria-label="Attack">STRIKE</button>
       </div>
     </div>
 
     <div id="titleOverlay" class="overlay-screen">
       <section class="overlay-card" aria-labelledby="gameTitle">
-        <h1 id="gameTitle" class="game-logo">CASK &amp; CATACOMB<br>DESCENT TO -10</h1>
-        <p class="game-subtitle">Dark Fantasy &bull; Steampunk &bull; Sci-Fi Roguelike</p>
+        <h1 id="gameTitle" class="game-logo">CASK <small>&amp;</small><br>CATACOMB</h1>
+        <p class="game-subtitle">DESCENT TO &minus;10</p>
         <ul class="feature-box">
-          <li>Start in the cozy <strong>Tavern</strong> and pet the cats for luck and healing.</li>
-          <li>Clear the floor's defenders to open the stairs. Watch for shadow respawns.</li>
-          <li>Steal the <strong>Clockwork Astral Reliquary</strong> on Floor -10 and bring it back for a <strong>5,000-coin bounty</strong>.</li>
-          <li>Wield swords, katanas, magic bows, revolvers and <strong>Stray Lasers</strong>. Watch for backfires!</li>
+          <li>Ten floors lie beneath the Tavern. Slay their wardens to open the stairs.</li>
+          <li>Take the <strong>Clockwork Astral Reliquary</strong> from Floor &minus;10. Return alive for <strong>5,000 gold</strong>.</li>
+          <li>Find arms and sorcery below. The barkeep and his cats offer healing.</li>
         </ul>
         <div class="stat-tile title-score">
-          <div class="stat-k">TAVERN HIGH SCORE</div>
+          <div class="stat-k">THE TAVERN LEDGER</div>
           <div id="titleBestScore" class="stat-v">0 COINS</div>
         </div>
         <button id="btnStartGame" class="primary-btn" type="button">ENTER THE TAVERN</button>
@@ -102,7 +101,7 @@
           <div class="stat-tile"><div class="stat-k">FOES SLAIN</div><div id="endKills" class="stat-v"></div></div>
         </div>
         <div id="endNote" class="feature-box"></div>
-        <button id="btnPlayAgain" class="primary-btn" type="button">PLAY AGAIN</button>
+        <button id="btnPlayAgain" class="primary-btn" type="button">RISE AGAIN</button>
       </section>
     </div>
   </main>

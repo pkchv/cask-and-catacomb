@@ -1,13 +1,13 @@
-import { SFX } from './audio.js';
-import { createCombat } from './combat.js';
-import { WEAPONS, HEADGEAR, MAGIC_BONUSES, activeWeapon, dashCooldown } from './content.js';
-import { bindInputs } from './input.js';
-import { createRenderer } from './render.js?v=2';
-import { buildAllSprites } from './sprites.js';
-import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js';
+import { SFX } from './audio.js?v=3';
+import { createCombat } from './combat.js?v=3';
+import { WEAPONS, HEADGEAR, MAGIC_BONUSES, activeWeapon, dashCooldown } from './content.js?v=3';
+import { bindInputs } from './input.js?v=3';
+import { createRenderer } from './render.js?v=3';
+import { buildAllSprites } from './sprites.js?v=3';
+import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=3';
 import {
   createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth
-} from './world.js';
+} from './world.js?v=3';
 
 const ui = Object.fromEntries([
   'gameCanvas', 'hud', 'touchControls', 'titleOverlay', 'endOverlay',
@@ -26,7 +26,7 @@ const game = {
   floors: [], curFloor: null, player: null,
   camX: 0, camY: 0,
   floatingTexts: [], particles: [], slashes: [], beams: [], projectiles: [],
-  puddles: [], spawners: [], horrorEyes: []
+  puddles: [], hexes: [], spawners: [], horrorEyes: []
 };
 
 const combat = createCombat(game, {
@@ -91,7 +91,7 @@ function enterFloor(depth, ascending) {
   game.maxDepth = Math.max(game.maxDepth, depth);
   game.floors[depth] ??= depth === 0 ? createTavernFloor() : generateDungeonFloor(depth, p.headgear);
   const f = game.curFloor = game.floors[depth];
-  for (const group of ['projectiles', 'puddles', 'slashes', 'beams', 'spawners', 'particles', 'floatingTexts', 'horrorEyes']) {
+  for (const group of ['projectiles', 'puddles', 'hexes', 'slashes', 'beams', 'spawners', 'particles', 'floatingTexts', 'horrorEyes']) {
     game[group].length = 0;
   }
   game.hitStop = 0;
@@ -109,13 +109,13 @@ function enterFloor(depth, ascending) {
       p.hp += healed;
       if (healed > 0) floatText(p.x, p.y - 14, '+' + healed + ' HP', '#59ff88');
       toast('THE TAVERN', 'The barkeep pours a tonic. The Reliquary awaits on Floor -' + FINAL_DEPTH + '.');
-    } else toast('THE TAVERN (FLOOR 0)', 'Pet the cats and enter the trapdoor to begin your descent.');
+    } else toast('THE TAVERN', 'The barkeep offers healing. The trapdoor leads below.');
   } else if (game.escapeMode) {
     f.respawnTimer = 2.6;
-    toast('ESCAPE! FLOOR -' + depth, 'Climb up to the Tavern. Darkness hunts you!');
+    toast('THE ASCENT · FLOOR -' + depth, 'Return to the Tavern. The dead follow.');
     SFX.horror();
   } else if (depth === FINAL_DEPTH) {
-    toast('FLOOR -' + FINAL_DEPTH + ': THE VAULT!', 'Seize the Clockwork Astral Reliquary and escape!');
+    toast('THE ASTRAL VAULT', 'Claim the Reliquary, then climb back to the living.');
     SFX.horror();
   } else if (f.stairsOpen) {
     toast('FLOOR -' + depth, 'The stairs down are open.');
@@ -143,8 +143,8 @@ function finishRun(victory, killer) {
   ui.touchControls.classList.add('hidden');
   ui.toastBanner.classList.remove('show');
   ui.groundPrompt.style.display = 'none';
-  ui.endTitle.textContent = victory ? 'LEGENDARY ESCAPE!' : 'YOU PERISHED';
-  ui.endTitle.style.color = victory ? '#ffd452' : '#ff4f61';
+  ui.endTitle.textContent = victory ? 'THE DEBT IS PAID' : 'YOU PERISHED';
+  ui.endTitle.style.color = victory ? '#c6ad74' : '#b85d55';
   ui.endSubtitle.textContent = victory
     ? 'You returned to the Tavern with the Clockwork Astral Reliquary!'
     : 'Slain by ' + killer + ' on Floor ' + (game.curFloor.depth === 0 ? '0' : '-' + game.curFloor.depth);
@@ -273,8 +273,7 @@ function usePickup(pickup) {
     const prev = p.headgear;
     if (prev === 'helmet' && gear.id !== 'helmet') {
       p.maxHp = BASE_HP;
-      p.hp = Math.min(p.maxHp, p.hp - 4);
-      p.hp = Math.max(1, p.hp);
+      p.hp = Math.min(p.maxHp, p.hp);
     } else if (gear.id === 'helmet' && prev !== 'helmet') {
       p.maxHp = BASE_HP + 4;
       p.hp += 4;
@@ -298,7 +297,7 @@ function usePickup(pickup) {
     SFX.horror();
     spawnParticles(p.x, p.y, '#ffd452', 32, 160);
     spawnParticles(p.x, p.y, '#48f5ff', 24, 140);
-    toast('SUPER TREASURE CLAIMED!', 'Climb back up to the Tavern!');
+    toast('THE RELIQUARY IS YOURS', 'Climb back to the Tavern. Every floor lies between you and daylight.');
   }
   refreshHud();
   updatePrompt();
@@ -530,10 +529,10 @@ function refreshHud() {
 
   ui.floorBadge.classList.toggle('escape-pulse', game.escapeMode);
   ui.floorTitle.textContent = f.depth === 0 ? 'TAVERN (0)' : (game.escapeMode ? 'ESCAPE -' : 'FLOOR -') + f.depth;
-  if (game.escapeMode) ui.floorSub.textContent = 'RUN UP TO TAVERN!';
-  else if (f.depth === 0) ui.floorSub.textContent = 'SAFE HUB';
-  else if (f.depth === FINAL_DEPTH) ui.floorSub.textContent = 'SUPER TREASURE';
-  else ui.floorSub.textContent = f.stairsOpen ? 'STAIRS OPEN!' : 'CLEAR: ' + f.initialFoes;
+  if (game.escapeMode) ui.floorSub.textContent = 'RETURN TO THE TAVERN';
+  else if (f.depth === 0) ui.floorSub.textContent = 'SANCTUARY';
+  else if (f.depth === FINAL_DEPTH) ui.floorSub.textContent = 'CLAIM THE RELIQUARY';
+  else ui.floorSub.textContent = f.stairsOpen ? 'STAIRS UNSEALED' : 'WARDENS LEFT · ' + f.initialFoes;
 
   ui.weaponNameHud.textContent = activeWeapon(p).name;
   ui.lampPill.textContent = 'LAMP ' + p.lampLevel;
@@ -578,6 +577,8 @@ function update(dt) {
   combat.updateEnemies(dt);
   if (game.mode !== 'play') return;
   combat.updateProjectiles(dt);
+  if (game.mode !== 'play') return;
+  combat.updateHexes(dt);
   if (game.mode !== 'play') return;
 
   const p = game.player;
