@@ -4,19 +4,28 @@ import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js';
 import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js';
 
 export function createRenderer(canvas) {
+  const viewport = canvas.parentElement;
   const ctx = canvas.getContext('2d');
   const lightCanvas = document.createElement('canvas');
   const light = lightCanvas.getContext('2d');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let width, height, zoom;
+  let width = 0, height = 0, pixelRatio, zoom;
 
   function resize() {
-    const rect = canvas.getBoundingClientRect();
-    width = Math.max(1, rect.width);
-    height = Math.max(1, rect.height);
+    const { clientWidth, clientHeight } = viewport;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
+    if (!clientWidth || !clientHeight) return;
+    if (width === clientWidth && height === clientHeight && pixelRatio === dpr) return;
+
+    width = clientWidth;
+    height = clientHeight;
+    pixelRatio = dpr;
+
+    // Resize the displayed canvas and its drawing buffer together.
+    canvas.style.width = width + 'px';
+    canvas.style.height = height + 'px';
+    canvas.width = Math.max(1, Math.round(width * dpr));
+    canvas.height = Math.max(1, Math.round(height * dpr));
     ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
     ctx.imageSmoothingEnabled = false;
     lightCanvas.width = Math.max(1, Math.round(width * 0.45));
@@ -447,6 +456,7 @@ export function createRenderer(canvas) {
   }
 
   function draw(game) {
+    if (!width || !height) return;
     const f = game.curFloor;
     rect('#07050a', 0, 0, width, height);
     if (!f || !game.player) return;
@@ -471,6 +481,9 @@ export function createRenderer(canvas) {
   }
 
   resize();
+  if (typeof ResizeObserver === 'function') new ResizeObserver(resize).observe(viewport);
   window.addEventListener('resize', resize);
+  window.visualViewport?.addEventListener('resize', resize);
+  window.addEventListener('pageshow', resize);
   return { draw };
 }

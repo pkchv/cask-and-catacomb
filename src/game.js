@@ -2,7 +2,7 @@ import { SFX } from './audio.js';
 import { createCombat } from './combat.js';
 import { WEAPONS, HEADGEAR, MAGIC_BONUSES, activeWeapon, dashCooldown } from './content.js';
 import { bindInputs } from './input.js';
-import { createRenderer } from './render.js';
+import { createRenderer } from './render.js?v=2';
 import { buildAllSprites } from './sprites.js';
 import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js';
 import {
