@@ -1,0 +1,631 @@
+import { SFX } from './audio.js';
+import { createCombat } from './combat.js';
+import { WEAPONS, HEADGEAR, MAGIC_BONUSES, activeWeapon, dashCooldown } from './content.js';
+import { bindInputs } from './input.js';
+import { createRenderer } from './render.js';
+import { buildAllSprites } from './sprites.js';
+import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js';
+import {
+  createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth
+} from './world.js';
+
+const ui = Object.fromEntries([
+  'gameCanvas', 'hud', 'touchControls', 'titleOverlay', 'endOverlay',
+  'hpText', 'hpBarFill', 'floorBadge', 'floorTitle', 'floorSub',
+  'coinText', 'bestText', 'titleBestScore', 'weaponNameHud', 'weaponMeterWrap',
+  'weaponMeterFill', 'weaponAmmoText', 'lampPill', 'headPill', 'buffBanner', 'buffName',
+  'buffFill', 'toastBanner', 'toastTitle', 'toastDesc', 'groundPrompt', 'btnInteract',
+  'btnMute', 'dashCooldownOverlay', 'endTitle', 'endSubtitle', 'endScore', 'endBest',
+  'endDepth', 'endKills', 'endNote', 'btnStartGame', 'btnPlayAgain'
+].map(id => [id, document.getElementById(id)]));
+
+const game = {
+  mode: 'title', time: 0, hitStop: 0, shake: 0,
+  maxDepth: 0, escapeMode: false, coins: 0, kills: 0, highScore: loadHighScore(),
+  toastTimer: 0, horrorFlicker: 0, nextInteraction: 0,
+  floors: [], curFloor: null, player: null,
+  camX: 0, camY: 0,
+  floatingTexts: [], particles: [], slashes: [], beams: [], projectiles: [],
+  puddles: [], spawners: [], horrorEyes: []
+};
+
+const combat = createCombat(game, {
+  particles: spawnParticles, floatText, toast, refreshHud, gameOver: killer => finishRun(false, killer)
+});
+const input = bindInputs({
+  playing: () => game.mode === 'play',
+  attack: combat.attack, dash: () => combat.dash(input.movement()), interact, swap: swapWeapon,
+  enableSound: () => SFX.init()
+});
+const renderer = createRenderer(ui.gameCanvas);
+
+const BASE_HP = 12;
+const BASE_SPEED = 108;
+const PLAYER_RADIUS = 6.2;
+const TREASURE_BOUNTY = 5000;
+const EQUIPMENT_KINDS = new Set(['weapon', 'gear', 'lamp', 'reliquary']);
+
+function createPlayer() {
+  return {
+    x: 0, y: 0, fx: 1, fy: 0,
+    hp: BASE_HP, maxHp: BASE_HP,
+    weapons: ['sword', null], activeSlot: 0,
+    atkCd: 0, dashCd: 0, dashTime: 0, dashVx: 0, dashVy: 0,
+    invuln: 0, stun: 0, slowTimer: 0,
+    lampLevel: 1, headgear: null, heat: 0, instability: 0,
+    coltAmmo: WEAPONS.colt.maxAmmo, reloadTimer: 0,
+    buff: null, catOrbAngle: 0, walkAnim: 0, swingAnim: 0
+  };
+}
+
+function spawnParticles(x, y, color, count, speed) {
+  for (let i = 0; i < count; i++) {
+    const angle = rand(0, 2 * Math.PI), velocity = rand(speed * 0.3, speed);
+    const life = rand(0.22, 0.55);
+    game.particles.push({
+      x, y, color, size: randInt(2, 3), life, maxLife: life,
+      vx: Math.cos(angle) * velocity, vy: Math.sin(angle) * velocity
+    });
+  }
+}
+
+function floatText(x, y, text, color) {
+  game.floatingTexts.push({ x, y, text, color, life: 0.85, maxLife: 0.85 });
+}
+
+function toast(title, desc) {
+  ui.toastTitle.textContent = title;
+  ui.toastDesc.textContent = desc;
+  ui.toastBanner.classList.add('show');
+  game.toastTimer = 3.2;
+}
+
+function positionPlayer(position) {
+  game.player.x = game.camX = position.x;
+  game.player.y = game.camY = position.y;
+  game.player.dashTime = 0;
+}
+
+function enterFloor(depth, ascending) {
+  const p = game.player;
+  game.maxDepth = Math.max(game.maxDepth, depth);
+  game.floors[depth] ??= depth === 0 ? createTavernFloor() : generateDungeonFloor(depth, p.headgear);
+  const f = game.curFloor = game.floors[depth];
+  for (const group of ['projectiles', 'puddles', 'slashes', 'beams', 'spawners', 'particles', 'floatingTexts', 'horrorEyes']) {
+    game[group].length = 0;
+  }
+  game.hitStop = 0;
+  game.horrorFlicker = 0;
+  game.nextInteraction = game.time + 0.18;
+  positionPlayer(ascending ? f.spawnDown : f.spawnUp);
+
+  if (depth === 0 && game.escapeMode) {
+    finishRun(true);
+    return;
+  }
+  if (depth === 0) {
+    if (game.maxDepth > 0) {
+      const healed = Math.min(4, p.maxHp - p.hp);
+      p.hp += healed;
+      if (healed > 0) floatText(p.x, p.y - 14, '+' + healed + ' HP', '#59ff88');
+      toast('THE TAVERN', 'The barkeep pours a tonic. The Reliquary awaits on Floor -' + FINAL_DEPTH + '.');
+    } else toast('THE TAVERN (FLOOR 0)', 'Pet the cats and enter the trapdoor to begin your descent.');
+  } else if (game.escapeMode) {
+    f.respawnTimer = 2.6;
+    toast('ESCAPE! FLOOR -' + depth, 'Climb up to the Tavern. Darkness hunts you!');
+    SFX.horror();
+  } else if (depth === FINAL_DEPTH) {
+    toast('FLOOR -' + FINAL_DEPTH + ': THE VAULT!', 'Seize the Clockwork Astral Reliquary and escape!');
+    SFX.horror();
+  } else if (f.stairsOpen) {
+    toast('FLOOR -' + depth, 'The stairs down are open.');
+  } else {
+    toast('FLOOR -' + depth, 'Clear ' + f.initialFoes + ' defenders to unlock the stairs down.');
+  }
+  refreshHud();
+  updatePrompt();
+}
+
+function finishRun(victory, killer) {
+  if (game.mode !== 'play') return;
+  game.mode = victory ? 'victory' : 'gameover';
+  const vitality = game.player.hp * 50;
+  if (victory) game.coins += TREASURE_BOUNTY + vitality;
+  if (game.coins > game.highScore) {
+    game.highScore = game.coins;
+    saveHighScore(game.highScore);
+  }
+  if (victory) SFX.victory();
+  else SFX.horror();
+
+  input.reset();
+  ui.hud.classList.add('hidden');
+  ui.touchControls.classList.add('hidden');
+  ui.toastBanner.classList.remove('show');
+  ui.groundPrompt.style.display = 'none';
+  ui.endTitle.textContent = victory ? 'LEGENDARY ESCAPE!' : 'YOU PERISHED';
+  ui.endTitle.style.color = victory ? '#ffd452' : '#ff4f61';
+  ui.endSubtitle.textContent = victory
+    ? 'You returned to the Tavern with the Clockwork Astral Reliquary!'
+    : 'Slain by ' + killer + ' on Floor ' + (game.curFloor.depth === 0 ? '0' : '-' + game.curFloor.depth);
+  ui.endScore.textContent = game.coins;
+  ui.endBest.textContent = game.highScore;
+  ui.endDepth.textContent = game.maxDepth ? 'FLOOR -' + game.maxDepth : 'TAVERN';
+  ui.endKills.textContent = game.kills;
+  ui.endNote.textContent = victory
+    ? 'Reliquary bounty +' + TREASURE_BOUNTY.toLocaleString('en') + ' coins • Vitality bonus +' + vitality + ' coins'
+    : 'Your final score is the ' + game.coins + ' coins clutched in your pockets at death.';
+  ui.endOverlay.classList.remove('hidden');
+  ui.btnPlayAgain.focus({ preventScroll: true });
+}
+
+function startNewRun() {
+  if (game.mode === 'play') return;
+  SFX.init();
+  input.reset();
+  Object.assign(game, {
+    mode: 'play', time: 0, hitStop: 0, shake: 0, maxDepth: 0, escapeMode: false,
+    coins: 0, kills: 0, floors: [], player: createPlayer()
+  });
+  ui.titleOverlay.classList.add('hidden');
+  ui.endOverlay.classList.add('hidden');
+  ui.hud.classList.remove('hidden');
+  ui.touchControls.classList.remove('hidden');
+  document.activeElement.blur();
+  enterFloor(0, false);
+}
+
+function findInteraction() {
+  const f = game.curFloor, p = game.player;
+  let best = null;
+  let distance = Infinity;
+  function consider(type, point, range, label) {
+    if (!point) return;
+    const d = dist(p.x, p.y, point.x, point.y);
+    if (d < range && d < distance && hasLineOfSight(f, p.x, p.y, point.x, point.y)) {
+      best = { type, ref: point, label };
+      distance = d;
+    }
+  }
+  const downLabel = f.stairsOpen
+    ? (f.depth === 0 ? 'Descend through the trapdoor' : 'Descend to Floor -' + (f.depth + 1))
+    : 'Locked. Defeat ' + f.initialFoes + ' defenders';
+  consider('down', f.stairsDownPos, 26, downLabel);
+  consider('up', f.stairsUpPos, 26, f.depth === 1 ? 'Climb up to the Tavern' : 'Climb up to Floor -' + (f.depth - 1));
+  for (const pickup of f.pickups) {
+    if (!EQUIPMENT_KINDS.has(pickup.kind)) continue;
+    let label;
+    if (pickup.kind === 'weapon') label = 'Equip ' + WEAPONS[pickup.weaponId].name;
+    if (pickup.kind === 'gear') label = 'Wear ' + HEADGEAR[pickup.gearId].name;
+    if (pickup.kind === 'lamp') label = 'Upgrade Brass Lamp';
+    if (pickup.kind === 'reliquary') label = 'Take the Clockwork Astral Reliquary';
+    consider('pickup', pickup, 30, label);
+  }
+  consider('barkeep', f.barkeep, 38, 'Talk to the barkeep');
+  for (const cat of f.cats) {
+    if (cat.petCd <= 0) consider('cat', cat, 26, 'Pet ' + cat.name);
+  }
+  return best;
+}
+
+function updatePrompt() {
+  const label = findInteraction()?.label || '';
+  if (ui.groundPrompt.textContent === label && ui.groundPrompt.style.display === (label ? 'block' : 'none')) return;
+  ui.groundPrompt.textContent = label;
+  ui.groundPrompt.style.display = label ? 'block' : 'none';
+  ui.btnInteract.style.display = label ? 'grid' : 'none';
+  ui.btnInteract.setAttribute('aria-label', label || 'Interact');
+}
+
+function petCat(cat) {
+  if (cat.petCd > 0) return;
+  const p = game.player;
+  cat.petCd = 4;
+  SFX.catPurr();
+  spawnParticles(cat.x, cat.y - 6, '#ff94b8', 8, 50);
+  if (p.hp < p.maxHp) {
+    p.hp = Math.min(p.maxHp, p.hp + 1);
+    floatText(cat.x, cat.y - 14, cat.name + ' purrs! +1 HP', '#ff9ec2');
+  } else {
+    const luck = randInt(5, 15);
+    game.coins += luck;
+    floatText(cat.x, cat.y - 14, cat.name + ' purrs! +' + luck + 'g', '#ffd859');
+  }
+  refreshHud();
+}
+
+function swapWeapon() {
+  const p = game.player;
+  if (!p.weapons[1]) {
+    floatText(p.x, p.y - 16, '1 WEAPON ONLY', '#b8a8c9');
+    return;
+  }
+  p.activeSlot = 1 - p.activeSlot;
+  SFX.pickup();
+  floatText(p.x, p.y - 18, activeWeapon(p).name, '#ffe38f');
+  refreshHud();
+}
+
+function usePickup(pickup) {
+  const f = game.curFloor, p = game.player;
+  const index = f.pickups.indexOf(pickup);
+  if (pickup.kind === 'weapon') {
+    const w = WEAPONS[pickup.weaponId];
+    if (!p.weapons[1]) {
+      p.weapons[1] = pickup.weaponId;
+      p.activeSlot = 1;
+      f.pickups.splice(index, 1);
+    } else {
+      const previous = p.weapons[p.activeSlot];
+      p.weapons[p.activeSlot] = pickup.weaponId;
+      pickup.weaponId = previous;
+      if (previous === 'flame') p.heat = 0;
+      if (previous === 'laser') p.instability = 0;
+      if (previous === 'colt') {
+        p.coltAmmo = WEAPONS.colt.maxAmmo;
+        p.reloadTimer = 0;
+      }
+    }
+    SFX.pickup();
+    toast('EQUIPPED: ' + w.name, w.desc);
+  } else if (pickup.kind === 'gear') {
+    const gear = HEADGEAR[pickup.gearId];
+    const prev = p.headgear;
+    if (prev === 'helmet' && gear.id !== 'helmet') {
+      p.maxHp = BASE_HP;
+      p.hp = Math.min(p.maxHp, p.hp - 4);
+      p.hp = Math.max(1, p.hp);
+    } else if (gear.id === 'helmet' && prev !== 'helmet') {
+      p.maxHp = BASE_HP + 4;
+      p.hp += 4;
+    }
+    p.headgear = gear.id;
+    if (prev) pickup.gearId = prev;
+    else f.pickups.splice(index, 1);
+    SFX.pickup();
+    toast('WORE: ' + gear.name, gear.desc);
+  } else if (pickup.kind === 'lamp') {
+    f.pickups.splice(index, 1);
+    p.lampLevel = Math.min(4, p.lampLevel + 1);
+    SFX.pickup();
+    toast('BRASS LAMP LV.' + p.lampLevel, 'A wider glow against the abyss.');
+  } else if (pickup.kind === 'reliquary') {
+    f.pickups.splice(index, 1);
+    game.escapeMode = true;
+    game.shake = 10;
+    f.respawnTimer = 2.6;
+    SFX.unlock();
+    SFX.horror();
+    spawnParticles(p.x, p.y, '#ffd452', 32, 160);
+    spawnParticles(p.x, p.y, '#48f5ff', 24, 140);
+    toast('SUPER TREASURE CLAIMED!', 'Climb back up to the Tavern!');
+  }
+  refreshHud();
+  updatePrompt();
+}
+
+function interact() {
+  if (game.time < game.nextInteraction) return;
+  const interaction = findInteraction();
+  if (!interaction) return;
+  const f = game.curFloor, p = game.player;
+  if (interaction.type === 'down') {
+    if (!f.stairsOpen) {
+      SFX.hit();
+      toast('GRATE LOCKED!', 'Defeat ' + f.initialFoes + ' remaining defenders to descend.');
+      return;
+    }
+    SFX.stairs();
+    enterFloor(f.depth + 1, false);
+  } else if (interaction.type === 'up') {
+    SFX.stairs();
+    enterFloor(f.depth - 1, true);
+  } else if (interaction.type === 'barkeep') {
+    SFX.pickup();
+    if (p.hp < p.maxHp) {
+      p.hp = p.maxHp;
+      floatText(p.x, p.y - 16, 'FULL HP!', '#52ff88');
+      toast('BARKEEP', '"Have a spiced ale! Fetch the Reliquary from Floor -' + FINAL_DEPTH + '!"');
+    } else toast('BARKEEP', '"Watch out for Lich darkness and laser overcharges down there!"');
+    refreshHud();
+  } else if (interaction.type === 'cat') {
+    petCat(interaction.ref);
+    updatePrompt();
+  } else if (interaction.type === 'pickup') usePickup(interaction.ref);
+}
+
+function applyMagicBonus() {
+  const bonus = pick(MAGIC_BONUSES);
+  const p = game.player;
+  p.buff = { ...bonus, timer: bonus.dur };
+  if (bonus.horror) {
+    SFX.horror();
+    game.horrorFlicker = 0.8;
+  } else SFX.pickup();
+  toast(bonus.name, bonus.desc);
+  spawnParticles(p.x, p.y, bonus.color, 18, 120);
+  refreshHud();
+}
+
+function updatePlayer(dt) {
+  const f = game.curFloor, p = game.player;
+  p.atkCd = Math.max(0, p.atkCd - dt);
+  p.dashCd = Math.max(0, p.dashCd - dt);
+  p.invuln = Math.max(0, p.invuln - dt);
+  p.stun = Math.max(0, p.stun - dt);
+  p.slowTimer = Math.max(0, p.slowTimer - dt);
+  p.swingAnim = Math.max(0, p.swingAnim - dt);
+  p.heat = Math.max(0, p.heat - dt * 24);
+  p.instability = Math.max(0, p.instability - dt * 28);
+
+  if (p.reloadTimer > 0) {
+    p.reloadTimer = Math.max(0, p.reloadTimer - dt);
+    if (p.reloadTimer === 0) {
+      p.coltAmmo = WEAPONS.colt.maxAmmo;
+      SFX.reload();
+      floatText(p.x, p.y - 16, 'LOADED ' + p.coltAmmo + '/' + p.coltAmmo, WEAPONS.colt.color);
+    }
+  }
+  if (p.buff) {
+    p.buff.timer -= dt;
+    if (p.buff.id === 'catward') {
+      p.catOrbAngle += dt * 4.4;
+      const x = p.x + Math.cos(p.catOrbAngle) * 28, y = p.y + Math.sin(p.catOrbAngle) * 28;
+      for (const e of [...f.enemies]) {
+        if (e.hp > 0 && e.hurtFlash <= 0 && dist(x, y, e.x, e.y) < 16 &&
+            hasLineOfSight(f, p.x, p.y, e.x, e.y)) combat.damageEnemy(e, 2.5, (e.x - p.x) * 2, (e.y - p.y) * 2);
+      }
+    }
+    if (p.buff.timer <= 0) {
+      p.buff = null;
+      refreshHud();
+    }
+  }
+
+  const { x, y } = input.movement();
+  const moving = Math.hypot(x, y) > 0.08;
+  if (moving && p.dashTime <= 0 && p.stun <= 0) {
+    p.fx = x;
+    p.fy = y;
+  }
+  if (input.attacking()) combat.attack();
+  if (game.mode !== 'play') return;
+
+  if (p.dashTime > 0) {
+    p.dashTime -= dt;
+    moveWithCollision(f, p, p.dashVx * dt, p.dashVy * dt, PLAYER_RADIUS);
+    if (Math.random() < 0.6) spawnParticles(p.x, p.y, '#6be8ff', 1, 20);
+  } else if (p.stun <= 0 && moving) {
+    let speed = BASE_SPEED;
+    if (p.headgear === 'hood') speed *= 1.22;
+    if (p.buff?.id === 'fast') speed *= 1.55;
+    if (p.buff?.id === 'slow') speed *= 0.52;
+    if (p.buff?.id === 'phase') speed *= 1.3;
+    if (p.slowTimer > 0) speed *= 0.58;
+    p.walkAnim += dt * speed / 12;
+    moveWithCollision(f, p, x * speed * dt, y * speed * dt, PLAYER_RADIUS);
+  }
+
+  game.camX += (p.x - game.camX) * Math.min(1, dt * 10);
+  game.camY += (p.y - game.camY) * Math.min(1, dt * 10);
+}
+
+function updateAmbience(dt) {
+  const f = game.curFloor, p = game.player;
+  if (f.depth > 0) {
+    f.respawnTimer -= dt * (game.escapeMode ? 1.85 : 1);
+    const cap = game.escapeMode ? 16 : 12;
+    if (f.respawnTimer <= 0 && f.enemies.length + game.spawners.length < cap) {
+      f.respawnTimer = game.escapeMode ? rand(3.5, 5.5) : Math.max(5.5, 11 - f.depth * 0.45);
+      const candidates = f.spawnTiles.filter(point => {
+        const d = dist(p.x, p.y, point.x, point.y);
+        return d > TILE * 4.5 && d < TILE * 15;
+      });
+      if (candidates.length) {
+        game.spawners.push({ ...pick(candidates), t: 1.5, type: pickEnemyTypeForDepth(f.depth) });
+      }
+    }
+  }
+  for (let i = game.spawners.length - 1; i >= 0; i--) {
+    const spawner = game.spawners[i];
+    if (Math.random() < 0.35) spawnParticles(spawner.x, spawner.y, '#9c42ff', 1, 30);
+    spawner.t -= dt;
+    if (spawner.t <= 0) {
+      f.enemies.push(makeEnemy(spawner.type, spawner, f.depth));
+      spawnParticles(spawner.x, spawner.y, '#c56bff', 12, 85);
+      game.spawners.splice(i, 1);
+    }
+  }
+
+  if (f.depth >= 3 || p.buff?.id === 'eclipse' || game.escapeMode) {
+    if (game.horrorEyes.length < 4 && Math.random() < dt * (game.escapeMode ? 0.35 : 0.14)) {
+      const angle = rand(0, Math.PI * 2), distance = rand(95, 145);
+      game.horrorEyes.push({
+        x: p.x + Math.cos(angle) * distance, y: p.y + Math.sin(angle) * distance,
+        life: rand(2.2, 4.5), color: Math.random() < 0.5 ? '#ff3b4f' : '#ffe866'
+      });
+    }
+    if (f.depth >= 4 && Math.random() < dt * 0.055) game.horrorFlicker = rand(0.25, 0.55);
+  }
+
+  for (const cat of f.cats) {
+    cat.petCd -= dt;
+    cat.moveT -= dt;
+    if (cat.moveT <= 0) {
+      cat.moveT = rand(1.2, 3);
+      const speed = Math.random() < 0.45 ? 0 : 24;
+      const angle = rand(0, 2 * Math.PI);
+      cat.vx = Math.cos(angle) * speed;
+      cat.vy = Math.sin(angle) * speed;
+    }
+    moveWithCollision(f, cat, cat.vx * dt, cat.vy * dt, 6);
+    if (cat.petCd <= 0 && dist(p.x, p.y, cat.x, cat.y) < 16 &&
+        hasLineOfSight(f, p.x, p.y, cat.x, cat.y)) petCat(cat);
+  }
+}
+
+function updatePickups(dt) {
+  const f = game.curFloor, p = game.player;
+  const magnet = (p.headgear === 'hat' ? 88 : 48) + (p.buff?.id === 'catward' ? 40 : 0);
+  for (let i = f.pickups.length - 1; i >= 0; i--) {
+    const item = f.pickups[i];
+    item.bob = (item.bob || 0) + dt * 4;
+    if (item.vx || item.vy) {
+      const decay = Math.pow(0.88, dt * 60);
+      moveWithCollision(f, item, item.vx * dt, item.vy * dt, 4);
+      item.vx *= decay;
+      item.vy *= decay;
+      if (Math.abs(item.vx) < 0.1) item.vx = 0;
+      if (Math.abs(item.vy) < 0.1) item.vy = 0;
+    }
+
+    const d = dist(p.x, p.y, item.x, item.y);
+    if (d >= magnet || !hasLineOfSight(f, p.x, p.y, item.x, item.y)) continue;
+    if (item.kind === 'coin' || item.kind === 'gem') {
+      if (d < 13) {
+        game.coins += item.val;
+        SFX.coin();
+        floatText(item.x, item.y - 8, '+' + item.val, '#ffd452');
+        f.pickups.splice(i, 1);
+        refreshHud();
+      } else {
+        const pull = Math.min(190 * dt, d) / d;
+        moveWithCollision(f, item, (p.x - item.x) * pull, (p.y - item.y) * pull, 4);
+      }
+    } else if (item.kind === 'heart' && d < 16 && p.hp < p.maxHp) {
+      const healing = Math.min(3, p.maxHp - p.hp);
+      p.hp += healing;
+      SFX.pickup();
+      floatText(p.x, p.y - 14, '+' + healing + ' HP', '#59ff88');
+      f.pickups.splice(i, 1);
+      refreshHud();
+    } else if (item.kind === 'vial' && d < 15) {
+      f.pickups.splice(i, 1);
+      applyMagicBonus();
+    }
+  }
+}
+
+function updateEffects(dt) {
+  for (const particle of game.particles) {
+    particle.x += particle.vx * dt;
+    particle.y += particle.vy * dt;
+    particle.vx *= 0.92;
+    particle.vy *= 0.92;
+  }
+  for (const item of game.floatingTexts) item.y -= 24 * dt;
+  for (const name of ['particles', 'floatingTexts', 'slashes', 'beams', 'horrorEyes']) {
+    game[name] = game[name].filter(item => (item.life -= dt) > 0);
+  }
+  const p = game.player;
+  game.horrorEyes = game.horrorEyes.filter(eye => dist(p.x, p.y, eye.x, eye.y) >= 58);
+}
+
+function refreshHud() {
+  const f = game.curFloor, p = game.player;
+  ui.hpText.textContent = Math.ceil(p.hp) + '/' + p.maxHp;
+  ui.hpBarFill.style.width = (p.hp / p.maxHp * 100) + '%';
+  ui.coinText.textContent = game.coins;
+  ui.bestText.textContent = Math.max(game.highScore, game.coins);
+
+  ui.floorBadge.classList.toggle('escape-pulse', game.escapeMode);
+  ui.floorTitle.textContent = f.depth === 0 ? 'TAVERN (0)' : (game.escapeMode ? 'ESCAPE -' : 'FLOOR -') + f.depth;
+  if (game.escapeMode) ui.floorSub.textContent = 'RUN UP TO TAVERN!';
+  else if (f.depth === 0) ui.floorSub.textContent = 'SAFE HUB';
+  else if (f.depth === FINAL_DEPTH) ui.floorSub.textContent = 'SUPER TREASURE';
+  else ui.floorSub.textContent = f.stairsOpen ? 'STAIRS OPEN!' : 'CLEAR: ' + f.initialFoes;
+
+  ui.weaponNameHud.textContent = activeWeapon(p).name;
+  ui.lampPill.textContent = 'LAMP ' + p.lampLevel;
+  ui.headPill.textContent = p.headgear ? HEADGEAR[p.headgear].name.split(' ').at(-1) : 'NO HAT';
+  ui.buffBanner.style.display = p.buff ? 'flex' : 'none';
+  if (p.buff) ui.buffName.textContent = p.buff.name;
+  updateMeters();
+}
+
+function updateMeters() {
+  const p = game.player, w = activeWeapon(p);
+  const cool = clamp(p.dashCd / dashCooldown(p), 0, 1);
+  ui.dashCooldownOverlay.style.transform = 'scaleY(' + cool + ')';
+  const flame = w.id === 'flame', laser = w.id === 'laser';
+  ui.weaponMeterWrap.style.display = flame || laser ? 'block' : 'none';
+  ui.weaponAmmoText.style.display = w.id === 'colt' ? 'inline' : 'none';
+  if (flame || laser) {
+    const meter = flame ? p.heat : p.instability;
+    ui.weaponMeterFill.style.width = meter + '%';
+    ui.weaponMeterFill.style.background = meter > 72 ? (flame ? '#ff293b' : '#ff3bff') : w.color;
+  } else if (w.id === 'colt') {
+    const ammo = p.reloadTimer > 0 ? 'RLD' : p.coltAmmo + '/' + w.maxAmmo;
+    if (ammo !== ui.weaponAmmoText.textContent) ui.weaponAmmoText.textContent = ammo;
+  }
+  if (p.buff) ui.buffFill.style.width = clamp(p.buff.timer / p.buff.dur * 100, 0, 100) + '%';
+}
+
+function update(dt) {
+  game.time += dt;
+  if (game.mode !== 'play') return;
+  if (game.hitStop > 0) {
+    game.hitStop -= dt;
+    return;
+  }
+  if (game.toastTimer > 0 && (game.toastTimer -= dt) <= 0) ui.toastBanner.classList.remove('show');
+  game.shake = Math.max(0, game.shake - dt * 24);
+  game.horrorFlicker = Math.max(0, game.horrorFlicker - dt);
+
+  updatePlayer(dt);
+  if (game.mode !== 'play') return;
+  updateAmbience(dt);
+  combat.updateEnemies(dt);
+  if (game.mode !== 'play') return;
+  combat.updateProjectiles(dt);
+  if (game.mode !== 'play') return;
+
+  const p = game.player;
+  game.puddles = game.puddles.filter(puddle => (puddle.life -= dt) > 0);
+  for (const puddle of game.puddles) {
+    if (p.buff?.id !== 'phase' && dist(p.x, p.y, puddle.x, puddle.y) < puddle.r + 4 &&
+        hasLineOfSight(game.curFloor, p.x, p.y, puddle.x, puddle.y)) {
+      combat.damagePlayer(1, 'Toxic Sludge Acid');
+      if (game.mode !== 'play') return;
+    }
+  }
+  updatePickups(dt);
+  updatePrompt();
+  updateEffects(dt);
+  updateMeters();
+}
+
+ui.btnStartGame.addEventListener('click', startNewRun);
+ui.btnPlayAgain.addEventListener('click', startNewRun);
+ui.btnMute.addEventListener('click', event => {
+  SFX.init();
+  SFX.muted = !SFX.muted;
+  ui.btnMute.textContent = SFX.muted ? 'SFX OFF' : 'SFX ON';
+  ui.btnMute.setAttribute('aria-pressed', String(!SFX.muted));
+  if (event.detail > 0) ui.btnMute.blur();
+});
+
+buildAllSprites();
+ui.titleBestScore.textContent = game.highScore + ' COINS';
+game.player = createPlayer();
+game.curFloor = game.floors[0] = createTavernFloor();
+positionPlayer(game.curFloor.spawnUp);
+
+const STEP = 1 / 60;
+let previousTime = 0;
+let accumulator = 0;
+function frame(timestamp) {
+  if (previousTime && !document.hidden) accumulator += Math.min(0.05, (timestamp - previousTime) / 1000);
+  previousTime = timestamp;
+  while (accumulator >= STEP) {
+    update(STEP);
+    accumulator -= STEP;
+  }
+  renderer.draw(game);
+  requestAnimationFrame(frame);
+}
+document.addEventListener('visibilitychange', () => {
+  previousTime = 0;
+  accumulator = 0;
+});
+requestAnimationFrame(frame);

@@ -1,0 +1,329 @@
+import { ENEMY_TYPES } from './content.js';
+import { TILE, FINAL_DEPTH, clamp, dist, pick, rand, randInt } from './util.js';
+
+export const T = { WALL: 0, FLOOR: 1, PILLAR: 2, BAR: 3, FIRE: 4, DOWN: 5, UP: 6, BOARD: 7 };
+const WALKABLE = new Set([T.FLOOR, T.DOWN, T.UP]);
+const CARDINAL_STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const center = (tx, ty) => ({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE });
+
+function catAt(x, y, sprite, name) {
+  return { x, y, vx: 0, vy: 0, sprite, moveT: rand(1, 1.5), petCd: 0, name };
+}
+
+export function createTavernFloor() {
+  const w = 17, h = 13;
+  const grid = Array.from({ length: h }, () => Array(w).fill(T.WALL));
+  for (let y = 2; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) grid[y][x] = T.FLOOR;
+  }
+  for (let x = 2; x <= 7; x++) grid[4][x] = T.BAR;
+  grid[2][12] = grid[2][13] = T.FIRE;
+  grid[2][9] = T.BOARD;
+  grid[8][4] = grid[8][12] = T.PILLAR;
+  grid[10][8] = T.DOWN;
+
+  return {
+    depth: 0, w, h, grid,
+    torches: [
+      { x: 3.5 * TILE, y: 2.2 * TILE },
+      { x: 12.5 * TILE, y: 2.3 * TILE },
+      { x: 8.5 * TILE, y: 10.2 * TILE }
+    ],
+    pipes: [],
+    cats: [
+      catAt(5.5 * TILE, 7.5 * TILE, 'cat_orange', 'Marmalade'),
+      catAt(11.5 * TILE, 6.5 * TILE, 'cat_tux', 'Cinder')
+    ],
+    props: [
+      { type: 'barrel', ...center(2, 9), hp: 1 },
+      { type: 'barrel', ...center(14, 9), hp: 1 }
+    ],
+    pickups: [],
+    enemies: [],
+    barkeep: { x: 4.5 * TILE, y: 3.0 * TILE },
+    spawnUp: { x: 8.5 * TILE, y: 7.2 * TILE },
+    spawnDown: { x: 8.5 * TILE, y: 9.6 * TILE },
+    stairsDownPos: center(8, 10),
+    stairsUpPos: null,
+    stairsOpen: true,
+    initialFoes: 0
+  };
+}
+
+export function generateDungeonFloor(depth, headgear) {
+  const w = 34 + Math.min(8, depth);
+  const h = 26 + Math.min(6, depth);
+  const grid = Array.from({ length: h }, () => Array(w).fill(T.WALL));
+  const rooms = [];
+  const targetRooms = 6 + Math.min(4, Math.floor(depth / 2));
+
+  function addRoom(x, y, width, height) {
+    rooms.push({ x, y, w: width, h: height, cx: x + Math.floor(width / 2), cy: y + Math.floor(height / 2) });
+  }
+  for (let attempts = 0; rooms.length < targetRooms && attempts < 140; attempts++) {
+    const rw = randInt(5, 9), rh = randInt(5, 7);
+    const rx = randInt(2, w - rw - 3), ry = randInt(3, h - rh - 3);
+    const overlap = rooms.some(room =>
+      rx < room.x + room.w + 2 && rx + rw + 2 > room.x &&
+      ry < room.y + room.h + 2 && ry + rh + 2 > room.y
+    );
+    if (!overlap) addRoom(rx, ry, rw, rh);
+  }
+  if (rooms.length < 2) {
+    rooms.length = 0;
+    addRoom(3, 4, 7, 6);
+    addRoom(w - 11, h - 10, 7, 6);
+  }
+
+  rooms.forEach((room, index) => {
+    for (let y = room.y; y < room.y + room.h; y++) {
+      for (let x = room.x; x < room.x + room.w; x++) grid[y][x] = T.FLOOR;
+    }
+    if (index > 0 && room.w >= 7 && room.h >= 6 && Math.random() < 0.65) {
+      for (const x of [room.x + 1, room.x + room.w - 2]) {
+        for (const y of [room.y + 1, room.y + room.h - 2]) grid[y][x] = T.PILLAR;
+      }
+    }
+  });
+
+  // Carve after placing pillars so the room entrances stay open.
+  function connectRooms(a, b, width) {
+    let x = a.cx, y = a.cy;
+    while (x !== b.cx) {
+      grid[y][x] = T.FLOOR;
+      if (width === 2) grid[y + 1][x] = T.FLOOR;
+      x += Math.sign(b.cx - x);
+    }
+    while (y !== b.cy) {
+      grid[y][x] = T.FLOOR;
+      if (width === 2) grid[y][x + 1] = T.FLOOR;
+      y += Math.sign(b.cy - y);
+    }
+  }
+  for (let i = 1; i < rooms.length; i++) connectRooms(rooms[i - 1], rooms[i], 2);
+  if (rooms.length > 3) connectRooms(rooms[0], rooms.at(-1), 1);
+
+  const start = rooms[0];
+  const end = rooms.reduce((farthest, room) =>
+    dist(start.cx, start.cy, room.cx, room.cy) > dist(start.cx, start.cy, farthest.cx, farthest.cy) ? room : farthest
+  );
+  const isVault = depth === FINAL_DEPTH;
+  grid[start.cy][start.cx] = T.UP;
+  if (!isVault) grid[end.cy][end.cx] = T.DOWN;
+  const stairsUpPos = center(start.cx, start.cy);
+  const stairsDownPos = isVault ? null : center(end.cx, end.cy);
+  const spawnUp = center(start.cx, start.cy + 1);
+  const spawnDown = center(end.cx, end.cy + 1);
+  const pickups = isVault ? [{ kind: 'reliquary', ...center(end.cx, end.cy), bob: 0 }] : [];
+  const torches = [], pipes = [], props = [], cats = [], enemies = [];
+  const spawnTiles = [];
+  const enemyTiles = [];
+
+  rooms.forEach((room, index) => {
+    const { x, y, w: width, h: height, cx, cy } = room;
+    const sites = [];
+    for (let ty = y + 1; ty < y + height - 1; ty++) {
+      for (let tx = x + 1; tx < x + width - 1; tx++) {
+        if (grid[ty][tx] !== T.FLOOR || (tx === cx && ty === cy)) continue;
+        if ((room === start || room === end) && tx === cx && ty === cy + 1) continue;
+        const point = center(tx, ty);
+        sites.push(point);
+        spawnTiles.push(point);
+        if (index > 0) enemyTiles.push(point);
+      }
+    }
+
+    torches.push({ x: (x + 1.5) * TILE, y: (y - 0.1) * TILE });
+    if (width >= 7) torches.push({ x: (x + width - 1.5) * TILE, y: (y - 0.1) * TILE });
+    if (Math.random() < 0.75) {
+      pipes.push({ x: (x + 1) * TILE, y: (y - 0.65) * TILE, len: (width - 2) * TILE });
+    }
+
+    const barrelSites = [...sites];
+    const chestSite = center(cx, y + 1);
+    if (index === 1 || (index === rooms.length - 2 && Math.random() < 0.7)) {
+      const chestIndex = barrelSites.findIndex(site => site.x === chestSite.x && site.y === chestSite.y);
+      if (chestIndex !== -1) {
+        barrelSites.splice(chestIndex, 1);
+        props.push({ type: 'chest', ...chestSite, hp: 1 });
+      }
+    }
+    const barrelCount = Math.min(barrelSites.length, randInt(1, 3));
+    for (let b = 0; b < barrelCount; b++) {
+      const [site] = barrelSites.splice(randInt(0, barrelSites.length - 1), 1);
+      props.push({ type: 'barrel', ...site, hp: 1 });
+    }
+
+    if (index > 0 && Math.random() < 0.55) pickups.push({ kind: 'vial', ...pick(sites), bob: rand(0, 6) });
+    const coinCount = randInt(1, 3);
+    for (let c = 0; c < coinCount; c++) {
+      const gem = Math.random() < 0.16;
+      pickups.push({ kind: gem ? 'gem' : 'coin', val: gem ? 25 : 5, ...pick(sites), bob: rand(0, 6) });
+    }
+  });
+
+  if (Math.random() < 0.42 && rooms.length > 2) {
+    const room = rooms[randInt(1, rooms.length - 1)];
+    const { x, y } = center(room.cx, room.cy);
+    cats.push(catAt(x, y, pick(['cat_orange', 'cat_tux']), pick(['Whiskers', 'Sprocket', 'Biscuit', 'Nutmeg', 'Pip'])));
+  }
+
+  if (depth === 1 || Math.random() < 0.55) {
+    const room = rooms[1];
+    const point = center(room === end ? room.cx - 1 : room.cx, room.cy);
+    spawnLootAt(pickups, point.x, point.y, depth, headgear, true);
+  }
+
+  if (isVault) {
+    enemies.push(makeEnemy('lich', center(end.cx - 1, end.cy), depth, true));
+    enemies.push(makeEnemy('minotaur', center(end.cx + 1, end.cy), depth, true));
+  }
+  const targetInitial = Math.min(13, 4 + depth);
+  const eligible = enemyTiles.filter(site => !enemies.some(enemy => site.x === enemy.x && site.y === enemy.y));
+  const distant = eligible.filter(site => dist(site.x, site.y, stairsUpPos.x, stairsUpPos.y) >= TILE * 4.5);
+  const spawnPool = distant.length >= targetInitial - enemies.length ? distant : eligible;
+  while (enemies.length < targetInitial && spawnPool.length) {
+    const [point] = spawnPool.splice(randInt(0, spawnPool.length - 1), 1);
+    enemies.push(makeEnemy(pickEnemyTypeForDepth(depth), point, depth, true));
+  }
+
+  return {
+    depth, w, h, grid, rooms, spawnTiles, torches, pipes, cats, props, pickups, enemies,
+    spawnUp, spawnDown, stairsUpPos, stairsDownPos, stairsOpen: isVault,
+    initialFoes: enemies.length,
+    respawnTimer: Math.max(5.5, 11.5 - depth * 0.45)
+  };
+}
+
+export function pickEnemyTypeForDepth(depth) {
+  const weighted = [];
+  for (const [id, def] of Object.entries(ENEMY_TYPES)) {
+    if (def.minFloor > depth) continue;
+    weighted.push(id);
+    if (def.minFloor >= depth - 2) weighted.push(id, id);
+  }
+  return pick(weighted);
+}
+
+export function makeEnemy(type, { x, y }, depth, isInitial = false, isMini = false) {
+  const def = ENEMY_TYPES[type];
+  const scale = 1 + (depth - 1) * 0.09;
+  const hp = Math.max(2, Math.round(def.hp * scale * (isMini ? 0.45 : 1)));
+  return {
+    type, name: isMini ? 'Mini Sludge' : def.name, sprite: def.sprite, ai: def.ai,
+    x, y, vx: 0, vy: 0, hp, maxHp: hp,
+    spd: def.spd * (isMini ? 1.25 : 1) * (1 + (depth - 1) * 0.015),
+    dmg: def.dmg,
+    coins: isMini ? 4 : Math.round(def.coins * (1 + depth * 0.1)),
+    size: isMini ? 11 : def.size,
+    isMini, isInitial,
+    facing: 1, state: 'idle', stateT: rand(0.4, 1.4), atkCd: rand(0.5, 1.3),
+    hurtFlash: 0, burnT: 0, burnTick: 0, shieldUp: false, stolenCoins: 0,
+    telegraphX: 0, telegraphY: 0, animT: rand(0, 10)
+  };
+}
+
+export function spawnLootAt(pickups, x, y, depth, headgear, forceEquipment = false) {
+  const rareChance = (headgear === 'hat' ? 0.24 : 0.13) + depth * 0.015;
+  const roll = Math.random();
+
+  if (forceEquipment || roll < 0.55) {
+    const equipment = Math.random();
+    const position = { x, y, bob: rand(0, 6) };
+    if (equipment < rareChance) {
+      pickups.push({ kind: 'weapon', weaponId: pick(['laser', 'flame', 'colt', 'katana']), ...position });
+    } else if (equipment < 0.62) {
+      pickups.push({ kind: 'weapon', weaponId: pick(['katana', 'bow', 'colt', 'flame', 'sword']), ...position });
+    } else if (equipment < 0.82) {
+      pickups.push({ kind: 'gear', gearId: pick(['helmet', 'hood', 'hat']), ...position });
+    } else {
+      pickups.push({ kind: 'lamp', ...position });
+    }
+  } else if (roll < 0.78) {
+    pickups.push({ kind: 'vial', x, y, bob: rand(0, 6) });
+  } else {
+    const count = randInt(3, 6);
+    for (let i = 0; i < count; i++) {
+      const gem = Math.random() < 0.25;
+      pickups.push({ kind: gem ? 'gem' : 'coin', val: gem ? 25 : 8, x, y, vx: rand(-55, 55), vy: rand(-55, 55), bob: rand(0, 6) });
+    }
+  }
+}
+
+export function isTileSolid(floor, tx, ty) {
+  return !WALKABLE.has(floor.grid[ty]?.[tx]);
+}
+
+export function isPointSolid(floor, x, y) {
+  return isTileSolid(floor, Math.floor(x / TILE), Math.floor(y / TILE));
+}
+
+export function collidesWorld(floor, x, y, radius) {
+  const x1 = Math.floor((x - radius) / TILE), x2 = Math.floor((x + radius) / TILE);
+  const y1 = Math.floor((y - radius) / TILE), y2 = Math.floor((y + radius) / TILE);
+  return isTileSolid(floor, x1, y1) || isTileSolid(floor, x1, y2) ||
+         isTileSolid(floor, x2, y1) || isTileSolid(floor, x2, y2);
+}
+
+export function moveWithCollision(floor, entity, dx, dy, radius, flies = false) {
+  if (flies) {
+    entity.x = clamp(entity.x + dx, TILE * 1.4, (floor.w - 1.4) * TILE);
+    entity.y = clamp(entity.y + dy, TILE * 2.2, (floor.h - 1.4) * TILE);
+    return false;
+  }
+  let hitWall = false;
+  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / (TILE / 2)));
+  for (let i = 0; i < steps; i++) {
+    const x = entity.x + dx / steps;
+    if (dx && collidesWorld(floor, x, entity.y, radius)) hitWall = true;
+    else entity.x = x;
+    const y = entity.y + dy / steps;
+    if (dy && collidesWorld(floor, entity.x, y, radius)) hitWall = true;
+    else entity.y = y;
+  }
+  return hitWall;
+}
+
+export function hasLineOfSight(floor, x1, y1, x2, y2, radius = 0) {
+  const steps = Math.max(1, Math.ceil(dist(x1, y1, x2, y2) / 6));
+  for (let i = 0; i <= steps; i++) {
+    const x = x1 + (x2 - x1) * i / steps;
+    const y = y1 + (y2 - y1) * i / steps;
+    if (collidesWorld(floor, x, y, radius)) return false;
+  }
+  return true;
+}
+
+// One breadth-first search serves both enemy movement and objective guidance.
+export function getNavigation(floor, player) {
+  const { w, h } = floor;
+  const start = tileIndex(floor, player);
+  if (floor.navigation?.start === start) return floor.navigation;
+
+  const prev = new Int16Array(w * h).fill(-1);
+  const cost = new Int16Array(w * h).fill(-1);
+  const queue = [start];
+  cost[start] = 0;
+  for (let i = 0; i < queue.length; i++) {
+    const index = queue[i];
+    const x = index % w, y = Math.floor(index / w);
+    for (const [dx, dy] of CARDINAL_STEPS) {
+      if (isTileSolid(floor, x + dx, y + dy)) continue;
+      const next = index + dx + dy * w;
+      if (cost[next] !== -1) continue;
+      prev[next] = index;
+      cost[next] = cost[index] + 1;
+      queue.push(next);
+    }
+  }
+  floor.navigation = { start, prev, cost };
+  return floor.navigation;
+}
+
+export function tileIndex(floor, point) {
+  return Math.floor(point.x / TILE) + Math.floor(point.y / TILE) * floor.w;
+}
+
+export function tilePoint(floor, index) {
+  return center(index % floor.w, Math.floor(index / floor.w));
+}

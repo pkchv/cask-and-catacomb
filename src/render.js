@@ -1,0 +1,476 @@
+import { activeWeapon, HEADGEAR, WEAPONS } from './content.js';
+import { SPRITES } from './sprites.js';
+import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js';
+import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js';
+
+export function createRenderer(canvas) {
+  const ctx = canvas.getContext('2d');
+  const lightCanvas = document.createElement('canvas');
+  const light = lightCanvas.getContext('2d');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let width, height, zoom;
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    width = Math.max(1, rect.width);
+    height = Math.max(1, rect.height);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    lightCanvas.width = Math.max(1, Math.round(width * 0.45));
+    lightCanvas.height = Math.max(1, Math.round(height * 0.45));
+    zoom = clamp(Math.min(width, height) / 240, 1.35, 2.75);
+  }
+
+  function rect(color, x, y, w, h) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  }
+
+  function circle(color, x, y, radius) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+
+  function shadow(x, y, rx, ry) {
+    ctx.fillStyle = '#0007';
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+
+  function outline(color, x, y, w, h) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x, y, w, h);
+  }
+
+  function drawSprite(name, x, y, w = 16, h = w) {
+    ctx.drawImage(SPRITES[name], Math.floor(x - w / 2), Math.floor(y - h / 2), w, h);
+  }
+
+  function drawTiles(floor, time, escape, camX, camY) {
+    const tavern = floor.depth === 0;
+    const halfW = width / zoom * 0.56;
+    const halfH = height / zoom * 0.56;
+    const minX = Math.max(0, Math.floor((camX - halfW) / TILE));
+    const maxX = Math.min(floor.w - 1, Math.ceil((camX + halfW) / TILE));
+    const minY = Math.max(0, Math.floor((camY - halfH) / TILE));
+    const maxY = Math.min(floor.h - 1, Math.ceil((camY + halfH) / TILE));
+    const deep = floor.depth >= 7;
+    const colors = tavern ? ['#6e4529', '#633c23'] : deep ? ['#1c1626', '#21192e'] : ['#23202b', '#292533'];
+
+    for (let ty = minY; ty <= maxY; ty++) {
+      for (let tx = minX; tx <= maxX; tx++) {
+        const tile = floor.grid[ty][tx];
+        const x = tx * TILE, y = ty * TILE;
+        if (tile === T.WALL) {
+          if (floor.grid[ty + 1]?.[tx] !== undefined && floor.grid[ty + 1][tx] !== T.WALL) {
+            rect(tavern ? '#4a2e20' : deep ? '#261b33' : '#2e2736', x, y, TILE, TILE);
+            rect(tavern ? '#6b422a' : deep ? '#3d2c4f' : '#453b52', x, y, TILE, 7);
+            rect('#0006', x, y + 13, TILE, 1);
+            rect('#0006', x + (tx % 2 ? 10 : 16), y + 7, 1, 6);
+            rect('#0006', x + (tx % 2 ? 18 : 6), y + 14, 1, 10);
+          } else rect(tavern ? '#211410' : '#110d17', x, y, TILE, TILE);
+          continue;
+        }
+
+        const hash = (tx * 31 + ty * 17) & 7;
+        rect(colors[hash < 4 ? 0 : 1], x, y, TILE, TILE);
+        if (tavern) {
+          rect('#4f2e19', x, y + 11, TILE, 1);
+          rect('#4f2e19', x, y + 23, TILE, 1);
+        } else {
+          rect('#0004', x, y, TILE, 1);
+          rect('#0004', x, y, 1, TILE);
+          if (hash === 0) rect('#5a785f29', x + 4, y + 5, 5, 3);
+        }
+
+        switch (tile) {
+          case T.PILLAR:
+            rect(tavern ? '#52321e' : '#3a3447', x + 3, y + 2, TILE - 6, TILE - 4);
+            rect(tavern ? '#8a5938' : '#5e5573', x + 3, y + 2, TILE - 6, 6);
+            rect('#b8863b', x + 3, y + 10, TILE - 6, 2);
+            break;
+          case T.BAR:
+            rect('#522c18', x, y + 2, TILE, TILE - 2);
+            rect('#995c32', x, y + 2, TILE, 7);
+            if (tx === 4) {
+              rect('#ffd65c', x + 9, y + 3, 5, 5);
+              rect('#fff', x + 9, y + 2, 5, 2);
+            }
+            break;
+          case T.FIRE: {
+            const flicker = Math.sin(time * 14 + tx);
+            rect('#382a2e', x, y, TILE, TILE);
+            rect('#ff5722', x + 4, y + 6 + flicker, TILE - 8, 12);
+            rect('#ffcf40', x + 7, y + 9 - flicker, TILE - 14, 8);
+            break;
+          }
+          case T.BOARD:
+            rect('#3d2517', x + 1, y + 2, TILE - 2, TILE - 5);
+            rect('#1b2621', x + 3, y + 4, TILE - 6, TILE - 9);
+            rect('#ffd452', x + 5, y + 7, 12, 2);
+            rect('#d9e8dd', x + 5, y + 11, 9, 2);
+            break;
+          case T.DOWN:
+            rect('#0a070f', x + 2, y + 2, TILE - 4, TILE - 4);
+            for (let step = 0; step < 4; step++) {
+              rect(floor.stairsOpen ? '#6b5542' : '#3a3442', x + 4, y + 4 + step * 4, TILE - 8, 2);
+            }
+            if (floor.stairsOpen) outline('#ffd452', x + 2, y + 2, TILE - 4, TILE - 4);
+            else {
+              for (let bar = 4; bar < TILE - 3; bar += 5) rect('#9aa6ba', x + bar, y + 2, 2, TILE - 4);
+              rect('#ff4252', x + 9, y + 9, 6, 6);
+            }
+            break;
+          case T.UP:
+            rect('#383047', x + 2, y + 2, TILE - 4, TILE - 4);
+            for (let step = 0; step < 4; step++) {
+              rect(escape ? '#ffcf4d' : '#9c92b0', x + 4 + step, y + 4 + step * 4, TILE - 8 - step * 2, 2);
+            }
+            if (escape) outline('#48f5ff', x + 2, y + 2, TILE - 4, TILE - 4);
+            break;
+        }
+      }
+    }
+  }
+
+  function drawScenery(game) {
+    const { curFloor: floor, time } = game;
+    for (const pipe of floor.pipes) {
+      rect('#8f5d28', pipe.x, pipe.y, pipe.len, 4);
+      rect('#d99e4c', pipe.x, pipe.y, pipe.len, 1.5);
+      for (let x = pipe.x + 8; x < pipe.x + pipe.len; x += 28) rect('#b87d33', x, pipe.y - 1, 4, 6);
+    }
+    for (const torch of floor.torches) {
+      rect('#4a3525', torch.x - 1.5, torch.y, 3, 7);
+      rect('#ff7b24', torch.x - 2.5, torch.y - 4 + Math.sin(time * 16 + torch.x) * 0.5, 5, 5);
+      rect('#fff08a', torch.x - 1, torch.y - 3, 2, 3);
+    }
+    for (const puddle of game.puddles) {
+      ctx.fillStyle = '#48f5528c';
+      ctx.beginPath();
+      ctx.ellipse(puddle.x, puddle.y, puddle.r, puddle.r * 0.72, 0, 0, 2 * Math.PI);
+      ctx.fill();
+      rect('#caff82bf', puddle.x - 3 + Math.sin(time * 5 + puddle.x) * 2, puddle.y - 2, 2, 2);
+    }
+    for (const spawner of game.spawners) {
+      ctx.strokeStyle = '#c45cff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(spawner.x, spawner.y, 10 + Math.sin(time * 14) * 2, 0, 2 * Math.PI);
+      ctx.stroke();
+      circle('#8224d273', spawner.x, spawner.y, 7);
+    }
+    for (const prop of floor.props) {
+      if (prop.hp > 0) drawSprite(prop.type, prop.x, prop.y);
+    }
+  }
+
+  function drawPickups(pickups, time) {
+    for (const item of pickups) {
+      const { x, y } = item;
+      const bobbedY = y + Math.sin(item.bob || 0) * 2;
+      switch (item.kind) {
+        case 'coin':
+        case 'gem':
+          drawSprite(item.kind, x, bobbedY, 16, 8);
+          break;
+        case 'heart':
+          rect('#ff3b5c', x - 4, bobbedY - 3, 8, 5);
+          rect('#ff3b5c', x - 2, bobbedY + 2, 4, 2);
+          rect('#ff9eb0', x - 3, bobbedY - 2, 2, 2);
+          break;
+        case 'vial':
+          drawSprite('vial', x, bobbedY, 16, 11);
+          break;
+        case 'lamp':
+          drawSprite('item_lamp', x, bobbedY);
+          break;
+        case 'weapon':
+          circle('#ffe07338', x, y + 2, 10);
+          drawSprite(WEAPONS[item.weaponId].sprite, x, bobbedY);
+          break;
+        case 'gear':
+          circle('#82e8ff33', x, y + 2, 9);
+          drawSprite(HEADGEAR[item.gearId].sprite, x, bobbedY + 3);
+          break;
+        case 'reliquary':
+          circle('#ffd45242', x, y, 16 + Math.sin(time * 5) * 3);
+          drawSprite('reliquary', x, bobbedY - 2);
+          break;
+      }
+    }
+  }
+
+  function drawActors(game) {
+    const { curFloor: floor, player: p, time } = game;
+    if (floor.barkeep) drawSprite('barkeep', floor.barkeep.x, floor.barkeep.y);
+    for (const cat of floor.cats) {
+      const bob = cat.vx || cat.vy ? Math.sin(time * 12) * 1.2 : 0;
+      shadow(cat.x, cat.y + 6, 6, 2.5);
+      drawSprite(cat.sprite, cat.x, cat.y + bob);
+    }
+    for (const enemy of floor.enemies) {
+      if (enemy.hp <= 0) continue;
+      const s = enemy.size;
+      shadow(enemy.x, enemy.y + s * 0.42, s * 0.45, s * 0.2);
+
+      if (enemy.state === 'telegraph') {
+        ctx.strokeStyle = '#ff3a4ac7';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(enemy.x, enemy.y);
+        ctx.lineTo(enemy.telegraphX, enemy.telegraphY);
+        ctx.stroke();
+      } else if (enemy.state === 'smashWindup') {
+        ctx.strokeStyle = '#ff6e2ad9';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(enemy.x, enemy.y, 40 * clamp(1 - enemy.stateT / 0.65, 0, 1), 0, 2 * Math.PI);
+        ctx.stroke();
+      }
+
+      const bob = Math.sin(enemy.animT * 8) * (enemy.ai === 'bat' || enemy.ai === 'lich' ? 2.2 : 1);
+      const sprite = enemy.ai === 'bat' ? 'en_bat' + Math.floor(enemy.animT * 8) % 2 : enemy.sprite;
+      ctx.save();
+      ctx.translate(Math.floor(enemy.x), Math.floor(enemy.y + bob));
+      ctx.scale(enemy.facing, 1);
+      if (enemy.hurtFlash > 0) ctx.filter = 'brightness(2.5)';
+      drawSprite(sprite, 0, 0, s);
+      ctx.restore();
+
+      if (enemy.shieldUp) outline('#9cd2ff', enemy.x - 9, enemy.y - 9, 18, 18);
+      if (enemy.state === 'stunned') {
+        const spin = Math.cos(time * 8) * 9;
+        rect('#ffe152', enemy.x - spin - 1.5, enemy.y - 14, 3, 3);
+        rect('#ffe152', enemy.x + spin - 1.5, enemy.y - 14, 3, 3);
+      }
+      if (enemy.hp < enemy.maxHp) {
+        const w = Math.max(14, s);
+        rect('#1a0c12', enemy.x - w / 2, enemy.y - s / 2 - 5, w, 3);
+        rect('#ff4254', enemy.x - w / 2, enemy.y - s / 2 - 5, w * clamp(enemy.hp / enemy.maxHp, 0, 1), 3);
+      }
+    }
+
+    if (p.buff?.id === 'berserk') circle('#ff5a1e47', p.x, p.y, 13 + Math.sin(time * 16) * 2);
+    if (p.buff?.id === 'catward') {
+      const x = p.x + Math.cos(p.catOrbAngle) * 28, y = p.y + Math.sin(p.catOrbAngle) * 28;
+      ctx.save();
+      ctx.globalAlpha = 0.78;
+      circle('#5af5ff59', x, y, 9);
+      drawSprite('cat_tux', x, y, 14);
+      ctx.restore();
+    }
+    shadow(p.x, p.y + 7, 6.5, 3);
+    ctx.save();
+    ctx.translate(Math.floor(p.x), Math.floor(p.y));
+    if (p.buff?.id === 'phase') ctx.globalAlpha = 0.55;
+    else if (p.invuln > 0 && (reducedMotion.matches || Math.floor(time * 24) % 2 === 0)) ctx.globalAlpha = 0.45;
+    if (p.fx < -0.05) ctx.scale(-1, 1);
+    drawSprite('player' + Math.floor(p.walkAnim) % 2, 0, 0);
+    if (p.headgear) drawSprite(HEADGEAR[p.headgear].sprite, 0, -3);
+    ctx.save();
+    ctx.translate(5, 1);
+    if (p.swingAnim > 0) ctx.rotate(0.9);
+    drawSprite(activeWeapon(p).sprite, 2.5, -3.5, 13);
+    ctx.restore();
+    if (game.escapeMode) drawSprite('reliquary', 0, -14 + Math.sin(time * 6) * 1.5, 10);
+    ctx.restore();
+  }
+
+  function drawEffects(game) {
+    for (const slash of game.slashes) {
+      ctx.globalAlpha = slash.life / slash.maxLife * 0.9;
+      ctx.strokeStyle = slash.color;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(slash.x, slash.y, slash.range * 0.78, slash.angle - slash.arc / 2, slash.angle + slash.arc / 2);
+      ctx.stroke();
+    }
+    for (const beam of game.beams) {
+      const alpha = beam.life / beam.maxLife;
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.moveTo(beam.x1, beam.y1);
+      ctx.lineTo(beam.x2, beam.y2);
+      ctx.strokeStyle = beam.color;
+      ctx.lineWidth = 7 * alpha;
+      ctx.stroke();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2.5 * alpha;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    for (const shot of game.projectiles) {
+      ctx.save();
+      ctx.translate(shot.x, shot.y);
+      ctx.rotate(shot.kind === 'bone' ? shot.rot || 0 : Math.atan2(shot.vy, shot.vx));
+      if (shot.kind === 'arrow') {
+        rect(shot.color, -6, -1.5, 12, 3);
+        rect('#fff', 3, -2, 3, 4);
+      } else if (shot.kind === 'bone') {
+        rect(shot.color, -4, -1.5, 8, 3);
+        rect(shot.color, -5, -2.5, 2, 5);
+        rect(shot.color, 3, -2.5, 2, 5);
+      } else {
+        circle(shot.color, 0, 0, shot.kind === 'skull' ? 4 : 3);
+        rect('#fff', -1, -1, 2, 2);
+      }
+      ctx.restore();
+    }
+
+    for (const particle of game.particles) {
+      ctx.globalAlpha = clamp(particle.life / particle.maxLife, 0, 1);
+      rect(particle.color, Math.floor(particle.x), Math.floor(particle.y), particle.size, particle.size);
+    }
+    ctx.font = 'bold 7px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    for (const label of game.floatingTexts) {
+      ctx.globalAlpha = clamp(label.life / label.maxLife, 0, 1);
+      ctx.fillStyle = '#000';
+      ctx.fillText(label.text, Math.floor(label.x) + 1, Math.floor(label.y) + 1);
+      ctx.fillStyle = label.color;
+      ctx.fillText(label.text, Math.floor(label.x), Math.floor(label.y));
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawLighting(game, screenX, screenY) {
+    const { curFloor: floor, player: p, time } = game;
+    const w = lightCanvas.width, h = lightCanvas.height;
+    const scaleX = w / width, scaleY = h / height;
+    const flicker = !reducedMotion.matches && game.horrorFlicker > 0;
+    let darkness = floor.depth === 0 ? 0.24 : Math.min(0.88, 0.56 + floor.depth * 0.036);
+    if (p.buff?.id === 'eclipse') darkness = 0.95;
+    if (flicker) darkness = Math.min(0.95, darkness + 0.16);
+    const red = 34 + (reducedMotion.matches ? 0 : Math.floor(Math.sin(time * 7) * 18));
+
+    light.globalCompositeOperation = 'source-over';
+    light.clearRect(0, 0, w, h);
+    light.fillStyle = game.escapeMode ? 'rgba(' + red + ',4,12,' + darkness + ')' : 'rgba(8,5,16,' + darkness + ')';
+    light.fillRect(0, 0, w, h);
+    light.globalCompositeOperation = 'destination-out';
+
+    function glow(x, y, radius, opacity = 1) {
+      const sx = screenX(x) * scaleX, sy = screenY(y) * scaleY;
+      const r = radius * zoom * scaleX;
+      if (sx + r < 0 || sx - r > w || sy + r < 0 || sy - r > h) return;
+      const gradient = light.createRadialGradient(sx, sy, r * 0.15, sx, sy, r);
+      gradient.addColorStop(0, 'rgba(0,0,0,' + opacity + ')');
+      gradient.addColorStop(0.65, 'rgba(0,0,0,' + opacity * 0.55 + ')');
+      gradient.addColorStop(1, 'rgba(0,0,0,0)');
+      light.fillStyle = gradient;
+      light.beginPath();
+      light.arc(sx, sy, r, 0, 2 * Math.PI);
+      light.fill();
+    }
+
+    let lamp = 78 + p.lampLevel * 22 + (activeWeapon(p).id === 'flame' ? 28 : 0);
+    if (floor.depth === 0) lamp = 180;
+    if (p.buff?.id === 'eclipse') lamp = 46 + p.lampLevel * 5;
+    if (flicker) lamp *= 0.62;
+    if (!reducedMotion.matches) lamp += Math.sin(time * 13) * 2.5;
+    glow(p.x, p.y, lamp);
+    for (const torch of floor.torches) glow(torch.x, torch.y, (floor.depth === 0 ? 110 : 58) + Math.sin(time * 11 + torch.x) * 3, 0.85);
+    for (const beam of game.beams) glow((beam.x1 + beam.x2) / 2, (beam.y1 + beam.y2) / 2, 95, 0.9);
+    for (const shot of game.projectiles) glow(shot.x, shot.y, 28, 0.65);
+    for (const item of floor.pickups) {
+      if (item.kind === 'reliquary') glow(item.x, item.y, 88, 0.95);
+    }
+
+    ctx.drawImage(lightCanvas, 0, 0, width, height);
+    for (const eye of game.horrorEyes) {
+      const x = screenX(eye.x), y = screenY(eye.y);
+      rect(eye.color, x - 5, y, 3, 3);
+      rect(eye.color, x + 2, y, 3, 3);
+    }
+  }
+
+  function drawCompass(game) {
+    const { curFloor: floor, player: p } = game;
+    let target, color = '#ffd452';
+    const nav = getNavigation(floor, p);
+    if (game.escapeMode) {
+      target = floor.stairsUpPos;
+      color = '#48f5ff';
+    } else if (floor.depth === FINAL_DEPTH) {
+      target = floor.pickups.find(pickup => pickup.kind === 'reliquary');
+    } else if (floor.stairsOpen) {
+      target = floor.stairsDownPos;
+    } else {
+      let bestCost = Infinity;
+      for (const e of floor.enemies) {
+        if (!e.isInitial || e.hp <= 0) continue;
+        const cost = nav.cost[tileIndex(floor, e)];
+        if (cost >= 0 && cost < bestCost) {
+          target = e;
+          bestCost = cost;
+        }
+      }
+      color = '#ff5b66';
+    }
+    if (!target) return;
+    const visible = hasLineOfSight(floor, p.x, p.y, target.x, target.y);
+    if (visible && dist(p.x, p.y, target.x, target.y) < 70) return;
+
+    if (!visible) {
+      let index = tileIndex(floor, target);
+      if (nav.cost[index] < 1) return;
+      while (nav.prev[index] !== nav.start) index = nav.prev[index];
+      target = tilePoint(floor, index);
+    }
+
+    const heading = Math.atan2(target.y - p.y, target.x - p.x);
+    const r = Math.min(width, height) * 0.30;
+    ctx.save();
+    ctx.translate(width / 2 + Math.cos(heading) * r, height / 2 + Math.sin(heading) * r);
+    ctx.rotate(heading);
+    ctx.fillStyle = color;
+    ctx.strokeStyle = '#100a17';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(10, 0);
+    ctx.lineTo(-6, -6);
+    ctx.lineTo(-3, 0);
+    ctx.lineTo(-6, 6);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function draw(game) {
+    const f = game.curFloor;
+    rect('#07050a', 0, 0, width, height);
+    if (!f || !game.player) return;
+    const shake = game.mode === 'play' && !reducedMotion.matches ? game.shake : 0;
+    const x = Math.floor(width / 2 + rand(-shake, shake));
+    const y = Math.floor(height / 2 + rand(-shake, shake));
+    const camX = Math.floor(game.camX), camY = Math.floor(game.camY);
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-camX, -camY);
+    drawTiles(f, game.time, game.escapeMode, camX, camY);
+    drawScenery(game);
+    drawPickups(f.pickups, game.time);
+    drawActors(game);
+    drawEffects(game);
+    ctx.restore();
+
+    drawLighting(game, wx => x + (wx - camX) * zoom, wy => y + (wy - camY) * zoom);
+    if (game.mode === 'play') drawCompass(game);
+  }
+
+  resize();
+  window.addEventListener('resize', resize);
+  return { draw };
+}

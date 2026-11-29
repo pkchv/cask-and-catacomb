@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Descend ten floors beneath the Tavern, seize the Clockwork Astral Reliquary, and make it back alive.">
+  <title>Cask &amp; Catacomb: Descent to -10</title>
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./src/game.js"></script>
+</head>
+<body>
+  <main id="game-root">
+    <canvas id="gameCanvas" aria-label="Cask and Catacomb game world"></canvas>
+
+    <section id="hud" class="hidden" aria-label="Player status">
+      <div class="hud-row">
+        <div class="hud-panel hp-wrap">
+          <div class="hp-label-row"><span>HP</span><span id="hpText">12/12</span></div>
+          <div class="bar-track"><div id="hpBarFill" class="bar-fill"></div></div>
+        </div>
+        <div id="floorBadge" class="hud-panel floor-badge">
+          <div id="floorTitle">TAVERN (0)</div>
+          <div id="floorSub">SAFE HUB</div>
+        </div>
+        <div class="hud-panel score-panel">
+          <div class="coin-line">COINS: <span id="coinText">0</span></div>
+          <div class="best-line">BEST: <span id="bestText">0</span></div>
+        </div>
+      </div>
+      <div class="hud-sub-row">
+        <div class="hud-panel weapon-hud">
+          <span id="weaponNameHud">IRON SWORD</span>
+          <div id="weaponMeterWrap"><div id="weaponMeterFill"></div></div>
+          <span id="weaponAmmoText">6/6</span>
+        </div>
+        <div class="equipment-row">
+          <div class="gear-badges">
+            <span id="lampPill" class="gear-pill">LAMP 1</span>
+            <span id="headPill" class="gear-pill">NO HAT</span>
+          </div>
+          <button id="btnMute" class="icon-btn" type="button" title="Toggle sound" aria-label="Sound effects" aria-pressed="true">SFX ON</button>
+        </div>
+      </div>
+      <div id="buffBanner" class="hud-panel">
+        <div id="buffName"></div>
+        <div id="buffTrack"><div id="buffFill"></div></div>
+      </div>
+    </section>
+
+    <div id="toastBanner" role="status">
+      <div id="toastTitle"></div>
+      <div id="toastDesc"></div>
+    </div>
+    <div id="groundPrompt"></div>
+
+    <div id="touchControls" class="hidden">
+      <div id="joystickZone" aria-hidden="true">
+        <div id="joystickBase"><div id="joystickKnob"></div></div>
+      </div>
+      <div id="actionCluster">
+        <button id="btnSwap" class="act-btn" type="button" aria-label="Swap weapon">SWAP</button>
+        <button id="btnInteract" class="act-btn" type="button" aria-label="Interact">USE</button>
+        <button id="btnDash" class="act-btn" type="button" aria-label="Dash">
+          <span>DASH</span><span id="dashCooldownOverlay"></span>
+        </button>
+        <button id="btnAttack" class="act-btn" type="button" aria-label="Attack">ATK</button>
+      </div>
+    </div>
+
+    <div id="titleOverlay" class="overlay-screen">
+      <section class="overlay-card" aria-labelledby="gameTitle">
+        <h1 id="gameTitle" class="game-logo">CASK &amp; CATACOMB<br>DESCENT TO -10</h1>
+        <p class="game-subtitle">Dark Fantasy &bull; Steampunk &bull; Sci-Fi Roguelike</p>
+        <ul class="feature-box">
+          <li>Start in the cozy <strong>Tavern</strong> and pet the cats for luck and healing.</li>
+          <li>Clear the floor's defenders to open the stairs. Watch for shadow respawns.</li>
+          <li>Steal the <strong>Clockwork Astral Reliquary</strong> on Floor -10 and bring it back for a <strong>5,000-coin bounty</strong>.</li>
+          <li>Wield swords, katanas, magic bows, revolvers and <strong>Stray Lasers</strong>. Watch for backfires!</li>
+        </ul>
+        <div class="stat-tile title-score">
+          <div class="stat-k">TAVERN HIGH SCORE</div>
+          <div id="titleBestScore" class="stat-v">0 COINS</div>
+        </div>
+        <button id="btnStartGame" class="primary-btn" type="button">ENTER THE TAVERN</button>
+        <p class="controls-hint">Touch: Stick + Buttons<br>Keyboard: WASD / Arrows, Space, Shift, E, Q</p>
+        <noscript><p class="controls-hint">Enable JavaScript to play.</p></noscript>
+      </section>
+    </div>
+
+    <div id="endOverlay" class="overlay-screen hidden">
+      <section class="overlay-card" aria-labelledby="endTitle">
+        <h1 id="endTitle" class="game-logo"></h1>
+        <p id="endSubtitle" class="game-subtitle"></p>
+        <div class="stats-grid">
+          <div class="stat-tile"><div class="stat-k">FINAL SCORE</div><div id="endScore" class="stat-v"></div></div>
+          <div class="stat-tile"><div class="stat-k">HIGH SCORE</div><div id="endBest" class="stat-v"></div></div>
+          <div class="stat-tile"><div class="stat-k">DEEPEST FLOOR</div><div id="endDepth" class="stat-v"></div></div>
+          <div class="stat-tile"><div class="stat-k">FOES SLAIN</div><div id="endKills" class="stat-v"></div></div>
+        </div>
+        <div id="endNote" class="feature-box"></div>
+        <button id="btnPlayAgain" class="primary-btn" type="button">PLAY AGAIN</button>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

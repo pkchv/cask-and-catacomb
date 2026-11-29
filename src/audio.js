@@ -1,0 +1,132 @@
+// Procedural Web Audio sound effects. No sound files are required.
+export const SFX = {
+  ctx: null,
+  muted: false,
+  init() {
+    try {
+      if (!this.ctx) {
+        const Audio = window.AudioContext || window.webkitAudioContext;
+        if (Audio) this.ctx = new Audio();
+      }
+      if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    } catch {
+      // Gameplay is available in browsers without Web Audio.
+    }
+  },
+  tone(type, f1, f2, duration, volume = 0.14, delay = 0) {
+    if (this.muted || this.ctx?.state !== 'running') return;
+    const now = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(Math.max(20, f1), now);
+    if (f2 !== f1) osc.frequency.exponentialRampToValueAtTime(Math.max(20, f2), now + duration);
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain).connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  },
+  noise(duration, volume = 0.12, highpass = 500, lowpass = 4000, delay = 0) {
+    if (this.muted || this.ctx?.state !== 'running') return;
+    const now = this.ctx.currentTime + delay;
+    const buffer = this.ctx.createBuffer(1, Math.max(1, Math.floor(this.ctx.sampleRate * duration)), this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = highpass;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = lowpass;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    source.connect(hp).connect(lp).connect(gain).connect(this.ctx.destination);
+    source.start(now);
+    source.stop(now + duration + 0.02);
+  },
+  sword() {
+    this.noise(0.11, 0.13, 800, 3200);
+    this.tone('triangle', 320, 120, 0.1, 0.09);
+  },
+  katana() {
+    this.noise(0.08, 0.12, 1800, 7000);
+    this.tone('sine', 1100, 420, 0.09, 0.11);
+    this.tone('triangle', 1800, 900, 0.06, 0.06, 0.02);
+  },
+  flame() {
+    this.noise(0.18, 0.15, 300, 1800);
+    this.tone('sawtooth', 190, 70, 0.16, 0.1);
+  },
+  arrow() {
+    this.tone('triangle', 740, 1320, 0.09, 0.1);
+    this.tone('sine', 520, 980, 0.12, 0.07, 0.02);
+  },
+  colt() {
+    this.noise(0.14, 0.22, 220, 5000);
+    this.tone('sawtooth', 180, 42, 0.13, 0.18);
+  },
+  reload() {
+    this.tone('square', 460, 620, 0.05, 0.07);
+    this.tone('square', 640, 880, 0.06, 0.07, 0.07);
+  },
+  laser() {
+    this.tone('sawtooth', 1200, 260, 0.14, 0.13);
+    this.tone('sine', 1900, 480, 0.12, 0.1, 0.01);
+  },
+  overheat() {
+    this.tone('square', 880, 440, 0.09, 0.14);
+    this.tone('sawtooth', 140, 35, 0.35, 0.2, 0.05);
+    this.noise(0.32, 0.22, 150, 1900, 0.05);
+  },
+  coin() {
+    this.tone('square', 988, 988, 0.06, 0.08);
+    this.tone('square', 1318, 1318, 0.11, 0.08, 0.055);
+  },
+  pickup() {
+    this.tone('triangle', 440, 660, 0.08, 0.11);
+    this.tone('triangle', 660, 880, 0.12, 0.11, 0.07);
+  },
+  catPurr() {
+    this.tone('sine', 540, 760, 0.1, 0.09);
+    this.tone('sine', 760, 620, 0.12, 0.08, 0.09);
+    this.tone('triangle', 110, 95, 0.22, 0.07, 0.04);
+  },
+  hit() {
+    this.noise(0.06, 0.12, 400, 2400);
+    this.tone('square', 210, 95, 0.07, 0.1);
+  },
+  hurt() {
+    this.tone('sawtooth', 180, 60, 0.2, 0.17);
+    this.noise(0.14, 0.14, 100, 1200);
+  },
+  dash() {
+    this.noise(0.1, 0.1, 900, 3800);
+    this.tone('sine', 300, 560, 0.08, 0.07);
+  },
+  unlock() {
+    this.tone('square', 330, 330, 0.09, 0.11);
+    this.tone('square', 440, 440, 0.09, 0.11, 0.09);
+    this.tone('square', 660, 660, 0.18, 0.12, 0.18);
+  },
+  stairs() {
+    this.tone('triangle', 480, 240, 0.22, 0.12);
+    this.tone('triangle', 320, 160, 0.25, 0.1, 0.12);
+  },
+  horror() {
+    this.tone('sawtooth', 62, 44, 0.75, 0.14);
+    this.tone('sine', 69, 49, 0.8, 0.13);
+    this.tone('sine', 930, 880, 0.45, 0.04, 0.12);
+  },
+  smash() {
+    this.noise(0.12, 0.16, 250, 2000);
+    this.tone('square', 150, 60, 0.1, 0.1);
+  },
+  victory() {
+    const notes = [523, 659, 784, 1046, 784, 1046];
+    notes.forEach((note, index) => this.tone('square', note, note, index === 5 ? 0.45 : 0.13, 0.11, index * 0.12));
+  }
+};
