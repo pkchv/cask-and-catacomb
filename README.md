@@ -18,7 +18,7 @@ The barkeep heals you, and cats offer health or coins. Red arrows point toward a
 
 ## Arms and encounters
 
-Ten weapons include a shield-breaking Warhammer, the long-reach Black Halberd, a Repeater that fires three bolts, and the Rime Staff, whose shards slow enemies. Floors -2 through -5 each place one of these weapons in the dungeon.
+Eleven weapons include the Ice Hammer, which freezes enemies and creates slippery ground, Mud Mud Sahur, which applies a non-stacking slow, and the healing Vampire Blade. Mud Mud Sahur is introduced on Floor -1, the Ice Hammer on -2, and the Vampire Blade on -4. The Katana attacks faster, and the Flame Sword burns for 60 seconds and illuminates the area during darkness effects.
 
 Eighteen enemy types include Grave Arbalists with telegraphed bolts, Plague Crawlers with slowing venom, Ash Wraiths that blink and then materialize, and Cinder Acolytes that mark the ground before a curse strikes.
 

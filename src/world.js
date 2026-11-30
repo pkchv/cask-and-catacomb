@@ -1,5 +1,5 @@
-import { ENEMY_TYPES, WEAPONS } from './content.js?v=3';
-import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=3';
+import { ENEMY_TYPES, WEAPONS } from './content.js?v=4';
+import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=4';
 
 export const T = { WALL: 0, FLOOR: 1, PILLAR: 2, BAR: 3, FIRE: 4, DOWN: 5, UP: 6, BOARD: 7 };
 const WALKABLE = new Set([T.FLOOR, T.DOWN, T.UP]);
@@ -174,7 +174,7 @@ export function generateDungeonFloor(depth, headgear) {
     spawnLootAt(pickups, point.x, point.y, depth, headgear, true);
   }
 
-  const introducedWeapon = { 2: 'warhammer', 3: 'crossbow', 4: 'halberd', 5: 'frost' }[depth];
+  const introducedWeapon = { 1: 'mudmud', 2: 'icehammer', 3: 'crossbow', 4: 'vampire', 5: 'frost' }[depth];
   if (introducedWeapon) {
     const position = spawnTiles.find(point => dist(point.x, point.y, spawnUp.x, spawnUp.y) > TILE * 4 &&
       !pickups.some(item => item.x === point.x && item.y === point.y));
@@ -227,7 +227,7 @@ export function makeEnemy(type, { x, y }, depth, isInitial = false, isMini = fal
     size: isMini ? 11 : def.size,
     isMini, isInitial,
     facing: 1, state: 'idle', stateT: rand(0.4, 1.4), atkCd: rand(0.5, 1.3),
-    hurtFlash: 0, burnT: 0, burnTick: 0, slowT: 0, shieldUp: false, stolenCoins: 0,
+    hurtFlash: 0, burnT: 0, burnTick: 0, slowT: 0, freezeT: 0, mudSlowT: 0, shieldUp: false, stolenCoins: 0,
     telegraphX: 0, telegraphY: 0, animT: rand(0, 10)
   };
 }
@@ -240,7 +240,7 @@ export function spawnLootAt(pickups, x, y, depth, headgear, forceEquipment = fal
     const equipment = Math.random();
     const position = { x, y, bob: rand(0, 6) };
     if (equipment < rareChance) {
-      const rare = ['laser', 'flame', 'colt', 'katana', 'frost'].filter(id => (WEAPONS[id].minFloor || 1) <= depth);
+      const rare = ['laser', 'flame', 'colt', 'katana', 'frost', 'icehammer', 'vampire', 'mudmud'].filter(id => (WEAPONS[id].minFloor || 1) <= depth);
       pickups.push({ kind: 'weapon', weaponId: pick(rare), ...position });
     } else if (equipment < 0.62) {
       const common = Object.keys(WEAPONS).filter(id => id !== 'laser' && (WEAPONS[id].minFloor || 1) <= depth);

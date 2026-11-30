@@ -4,17 +4,24 @@ export const WEAPONS = {
     dmg: 3, range: 30, arc: 1.75, cooldown: 0.34, knock: 140,
     color: '#e6edf5', sprite: 'wpn_sword', desc: 'Reliable wide steel slash.'
   },
-  warhammer: {
-    id: 'warhammer', name: 'WARHAMMER', type: 'melee', minFloor: 1,
-    dmg: 8, range: 29, arc: 1.8, cooldown: 0.8, knock: 210, breaksShield: true,
-    color: '#c2afa0', sprite: 'wpn_warhammer', sound: 'hammer',
-    desc: 'A slow, crushing blow that breaks raised shields.'
+  icehammer: {
+    id: 'icehammer', name: 'ICE HAMMER', type: 'melee', minFloor: 2,
+    dmg: 9, range: 36, arc: 1.9, cooldown: 0.72, knock: 200, breaksShield: true,
+    freeze: 10, freezeRange: 54, iceDuration: 20, iceRadius: 56,
+    color: '#7ef2ff', sprite: 'wpn_icehammer', sound: 'iceHammer',
+    desc: 'Crushing glacial slam. Freezes nearby foes for 10s and turns the ground into an ice rink for 20s.'
   },
-  halberd: {
-    id: 'halberd', name: 'BLACK HALBERD', type: 'melee', minFloor: 2,
-    dmg: 5, range: 50, arc: 0.85, cooldown: 0.54, knock: 155,
-    color: '#b8b7ac', sprite: 'wpn_halberd', sound: 'katana',
-    desc: 'A narrow thrust with the reach to keep heavy foes at bay.'
+  mudmud: {
+    id: 'mudmud', name: 'MUD MUD SAHUR', type: 'melee', minFloor: 1,
+    dmg: 7.5, range: 34, arc: 1.85, cooldown: 0.48, knock: 175, mudSlow: 10,
+    color: '#a8764c', sprite: 'wpn_mudmud', sound: 'hammer',
+    desc: 'Heavy earthen club. Surviving foes are slowed to 50% speed for 10s (does not stack).'
+  },
+  vampire: {
+    id: 'vampire', name: 'VAMPIRE BLADE', type: 'melee', minFloor: 3,
+    dmg: 4.5, range: 34, arc: 1.9, cooldown: 0.34, knock: 120, lifesteal: 1,
+    color: '#e63956', sprite: 'wpn_vampire', sound: 'sword',
+    desc: 'Crimson serrated blade. Restores 1 HP on every hit.'
   },
   crossbow: {
     id: 'crossbow', name: 'REPEATER', type: 'ranged', minFloor: 2,
@@ -32,14 +39,14 @@ export const WEAPONS = {
   },
   katana: {
     id: 'katana', name: 'KATANA', type: 'melee',
-    dmg: 3.5, range: 34, arc: 2.1, cooldown: 0.21, knock: 95, crit: 0.35, dashStep: 10,
+    dmg: 3.5, range: 34, arc: 2.1, cooldown: 0.17, knock: 95, crit: 0.35, dashStep: 10,
     color: '#c2f0ff', sprite: 'wpn_katana', desc: 'Lightning-fast crescent cut with a dash step.'
   },
   flame: {
     id: 'flame', name: 'FLAME SWORD', type: 'melee',
-    dmg: 4.5, range: 33, arc: 1.9, cooldown: 0.32, knock: 130, burn: 3.2,
+    dmg: 5.5, range: 33, arc: 1.9, cooldown: 0.32, knock: 130, burn: 60,
     heatPerSwing: 26, color: '#ff8829', sprite: 'wpn_flame',
-    desc: 'Ignites foes and boosts your lamp. Rapid swings overheat!'
+    desc: 'Ignites foes for 60s with rapid burn and always lights the dark. Rapid swings overheat!'
   },
   bow: {
     id: 'bow', name: 'MAGIC ARROW', type: 'ranged',

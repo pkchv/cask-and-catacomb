@@ -1,13 +1,13 @@
-import { SFX } from './audio.js?v=3';
-import { createCombat } from './combat.js?v=3';
-import { WEAPONS, HEADGEAR, MAGIC_BONUSES, activeWeapon, dashCooldown } from './content.js?v=3';
-import { bindInputs } from './input.js?v=3';
-import { createRenderer } from './render.js?v=3';
-import { buildAllSprites } from './sprites.js?v=3';
-import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=3';
+import { SFX } from './audio.js?v=4';
+import { createCombat } from './combat.js?v=4';
+import { WEAPONS, HEADGEAR, MAGIC_BONUSES, activeWeapon, dashCooldown } from './content.js?v=4';
+import { bindInputs } from './input.js?v=4';
+import { createRenderer } from './render.js?v=4';
+import { buildAllSprites } from './sprites.js?v=4';
+import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=4';
 import {
   createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth
-} from './world.js?v=3';
+} from './world.js?v=4';
 
 const ui = Object.fromEntries([
   'gameCanvas', 'hud', 'touchControls', 'titleOverlay', 'endOverlay',
@@ -26,7 +26,7 @@ const game = {
   floors: [], curFloor: null, player: null,
   camX: 0, camY: 0,
   floatingTexts: [], particles: [], slashes: [], beams: [], projectiles: [],
-  puddles: [], hexes: [], spawners: [], horrorEyes: []
+  puddles: [], hexes: [], iceZones: [], spawners: [], horrorEyes: []
 };
 
 const combat = createCombat(game, {
@@ -47,7 +47,7 @@ const EQUIPMENT_KINDS = new Set(['weapon', 'gear', 'lamp', 'reliquary']);
 
 function createPlayer() {
   return {
-    x: 0, y: 0, fx: 1, fy: 0,
+    x: 0, y: 0, vx: 0, vy: 0, fx: 1, fy: 0,
     hp: BASE_HP, maxHp: BASE_HP,
     weapons: ['sword', null], activeSlot: 0,
     atkCd: 0, dashCd: 0, dashTime: 0, dashVx: 0, dashVy: 0,
@@ -84,6 +84,8 @@ function positionPlayer(position) {
   game.player.x = game.camX = position.x;
   game.player.y = game.camY = position.y;
   game.player.dashTime = 0;
+  game.player.vx = 0;
+  game.player.vy = 0;
 }
 
 function enterFloor(depth, ascending) {
@@ -91,7 +93,7 @@ function enterFloor(depth, ascending) {
   game.maxDepth = Math.max(game.maxDepth, depth);
   game.floors[depth] ??= depth === 0 ? createTavernFloor() : generateDungeonFloor(depth, p.headgear);
   const f = game.curFloor = game.floors[depth];
-  for (const group of ['projectiles', 'puddles', 'hexes', 'slashes', 'beams', 'spawners', 'particles', 'floatingTexts', 'horrorEyes']) {
+  for (const group of ['projectiles', 'puddles', 'hexes', 'iceZones', 'slashes', 'beams', 'spawners', 'particles', 'floatingTexts', 'horrorEyes']) {
     game[group].length = 0;
   }
   game.hitStop = 0;
@@ -390,19 +392,52 @@ function updatePlayer(dt) {
   if (input.attacking()) combat.attack();
   if (game.mode !== 'play') return;
 
+  const onIce = game.iceZones.some(z => dist(p.x, p.y, z.x, z.y) < z.r);
   if (p.dashTime > 0) {
     p.dashTime -= dt;
+    p.vx = p.dashVx;
+    p.vy = p.dashVy;
     moveWithCollision(f, p, p.dashVx * dt, p.dashVy * dt, PLAYER_RADIUS);
     if (Math.random() < 0.6) spawnParticles(p.x, p.y, '#6be8ff', 1, 20);
-  } else if (p.stun <= 0 && moving) {
+  } else if (p.stun <= 0) {
     let speed = BASE_SPEED;
     if (p.headgear === 'hood') speed *= 1.22;
     if (p.buff?.id === 'fast') speed *= 1.55;
     if (p.buff?.id === 'slow') speed *= 0.52;
     if (p.buff?.id === 'phase') speed *= 1.3;
     if (p.slowTimer > 0) speed *= 0.58;
-    p.walkAnim += dt * speed / 12;
-    moveWithCollision(f, p, x * speed * dt, y * speed * dt, PLAYER_RADIUS);
+
+    const targetVx = moving ? x * speed : 0;
+    const targetVy = moving ? y * speed : 0;
+    if (onIce) {
+      if (moving) {
+        const grip = Math.min(1, dt * 2.5);
+        p.vx += (targetVx - p.vx) * grip;
+        p.vy += (targetVy - p.vy) * grip;
+      } else {
+        const slideDecay = Math.pow(0.955, dt * 60);
+        p.vx *= slideDecay;
+        p.vy *= slideDecay;
+        if (Math.hypot(p.vx, p.vy) < 4) p.vx = p.vy = 0;
+      }
+      const curSpeed = Math.hypot(p.vx, p.vy);
+      if (curSpeed > 4) {
+        p.walkAnim += dt * curSpeed / 12;
+        const hit = moveWithCollision(f, p, p.vx * dt, p.vy * dt, PLAYER_RADIUS);
+        if (hit) {
+          p.vx *= 0.3;
+          p.vy *= 0.3;
+        }
+      }
+    } else if (moving) {
+      p.vx = targetVx;
+      p.vy = targetVy;
+      p.walkAnim += dt * speed / 12;
+      moveWithCollision(f, p, p.vx * dt, p.vy * dt, PLAYER_RADIUS);
+    } else {
+      p.vx = 0;
+      p.vy = 0;
+    }
   }
 
   game.camX += (p.x - game.camX) * Math.min(1, dt * 10);
@@ -583,6 +618,7 @@ function update(dt) {
 
   const p = game.player;
   game.puddles = game.puddles.filter(puddle => (puddle.life -= dt) > 0);
+  game.iceZones = game.iceZones.filter(zone => (zone.life -= dt) > 0);
   for (const puddle of game.puddles) {
     if (p.buff?.id !== 'phase' && dist(p.x, p.y, puddle.x, puddle.y) < puddle.r + 4 &&
         hasLineOfSight(game.curFloor, p.x, p.y, puddle.x, puddle.y)) {

@@ -1,7 +1,7 @@
-import { activeWeapon, HEADGEAR, WEAPONS } from './content.js?v=3';
-import { SPRITES } from './sprites.js?v=3';
-import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=3';
-import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=3';
+import { activeWeapon, HEADGEAR, WEAPONS } from './content.js?v=4';
+import { SPRITES } from './sprites.js?v=4';
+import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=4';
+import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=4';
 
 export function createRenderer(canvas) {
   const viewport = canvas.parentElement;
@@ -161,6 +161,23 @@ export function createRenderer(canvas) {
       rect('#ff7b24', torch.x - 2.5, torch.y - 4 + Math.sin(time * 16 + torch.x) * 0.5, 5, 5);
       rect('#fff08a', torch.x - 1, torch.y - 3, 2, 3);
     }
+    for (const zone of game.iceZones) {
+      const fade = clamp(zone.life / 2, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = 0.52 * fade;
+      circle('#6be8ff', zone.x, zone.y, zone.r);
+      ctx.globalAlpha = 0.75 * fade;
+      ctx.strokeStyle = '#e8fdff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(zone.x, zone.y, zone.r - 1, 0, 2 * Math.PI);
+      ctx.moveTo(zone.x - zone.r * 0.45, zone.y - zone.r * 0.2);
+      ctx.lineTo(zone.x + zone.r * 0.3, zone.y + zone.r * 0.25);
+      ctx.moveTo(zone.x + zone.r * 0.25, zone.y - zone.r * 0.4);
+      ctx.lineTo(zone.x - zone.r * 0.2, zone.y + zone.r * 0.35);
+      ctx.stroke();
+      ctx.restore();
+    }
     for (const puddle of game.puddles) {
       ctx.fillStyle = '#48f5528c';
       ctx.beginPath();
@@ -274,6 +291,15 @@ export function createRenderer(canvas) {
         rect('#9bbfc8', enemy.x - 7, enemy.y + s / 2 + 1, 4, 1);
         rect('#9bbfc8', enemy.x + 3, enemy.y + s / 2 + 1, 4, 1);
       }
+      if (enemy.freezeT > 0) {
+        rect('#7ef2ff66', enemy.x - s / 2 - 1, enemy.y - s / 2 - 1, s + 2, s + 2);
+        outline('#e8fdff', enemy.x - s / 2 - 1, enemy.y - s / 2 - 1, s + 2, s + 2);
+      }
+      if (enemy.mudSlowT > 0) {
+        rect('#6b4226', enemy.x - 7, enemy.y + s / 2 - 1, 14, 3);
+        rect('#a8764c', enemy.x - 5, enemy.y + s / 2, 4, 2);
+        rect('#a8764c', enemy.x + 2, enemy.y + s / 2, 3, 2);
+      }
       if (enemy.isInitial) rect('#b57a58', enemy.x - 1, enemy.y - s / 2 - 9, 2, 2);
       if (enemy.state === 'stunned') {
         const spin = Math.cos(time * 8) * 9;
@@ -379,9 +405,10 @@ export function createRenderer(canvas) {
     const w = lightCanvas.width, h = lightCanvas.height;
     const scaleX = w / width, scaleY = h / height;
     const flicker = !reducedMotion.matches && game.horrorFlicker > 0;
+    const hasFlame = activeWeapon(p).id === 'flame';
     let darkness = floor.depth === 0 ? 0.24 : Math.min(0.88, 0.56 + floor.depth * 0.036);
-    if (p.buff?.id === 'eclipse') darkness = 0.95;
-    if (flicker) darkness = Math.min(0.95, darkness + 0.16);
+    if (p.buff?.id === 'eclipse' && !hasFlame) darkness = 0.95;
+    if (flicker && !hasFlame) darkness = Math.min(0.95, darkness + 0.16);
     const red = 34 + (reducedMotion.matches ? 0 : Math.floor(Math.sin(time * 7) * 18));
 
     light.globalCompositeOperation = 'source-over';
@@ -404,10 +431,11 @@ export function createRenderer(canvas) {
       light.fill();
     }
 
-    let lamp = 78 + p.lampLevel * 22 + (activeWeapon(p).id === 'flame' ? 28 : 0);
+    let lamp = 78 + p.lampLevel * 22;
     if (floor.depth === 0) lamp = 180;
     if (p.buff?.id === 'eclipse') lamp = 46 + p.lampLevel * 5;
     if (flicker) lamp *= 0.62;
+    if (hasFlame) lamp = Math.max(lamp, 118 + p.lampLevel * 22);
     if (!reducedMotion.matches) lamp += Math.sin(time * 13) * 2.5;
     glow(p.x, p.y, lamp);
     for (const torch of floor.torches) glow(torch.x, torch.y, (floor.depth === 0 ? 110 : 58) + Math.sin(time * 11 + torch.x) * 3, 0.85);

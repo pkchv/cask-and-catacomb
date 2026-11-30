@@ -1,10 +1,10 @@
-import { SFX } from './audio.js?v=3';
-import { activeWeapon, dashCooldown } from './content.js?v=3';
-import { TILE, clamp, dist, rand, randInt } from './util.js?v=3';
+import { SFX } from './audio.js?v=4';
+import { activeWeapon, dashCooldown } from './content.js?v=4';
+import { TILE, clamp, dist, rand, randInt } from './util.js?v=4';
 import {
   collidesWorld, getNavigation, hasLineOfSight, isPointSolid, makeEnemy, moveWithCollision,
   nearestWalkablePoint, spawnLootAt, tileIndex, tilePoint, updateFloorClearance
-} from './world.js?v=3';
+} from './world.js?v=4';
 
 const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -113,12 +113,12 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
   }
 
   function damageEnemy(enemy, amount, kx = 0, ky = 0, crit = false, burn = 0) {
-    if (enemy.hp <= 0) return;
+    if (enemy.hp <= 0) return false;
     if (enemy.type === 'knight' && enemy.shieldUp) {
       SFX.hit();
       floatText(enemy.x, enemy.y - 12, 'BLOCKED!', '#b0c8e8');
       particles(enemy.x, enemy.y, '#dce8ff', 6, 70);
-      return;
+      return false;
     }
 
     const damage = Math.max(1, Math.round(amount * 10) / 10);
@@ -132,6 +132,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
     floatText(enemy.x + rand(-5, 5), enemy.y - 12, String(Math.ceil(damage)) + (crit ? '!' : ''), crit ? '#ffe14d' : '#ffffff');
     particles(enemy.x, enemy.y, enemy.type === 'sludge' ? '#6eff54' : '#ff4d5a', crit ? 10 : 6, 85);
     if (enemy.hp <= 0) enemySlain(enemy);
+    return true;
   }
 
   function dash(direction) {
@@ -192,7 +193,39 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
         e.stateT = 2.3;
         floatText(e.x, e.y - 18, 'GUARD BROKEN', w.color);
       }
-      damageEnemy(e, w.dmg * multiplier * (critical ? 1.65 : 1) * fireWeakness, p.fx * w.knock, p.fy * w.knock, critical, w.burn);
+      const dealt = damageEnemy(e, w.dmg * multiplier * (critical ? 1.65 : 1) * fireWeakness, p.fx * w.knock, p.fy * w.knock, critical, w.burn);
+      if (dealt && w.lifesteal && p.hp < p.maxHp) {
+        p.hp = Math.min(p.maxHp, p.hp + w.lifesteal);
+        floatText(p.x, p.y - 16, '+' + w.lifesteal + ' HP', '#ff4778');
+        particles(p.x, p.y, '#e63956', 5, 55);
+        refreshHud();
+      }
+      if (dealt && w.mudSlow && e.hp > 0 && (e.mudSlowT || 0) <= 0) {
+        e.mudSlowT = w.mudSlow;
+        floatText(e.x, e.y - 18, 'MUD SLOW!', '#a8764c');
+        particles(e.x, e.y, '#8c5a32', 8, 60);
+      }
+    }
+
+    if (w.freeze) {
+      const impactX = p.x + p.fx * 18;
+      const impactY = p.y + p.fy * 18;
+      if (game.iceZones) {
+        game.iceZones.push({
+          x: impactX, y: impactY,
+          r: w.iceRadius || 56, life: w.iceDuration || 20, maxLife: w.iceDuration || 20
+        });
+      }
+      particles(impactX, impactY, '#7ef2ff', 18, 120);
+      for (const e of f.enemies) {
+        if (e.hp > 0 && dist(p.x, p.y, e.x, e.y) <= (w.freezeRange || 54) + e.size * 0.5 &&
+            hasLineOfSight(f, p.x, p.y, e.x, e.y)) {
+          e.freezeT = Math.max(e.freezeT || 0, w.freeze);
+          e.burnT = 0;
+          e.state = 'chase';
+          floatText(e.x, e.y - 18, 'FROZEN!', '#7ef2ff');
+        }
+      }
     }
 
     for (const prop of f.props) {
@@ -208,7 +241,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
     particles(p.x, p.y, '#ff6a1a', 26, 140);
     floatText(p.x, p.y - 22, 'OVERHEAT BACKFIRE!', '#ff5924');
     damagePlayer(1, 'Flame Sword Overheat', true);
-    if (game.mode === 'play') nova(58, 5 * multiplier, 3, false, 4);
+    if (game.mode === 'play') nova(58, 5 * multiplier, 3, false, 60);
   }
 
   function nova(radius, damage, knock, critical, burn = 0) {
@@ -533,6 +566,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
       }
     }
 
+    const onIce = (game.iceZones || []).some(z => dist(e.x, e.y, z.x, z.y) < z.r);
     if (speed > 0) {
       if (followRoute) {
         const nav = getNavigation(f, p);
@@ -541,14 +575,33 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
           const currentTile = tileIndex(f, e);
           const current = tilePoint(f, currentTile);
           const target = tilePoint(f, next);
-          // Center the turn in the current corridor before crossing into the next tile.
           if (current.y !== target.y && Math.abs(current.x - e.x) > 2) target.y = current.y;
           if (current.x !== target.x && Math.abs(current.y - e.y) > 2) target.x = current.x;
           heading = angleTo(e, target);
         }
       }
-      if (e.slowT > 0) speed *= 0.45;
-      const hit = moveWithCollision(f, e, Math.cos(heading) * speed * dt, Math.sin(heading) * speed * dt, radius);
+      if (e.mudSlowT > 0) speed *= 0.5;
+      else if (e.slowT > 0) speed *= 0.45;
+    }
+
+    if (onIce || speed > 0) {
+      let hit = false;
+      if (onIce) {
+        const targetVx = speed > 0 ? Math.cos(heading) * speed : 0;
+        const targetVy = speed > 0 ? Math.sin(heading) * speed : 0;
+        const grip = Math.min(1, dt * 2.2);
+        e.vx += (targetVx - e.vx) * grip;
+        e.vy += (targetVy - e.vy) * grip;
+        hit = moveWithCollision(f, e, e.vx * dt, e.vy * dt, radius);
+        if (hit) {
+          e.vx *= 0.25;
+          e.vy *= 0.25;
+        }
+      } else {
+        e.vx = Math.cos(heading) * speed;
+        e.vy = Math.sin(heading) * speed;
+        hit = moveWithCollision(f, e, e.vx * dt, e.vy * dt, radius);
+      }
       if (hit && e.type === 'minotaur' && e.state === 'lunge') {
         e.state = 'stunned';
         e.stateT = 1.5;
@@ -592,8 +645,10 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
         continue;
       }
 
-      e.animT += dt;
       e.slowT = Math.max(0, (e.slowT || 0) - dt);
+      e.freezeT = Math.max(0, (e.freezeT || 0) - dt);
+      e.mudSlowT = Math.max(0, (e.mudSlowT || 0) - dt);
+      if (e.freezeT <= 0) e.animT += dt;
       if (collidesWorld(f, e.x, e.y, e.size * 0.38)) {
         Object.assign(e, nearestWalkablePoint(f, e, e.size * 0.38));
       }
@@ -604,11 +659,12 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
         e.burnTick -= dt;
         if (Math.random() < 0.25) particles(e.x, e.y - 4, '#ff8b2b', 1, 30);
         if (e.burnTick <= 0) {
-          e.burnTick = 0.55;
+          e.burnTick = 0.36;
           damageEnemy(e, 1.2);
           if (e.hp <= 0) continue;
         }
       }
+      if (e.freezeT > 0) continue;
       chaseEnemy(e, dt);
       if (game.mode !== 'play') return;
       for (let j = 0; j < i; j++) {
@@ -668,7 +724,10 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
           if (e.hp <= 0 || shot.hit.has(e) || dist(x, y, e.x, e.y) >= e.size * 0.55 + 4 ||
               !hasLineOfSight(f, x, y, e.x, e.y)) continue;
           shot.hit.add(e);
-          if (shot.slow) e.slowT = Math.max(e.slowT || 0, shot.slow);
+          if (shot.slow) {
+            e.slowT = Math.max(e.slowT || 0, shot.slow);
+            e.burnT = 0;
+          }
           damageEnemy(e, shot.dmg, shot.vx * 0.28, shot.vy * 0.28, shot.critical);
           if (--shot.pierce <= 0) {
             shots.splice(i, 1);

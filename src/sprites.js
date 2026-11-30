@@ -88,17 +88,23 @@ export function buildAllSprites() {
   ]);
 
   const iron = { o: '#141213', m: '#7d8282', l: '#c4c5b7', b: '#63432e', g: '#ac8c50', r: '#823e34' };
-  sprite('wpn_warhammer', iron, [
-    '.........oooooo.', '........ommmmmmo', '.......olllllmmo', '.......ommmmmoo.',
-    '........oobboo..', '.........obbo...', '........obbo....', '.......obbo.....',
-    '......obbo......', '.....obbo.......', '....obbo........', '...obbo.........',
-    '..orro..........', '..ooo...........'
+  sprite('wpn_icehammer', { o: '#0d1a26', w: '#e8fdff', c: '#7ef2ff', b: '#3598c4', d: '#1c4d6e', s: '#5c4b42' }, [
+    '........ooooooo.', '.......owwccccbo', '......owwccccbbo', '......owccccbbdo',
+    '.......occcbbdoo', '........oooddo..', '.........osso...', '........osso....',
+    '.......osso.....', '......osso......', '.....osso.......', '....osso........',
+    '...ocbo.........', '...ooo..........'
   ]);
-  sprite('wpn_halberd', iron, [
-    '............lo..', '...........olmo.', '.........oolmmo.', '........ollllmo.',
-    '........ommlmo..', '.........obbo...', '........obbo....', '.......obbo.....',
-    '......obbo......', '.....obbo.......', '....obbo........', '...obbo.........',
-    '..obbo..........', '.obbo...........', '..oo............'
+  sprite('wpn_mudmud', { o: '#1a110b', m: '#8c5a32', l: '#b88252', d: '#52321b', g: '#6b4c2e', s: '#d6b485' }, [
+    '..........oooo..', '.........olmmmo.', '........olmmmddo', '.......olmmmdmgo',
+    '......olmmmddgo.', '.....olmmmdggo..', '....olmmmdggo...', '....ommmddoo....',
+    '.....omddo......', '....osddo.......', '...osddo........', '..osddo.........',
+    '..ommo..........', '...oo...........'
+  ]);
+  sprite('wpn_vampire', { o: '#14080e', r: '#e63956', d: '#8f162e', w: '#ffc2cf', k: '#2b202b', g: '#c99b49' }, [
+    '.............oo.', '............owo.', '...........owro.', '..........owrdo.',
+    '.........owrdo..', '........owrdo...', '.......owrdo....', '.....oowrdo.....',
+    '....okkrkko.....', '...ok.oggo.o....', '......okko......', '.....okko.......',
+    '....orro........', '.....oo.........'
   ]);
   sprite('wpn_crossbow', iron, [
     '................', '..........oo....', '.........omlo...', '....oo..omlo....',

@@ -56,6 +56,12 @@ export const SFX = {
     this.noise(0.2, 0.19, 100, 1400);
     this.tone('triangle', 120, 35, 0.22, 0.19);
   },
+  iceHammer() {
+    this.noise(0.22, 0.2, 120, 1600);
+    this.tone('triangle', 110, 35, 0.24, 0.2);
+    this.tone('sine', 1650, 720, 0.28, 0.11, 0.02);
+    this.noise(0.18, 0.08, 2800, 6500, 0.03);
+  },
   crossbow() {
     this.noise(0.06, 0.12, 800, 3000);
     this.tone('triangle', 270, 95, 0.12, 0.1);
