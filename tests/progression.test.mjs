@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createCombat } from '../src/combat.js?v=4';
+import { createCombat } from '../src/combat.js?v=5';
 import {
   T, collidesWorld, generateDungeonFloor, getNavigation, makeEnemy,
   tileIndex, updateFloorClearance
-} from '../src/world.js?v=4';
+} from '../src/world.js?v=5';
 
 test('every generated defender and exit is reachable', () => {
   const random = Math.random;
@@ -198,4 +198,75 @@ test('flame burns last 60 seconds with rapid ticks, and frost extinguishes them'
   for (let frame = 0; frame < 5; frame++) combat.updateProjectiles(1 / 60);
   assert.equal(enemy.burnT, 0);
   assert(enemy.slowT > 0);
+});
+
+test('burn damage skips hit flash and hit stop', () => {
+  const { enemy, game, combat } = meleeFixture('sword');
+  enemy.hurtFlash = 0;
+  game.hitStop = 0;
+  const before = enemy.hp;
+  combat.damageEnemy(enemy, 1.2, 0, 0, false, 0, true);
+  assert.equal(enemy.hp, before - 1.2);
+  assert.equal(enemy.hurtFlash, 0);
+  assert.equal(game.hitStop, 0);
+});
+
+test('ice hammer retains at most five seeded ice zones', () => {
+  const { player, game, combat } = meleeFixture('icehammer');
+  game.curFloor.enemies.length = 0;
+  for (let swing = 0; swing < 12; swing++) {
+    player.atkCd = 0;
+    game.hitStop = 0;
+    combat.attack();
+  }
+  assert.equal(game.iceZones.length, 5);
+  assert(game.iceZones.every(zone => Number.isFinite(zone.seed)));
+});
+
+test('Jordans double dash duration and extend invulnerability', () => {
+  const { player, combat } = meleeFixture('sword');
+  player.invuln = 0;
+  combat.dash({ x: 1, y: 0 });
+  assert.equal(player.dashTime, 0.17);
+  player.dashCd = 0;
+  player.shoes = 'jordans';
+  combat.dash({ x: 1, y: 0 });
+  assert.equal(player.dashTime, 0.34);
+  assert.equal(player.invuln, 0.4);
+});
+
+test('Hazmat shoes block acid and venom while unprotected acid starts poison', () => {
+  const { player, game, combat } = meleeFixture('sword');
+  function fire(kind) {
+    game.projectiles.push({
+      from: 'enemy', kind, ownerName: 'Toxic Sludge', x: player.x, y: player.y,
+      vx: 0, vy: 0, dmg: 1, life: 1, color: '#6eff54'
+    });
+    combat.updateProjectiles(1 / 60);
+  }
+  player.invuln = 0;
+  player.poisonTimer = 0;
+  player.shoes = 'hazmat';
+  fire('acid');
+  fire('venom');
+  assert.equal(player.hp, 8);
+  assert.equal(player.poisonTimer, 0);
+  player.shoes = null;
+  fire('acid');
+  assert.equal(player.hp, 7);
+  assert.equal(player.poisonTimer, 4);
+});
+
+test('large and mini sludge both leave capped puddles and spit acid', () => {
+  for (const mini of [false, true]) {
+    const { enemy, game, combat } = meleeFixture('sword', 'sludge');
+    enemy.isMini = mini;
+    enemy.stateT = 0;
+    enemy.atkCd = 0;
+    game.puddles = Array.from({ length: 18 }, () => ({ x: 50, y: 50, r: 10, life: 1 }));
+    combat.updateEnemies(1 / 60);
+    assert.equal(game.puddles.length, 18);
+    assert.equal(game.puddles.at(-1).r, mini ? 7.5 : 11);
+    assert(game.projectiles.some(shot => shot.kind === 'acid'));
+  }
 });

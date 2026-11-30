@@ -71,6 +71,13 @@ export const HEADGEAR = {
   hat: { id: 'hat', name: 'WIZARD HAT', desc: 'Bigger coin magnet, more critical hits and better loot', sprite: 'gear_hat' }
 };
 
+export const SHOES = {
+  hazmat: { id: 'hazmat', name: 'HAZMAT SHOES', short: 'HAZMAT', desc: 'Blocks toxic sludge poison and ice sliding.', sprite: 'shoe_hazmat' },
+  jordans: { id: 'jordans', name: 'JORDANS', short: 'JORDANS', desc: '+10% speed and dash distance is doubled.', sprite: 'shoe_jordans' },
+  rollers: { id: 'rollers', name: 'ROLLERS', short: 'ROLLERS', desc: 'Twice as fast with constant slight sliding.', sprite: 'shoe_rollers' },
+  nokia3310: { id: 'nokia3310', name: '3310s', short: '3310s', desc: 'Indestructible classics. +1 Max HP.', sprite: 'shoe_nokia3310' }
+};
+
 export const MAGIC_BONUSES = [
   { id: 'fast', name: 'QUICKSILVER', desc: 'Your steps and strikes quicken.', dur: 11, color: '#c2ab71' },
   { id: 'slow', name: 'LEADEN CURSE', desc: 'Your limbs grow heavy for seven seconds.', dur: 7, color: '#8f9e73' },
@@ -83,9 +90,9 @@ export const MAGIC_BONUSES = [
 export const ENEMY_TYPES = {
   thief:    { name: 'Thief',    sprite: 'en_thief',    hp: 5,  spd: 86, dmg: 1, coins: 12, ai: 'thief',    size: 16, minFloor: 1 },
   bat:      { name: 'Bat',      sprite: 'en_bat0',     hp: 4,  spd: 76, dmg: 1, coins: 7,  ai: 'bat',      size: 15, minFloor: 1 },
-  zombie:   { name: 'Zombie',   sprite: 'en_zombie',   hp: 9,  spd: 38, dmg: 2, coins: 10, ai: 'chase',    size: 16, minFloor: 1 },
+  zombie:   { name: 'Zombie',   sprite: 'en_zombie',   hp: 9,  spd: 25, dmg: 2, coins: 10, ai: 'zombie',    size: 16, minFloor: 1 },
   skeleton: { name: 'Skeleton', sprite: 'en_skeleton', hp: 7,  spd: 52, dmg: 1, coins: 12, ai: 'ranged',   size: 16, minFloor: 1 },
-  sludge:   { name: 'Sludge',   sprite: 'en_sludge',   hp: 8,  spd: 44, dmg: 1, coins: 11, ai: 'sludge',   size: 16, minFloor: 2 },
+  sludge:   { name: 'Sludge',   sprite: 'en_sludge',   hp: 8,  spd: 28, dmg: 1, coins: 11, ai: 'sludge',   size: 16, minFloor: 2 },
   wolf:     { name: 'Wolf',     sprite: 'en_wolf',     hp: 8,  spd: 68, dmg: 2, coins: 14, ai: 'wolf',     size: 16, minFloor: 2 },
   mummy:    { name: 'Mummy',    sprite: 'en_mummy',    hp: 12, spd: 36, dmg: 2, coins: 16, ai: 'mummy',    size: 16, minFloor: 3 },
   knight:   { name: 'Knight',   sprite: 'en_knight',   hp: 15, spd: 48, dmg: 2, coins: 20, ai: 'knight',   size: 17, minFloor: 3 },
@@ -97,7 +104,7 @@ export const ENEMY_TYPES = {
   lich:     { name: 'Lich',     sprite: 'en_lich',     hp: 36, spd: 46, dmg: 3, coins: 75, ai: 'lich',     size: 20, minFloor: 8 },
   crossbowman: { name: 'Grave Arbalist', sprite: 'en_arbalist', hp: 10, spd: 42, dmg: 2, coins: 19, ai: 'arbalist', size: 17, minFloor: 2 },
   spitter: { name: 'Plague Crawler', sprite: 'en_spitter', hp: 13, spd: 40, dmg: 1, coins: 22, ai: 'spitter', size: 18, minFloor: 3 },
-  wraith: { name: 'Ash Wraith', sprite: 'en_wraith', hp: 15, spd: 63, dmg: 2, coins: 29, ai: 'wraith', size: 18, minFloor: 4 },
+  wraith: { name: 'Ash Wraith', sprite: 'en_wraith', hp: 15, spd: 96, dmg: 2, coins: 29, ai: 'wraith', size: 18, minFloor: 4 },
   cultist: { name: 'Cinder Acolyte', sprite: 'en_cultist', hp: 19, spd: 35, dmg: 3, coins: 38, ai: 'cultist', size: 18, minFloor: 6 }
 };
 

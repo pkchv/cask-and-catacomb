@@ -1,5 +1,5 @@
-import { ENEMY_TYPES, WEAPONS } from './content.js?v=4';
-import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=4';
+import { ENEMY_TYPES, SHOES, WEAPONS } from './content.js?v=5';
+import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=5';
 
 export const T = { WALL: 0, FLOOR: 1, PILLAR: 2, BAR: 3, FIRE: 4, DOWN: 5, UP: 6, BOARD: 7 };
 const WALKABLE = new Set([T.FLOOR, T.DOWN, T.UP]);
@@ -181,6 +181,13 @@ export function generateDungeonFloor(depth, headgear) {
     if (position) pickups.push({ kind: 'weapon', weaponId: introducedWeapon, ...position, bob: 0 });
   }
 
+  const introducedShoe = { 1: 'hazmat', 2: 'jordans', 3: 'rollers', 4: 'nokia3310' }[depth];
+  if (introducedShoe) {
+    const shoePos = spawnTiles.find(point => dist(point.x, point.y, spawnUp.x, spawnUp.y) > TILE * 3.5 &&
+      !pickups.some(item => item.x === point.x && item.y === point.y));
+    if (shoePos) pickups.push({ kind: 'shoes', shoeId: introducedShoe, ...shoePos, bob: 0 });
+  }
+
   if (isVault) {
     enemies.push(makeEnemy('lich', center(end.cx - 1, end.cy), depth, true));
     enemies.push(makeEnemy('minotaur', center(end.cx + 1, end.cy), depth, true));
@@ -221,7 +228,7 @@ export function makeEnemy(type, { x, y }, depth, isInitial = false, isMini = fal
   return {
     type, name: isMini ? 'Mini Sludge' : def.name, sprite: def.sprite, ai: def.ai,
     x, y, vx: 0, vy: 0, hp, maxHp: hp,
-    spd: def.spd * (isMini ? 1.25 : 1) * (1 + (depth - 1) * 0.015),
+    spd: def.spd * (isMini ? 1.15 : 1) * (1 + (depth - 1) * 0.015),
     dmg: def.dmg,
     coins: isMini ? 4 : Math.round(def.coins * (1 + depth * 0.1)),
     size: isMini ? 11 : def.size,
@@ -245,8 +252,10 @@ export function spawnLootAt(pickups, x, y, depth, headgear, forceEquipment = fal
     } else if (equipment < 0.62) {
       const common = Object.keys(WEAPONS).filter(id => id !== 'laser' && (WEAPONS[id].minFloor || 1) <= depth);
       pickups.push({ kind: 'weapon', weaponId: pick(common), ...position });
-    } else if (equipment < 0.82) {
+    } else if (equipment < 0.76) {
       pickups.push({ kind: 'gear', gearId: pick(['helmet', 'hood', 'hat']), ...position });
+    } else if (equipment < 0.90) {
+      pickups.push({ kind: 'shoes', shoeId: pick(Object.keys(SHOES)), ...position });
     } else {
       pickups.push({ kind: 'lamp', ...position });
     }

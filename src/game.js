@@ -1,19 +1,19 @@
-import { SFX } from './audio.js?v=4';
-import { createCombat } from './combat.js?v=4';
-import { WEAPONS, HEADGEAR, MAGIC_BONUSES, activeWeapon, dashCooldown } from './content.js?v=4';
-import { bindInputs } from './input.js?v=4';
-import { createRenderer } from './render.js?v=4';
-import { buildAllSprites } from './sprites.js?v=4';
-import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=4';
+import { SFX } from './audio.js?v=5';
+import { createCombat } from './combat.js?v=5';
+import { WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, activeWeapon, dashCooldown } from './content.js?v=5';
+import { bindInputs } from './input.js?v=5';
+import { createRenderer } from './render.js?v=5';
+import { buildAllSprites } from './sprites.js?v=5';
+import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=5';
 import {
   createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth
-} from './world.js?v=4';
+} from './world.js?v=5';
 
 const ui = Object.fromEntries([
   'gameCanvas', 'hud', 'touchControls', 'titleOverlay', 'endOverlay',
   'hpText', 'hpBarFill', 'floorBadge', 'floorTitle', 'floorSub',
   'coinText', 'bestText', 'titleBestScore', 'weaponNameHud', 'weaponMeterWrap',
-  'weaponMeterFill', 'weaponAmmoText', 'lampPill', 'headPill', 'buffBanner', 'buffName',
+  'weaponMeterFill', 'weaponAmmoText', 'lampPill', 'headPill', 'shoePill', 'buffBanner', 'buffName',
   'buffFill', 'toastBanner', 'toastTitle', 'toastDesc', 'groundPrompt', 'btnInteract',
   'btnMute', 'dashCooldownOverlay', 'endTitle', 'endSubtitle', 'endScore', 'endBest',
   'endDepth', 'endKills', 'endNote', 'btnStartGame', 'btnPlayAgain'
@@ -43,7 +43,7 @@ const BASE_HP = 12;
 const BASE_SPEED = 108;
 const PLAYER_RADIUS = 6.2;
 const TREASURE_BOUNTY = 5000;
-const EQUIPMENT_KINDS = new Set(['weapon', 'gear', 'lamp', 'reliquary']);
+const EQUIPMENT_KINDS = new Set(['weapon', 'gear', 'shoes', 'lamp', 'reliquary']);
 
 function createPlayer() {
   return {
@@ -52,14 +52,24 @@ function createPlayer() {
     weapons: ['sword', null], activeSlot: 0,
     atkCd: 0, dashCd: 0, dashTime: 0, dashVx: 0, dashVy: 0,
     invuln: 0, stun: 0, slowTimer: 0,
-    lampLevel: 1, headgear: null, heat: 0, instability: 0,
+    lampLevel: 1, headgear: null, shoes: null, poisonTimer: 0, heat: 0, instability: 0,
     coltAmmo: WEAPONS.colt.maxAmmo, reloadTimer: 0,
     buff: null, catOrbAngle: 0, walkAnim: 0, swingAnim: 0
   };
 }
 
+function syncMaxHp(p) {
+  const prevMax = p.maxHp;
+  p.maxHp = BASE_HP + (p.headgear === 'helmet' ? 4 : 0) + (p.shoes === 'nokia3310' ? 1 : 0);
+  if (p.maxHp > prevMax) p.hp += (p.maxHp - prevMax);
+  p.hp = Math.min(p.maxHp, p.hp);
+}
+
 function spawnParticles(x, y, color, count, speed) {
-  for (let i = 0; i < count; i++) {
+  const cap = 140;
+  if (game.particles.length >= cap) return;
+  const actual = Math.min(count, cap - game.particles.length);
+  for (let i = 0; i < actual; i++) {
     const angle = rand(0, 2 * Math.PI), velocity = rand(speed * 0.3, speed);
     const life = rand(0.22, 0.55);
     game.particles.push({
@@ -199,6 +209,7 @@ function findInteraction() {
     let label;
     if (pickup.kind === 'weapon') label = 'Equip ' + WEAPONS[pickup.weaponId].name;
     if (pickup.kind === 'gear') label = 'Wear ' + HEADGEAR[pickup.gearId].name;
+    if (pickup.kind === 'shoes') label = 'Wear ' + SHOES[pickup.shoeId].name;
     if (pickup.kind === 'lamp') label = 'Upgrade Brass Lamp';
     if (pickup.kind === 'reliquary') label = 'Take the Clockwork Astral Reliquary';
     consider('pickup', pickup, 30, label);
@@ -273,18 +284,22 @@ function usePickup(pickup) {
   } else if (pickup.kind === 'gear') {
     const gear = HEADGEAR[pickup.gearId];
     const prev = p.headgear;
-    if (prev === 'helmet' && gear.id !== 'helmet') {
-      p.maxHp = BASE_HP;
-      p.hp = Math.min(p.maxHp, p.hp);
-    } else if (gear.id === 'helmet' && prev !== 'helmet') {
-      p.maxHp = BASE_HP + 4;
-      p.hp += 4;
-    }
     p.headgear = gear.id;
+    syncMaxHp(p);
     if (prev) pickup.gearId = prev;
     else f.pickups.splice(index, 1);
     SFX.pickup();
     toast('WORE: ' + gear.name, gear.desc);
+  } else if (pickup.kind === 'shoes') {
+    const shoe = SHOES[pickup.shoeId];
+    const prev = p.shoes;
+    p.shoes = shoe.id;
+    syncMaxHp(p);
+    if (shoe.id === 'hazmat') p.poisonTimer = 0;
+    if (prev) pickup.shoeId = prev;
+    else f.pickups.splice(index, 1);
+    SFX.pickup();
+    toast('WORE: ' + shoe.name, shoe.desc);
   } else if (pickup.kind === 'lamp') {
     f.pickups.splice(index, 1);
     p.lampLevel = Math.min(4, p.lampLevel + 1);
@@ -355,6 +370,15 @@ function updatePlayer(dt) {
   p.invuln = Math.max(0, p.invuln - dt);
   p.stun = Math.max(0, p.stun - dt);
   p.slowTimer = Math.max(0, p.slowTimer - dt);
+  if (p.poisonTimer > 0) {
+    p.poisonTimer = Math.max(0, p.poisonTimer - dt);
+    if (Math.random() < 0.1) spawnParticles(p.x, p.y - 2, '#6eff54', 1, 22);
+    if (p.poisonTimer === 0 && p.shoes !== 'hazmat') {
+      floatText(p.x, p.y - 22, 'POISON -1', '#6eff54');
+      combat.damagePlayer(1, 'Toxic Sludge Poison', true);
+      if (game.mode !== 'play') return;
+    }
+  }
   p.swingAnim = Math.max(0, p.swingAnim - dt);
   p.heat = Math.max(0, p.heat - dt * 24);
   p.instability = Math.max(0, p.instability - dt * 28);
@@ -392,30 +416,39 @@ function updatePlayer(dt) {
   if (input.attacking()) combat.attack();
   if (game.mode !== 'play') return;
 
-  const onIce = game.iceZones.some(z => dist(p.x, p.y, z.x, z.y) < z.r);
+  const onIce = p.shoes !== 'hazmat' && game.iceZones.some(z => dist(p.x, p.y, z.x, z.y) < z.r);
+  const hasRollers = p.shoes === 'rollers';
   if (p.dashTime > 0) {
     p.dashTime -= dt;
     p.vx = p.dashVx;
     p.vy = p.dashVy;
     moveWithCollision(f, p, p.dashVx * dt, p.dashVy * dt, PLAYER_RADIUS);
-    if (Math.random() < 0.6) spawnParticles(p.x, p.y, '#6be8ff', 1, 20);
+    if (Math.random() < 0.55) {
+      const trailColor = p.shoes === 'jordans' ? (Math.random() < 0.5 ? '#ff3b4f' : '#ffffff') : '#6be8ff';
+      spawnParticles(p.x, p.y, trailColor, 1, 24);
+    }
   } else if (p.stun <= 0) {
     let speed = BASE_SPEED;
     if (p.headgear === 'hood') speed *= 1.22;
+    if (p.shoes === 'jordans') speed *= 1.1;
+    if (p.shoes === 'rollers') speed *= 2.0;
     if (p.buff?.id === 'fast') speed *= 1.55;
     if (p.buff?.id === 'slow') speed *= 0.52;
     if (p.buff?.id === 'phase') speed *= 1.3;
     if (p.slowTimer > 0) speed *= 0.58;
+    if (p.poisonTimer > 0) speed *= 0.6;
 
     const targetVx = moving ? x * speed : 0;
     const targetVy = moving ? y * speed : 0;
-    if (onIce) {
+    if (onIce || hasRollers) {
+      const gripRate = onIce ? 2.4 : 5.8;
+      const decayBase = onIce ? 0.955 : 0.89;
       if (moving) {
-        const grip = Math.min(1, dt * 2.5);
+        const grip = Math.min(1, dt * gripRate);
         p.vx += (targetVx - p.vx) * grip;
         p.vy += (targetVy - p.vy) * grip;
       } else {
-        const slideDecay = Math.pow(0.955, dt * 60);
+        const slideDecay = Math.pow(decayBase, dt * 60);
         p.vx *= slideDecay;
         p.vy *= slideDecay;
         if (Math.hypot(p.vx, p.vy) < 4) p.vx = p.vy = 0;
@@ -572,6 +605,7 @@ function refreshHud() {
   ui.weaponNameHud.textContent = activeWeapon(p).name;
   ui.lampPill.textContent = 'LAMP ' + p.lampLevel;
   ui.headPill.textContent = p.headgear ? HEADGEAR[p.headgear].name.split(' ').at(-1) : 'NO HAT';
+  ui.shoePill.textContent = p.shoes ? SHOES[p.shoes].short : 'NO SHOES';
   ui.buffBanner.style.display = p.buff ? 'flex' : 'none';
   if (p.buff) ui.buffName.textContent = p.buff.name;
   updateMeters();
@@ -620,10 +654,15 @@ function update(dt) {
   game.puddles = game.puddles.filter(puddle => (puddle.life -= dt) > 0);
   game.iceZones = game.iceZones.filter(zone => (zone.life -= dt) > 0);
   for (const puddle of game.puddles) {
-    if (p.buff?.id !== 'phase' && dist(p.x, p.y, puddle.x, puddle.y) < puddle.r + 4 &&
+    if (p.buff?.id !== 'phase' && p.shoes !== 'hazmat' && p.dashTime <= 0 &&
+        dist(p.x, p.y, puddle.x, puddle.y) < puddle.r + 4 &&
         hasLineOfSight(game.curFloor, p.x, p.y, puddle.x, puddle.y)) {
-      combat.damagePlayer(1, 'Toxic Sludge Acid');
-      if (game.mode !== 'play') return;
+      if (p.poisonTimer <= 0) {
+        p.poisonTimer = 4;
+        floatText(p.x, p.y - 24, 'POISONED!', '#6eff54');
+        combat.damagePlayer(1, 'Toxic Sludge Poison', true);
+        if (game.mode !== 'play') return;
+      }
     }
   }
   updatePickups(dt);

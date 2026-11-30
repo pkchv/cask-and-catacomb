@@ -1,7 +1,7 @@
-import { activeWeapon, HEADGEAR, WEAPONS } from './content.js?v=4';
-import { SPRITES } from './sprites.js?v=4';
-import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=4';
-import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=4';
+import { activeWeapon, HEADGEAR, SHOES, WEAPONS } from './content.js?v=5';
+import { SPRITES } from './sprites.js?v=5';
+import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=5';
+import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=5';
 
 export function createRenderer(canvas) {
   const viewport = canvas.parentElement;
@@ -9,11 +9,37 @@ export function createRenderer(canvas) {
   const lightCanvas = document.createElement('canvas');
   const light = lightCanvas.getContext('2d');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const flashCache = new Map();
+  function getFlashSprite(name) {
+    let cached = flashCache.get(name);
+    if (cached) return cached;
+    const src = SPRITES[name];
+    const c = document.createElement('canvas');
+    c.width = src.width;
+    c.height = src.height;
+    const g = c.getContext('2d');
+    g.drawImage(src, 0, 0);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, c.width, c.height);
+    flashCache.set(name, c);
+    return c;
+  }
+
+  const glowSprite = document.createElement('canvas');
+  glowSprite.width = glowSprite.height = 128;
+  const glowCtx = glowSprite.getContext('2d');
+  const baseGrad = glowCtx.createRadialGradient(64, 64, 10, 64, 64, 64);
+  baseGrad.addColorStop(0, 'rgba(0,0,0,1)');
+  baseGrad.addColorStop(0.65, 'rgba(0,0,0,0.55)');
+  baseGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  glowCtx.fillStyle = baseGrad;
+  glowCtx.fillRect(0, 0, 128, 128);
   let width = 0, height = 0, pixelRatio, zoom;
 
   function resize() {
     const { clientWidth, clientHeight } = viewport;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = 1;
     if (!clientWidth || !clientHeight) return;
     if (width === clientWidth && height === clientHeight && pixelRatio === dpr) return;
 
@@ -28,8 +54,8 @@ export function createRenderer(canvas) {
     canvas.height = Math.max(1, Math.round(height * dpr));
     ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    lightCanvas.width = Math.max(1, Math.round(width * 0.45));
-    lightCanvas.height = Math.max(1, Math.round(height * 0.45));
+    lightCanvas.width = Math.max(1, Math.round(width * 0.25));
+    lightCanvas.height = Math.max(1, Math.round(height * 0.25));
     zoom = clamp(Math.min(width, height) / 240, 1.35, 2.75);
   }
 
@@ -162,20 +188,77 @@ export function createRenderer(canvas) {
       rect('#fff08a', torch.x - 1, torch.y - 3, 2, 3);
     }
     for (const zone of game.iceZones) {
-      const fade = clamp(zone.life / 2, 0, 1);
+      const fade = clamp(zone.life / 2.2, 0, 1);
+      const age = (zone.maxLife || 20) - zone.life;
+      const seed = zone.seed || 1;
+      const pts = 10;
       ctx.save();
-      ctx.globalAlpha = 0.52 * fade;
-      circle('#6be8ff', zone.x, zone.y, zone.r);
-      ctx.globalAlpha = 0.75 * fade;
-      ctx.strokeStyle = '#e8fdff';
-      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(zone.x, zone.y, zone.r - 1, 0, 2 * Math.PI);
-      ctx.moveTo(zone.x - zone.r * 0.45, zone.y - zone.r * 0.2);
-      ctx.lineTo(zone.x + zone.r * 0.3, zone.y + zone.r * 0.25);
-      ctx.moveTo(zone.x + zone.r * 0.25, zone.y - zone.r * 0.4);
-      ctx.lineTo(zone.x - zone.r * 0.2, zone.y + zone.r * 0.35);
+      for (let i = 0; i < pts; i++) {
+        const a = (i / pts) * Math.PI * 2 + seed;
+        const rad = zone.r * (0.86 + Math.sin(seed * 3.1 + i * 2.4) * 0.14);
+        const px = zone.x + Math.cos(a) * rad;
+        const py = zone.y + Math.sin(a) * rad * 0.88;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.globalAlpha = 0.34 * fade;
+      ctx.fillStyle = '#256c91';
+      ctx.fill();
+      ctx.globalAlpha = 0.38 * fade;
+      ctx.fillStyle = '#73d8f5';
+      ctx.fill();
+      ctx.globalAlpha = 0.72 * fade;
+      ctx.strokeStyle = '#c8f6ff';
+      ctx.lineWidth = 1.5;
       ctx.stroke();
+
+      // Glossy diagonal ice sheen bands
+      ctx.globalAlpha = 0.34 * fade;
+      ctx.fillStyle = '#e8fdff';
+      ctx.beginPath();
+      ctx.moveTo(zone.x - zone.r * 0.55, zone.y - zone.r * 0.15);
+      ctx.lineTo(zone.x - zone.r * 0.1, zone.y - zone.r * 0.52);
+      ctx.lineTo(zone.x + zone.r * 0.08, zone.y - zone.r * 0.44);
+      ctx.lineTo(zone.x - zone.r * 0.38, zone.y - zone.r * 0.05);
+      ctx.closePath();
+      ctx.fill();
+
+      // Radiating frost fracture cracks
+      ctx.globalAlpha = 0.55 * fade;
+      ctx.strokeStyle = '#e8fdff';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let c = 0; c < 4; c++) {
+        const ca = seed + c * 1.57 + 0.3;
+        const mx = zone.x + Math.cos(ca) * zone.r * 0.35;
+        const my = zone.y + Math.sin(ca) * zone.r * 0.3;
+        ctx.moveTo(zone.x, zone.y);
+        ctx.lineTo(mx, my);
+        ctx.lineTo(mx + Math.cos(ca + 0.35) * zone.r * 0.32, my + Math.sin(ca + 0.35) * zone.r * 0.28);
+      }
+      ctx.stroke();
+
+      // Subtle frost crystal sparkles
+      for (let s = 0; s < 4; s++) {
+        const pulse = 0.4 + 0.6 * Math.abs(Math.sin(time * 2.6 + seed + s * 1.7));
+        const sx = zone.x + Math.cos(seed + s * 1.9) * zone.r * 0.52;
+        const sy = zone.y + Math.sin(seed + s * 2.3) * zone.r * 0.42;
+        ctx.globalAlpha = pulse * 0.8 * fade;
+        rect('#ffffff', Math.floor(sx), Math.floor(sy), 2, 2);
+      }
+
+      // Expanding slam frost shockwave during the first 0.32s
+      if (age < 0.32) {
+        const t = age / 0.32;
+        ctx.globalAlpha = (1 - t) * 0.85;
+        ctx.strokeStyle = '#e8fdff';
+        ctx.lineWidth = 2.5 * (1 - t) + 0.5;
+        ctx.beginPath();
+        ctx.arc(zone.x, zone.y, zone.r * (0.25 + t * 0.85), 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.restore();
     }
     for (const puddle of game.puddles) {
@@ -240,6 +323,10 @@ export function createRenderer(canvas) {
           circle('#82e8ff33', x, y + 2, 9);
           drawSprite(HEADGEAR[item.gearId].sprite, x, bobbedY + 3);
           break;
+        case 'shoes':
+          circle('#ffd85938', x, y + 2, 9);
+          drawSprite(SHOES[item.shoeId].sprite, x, bobbedY + 2);
+          break;
         case 'reliquary':
           circle('#ffd45242', x, y, 16 + Math.sin(time * 5) * 3);
           drawSprite('reliquary', x, bobbedY - 2);
@@ -282,8 +369,11 @@ export function createRenderer(canvas) {
       ctx.translate(Math.floor(enemy.x), Math.floor(enemy.y + bob));
       ctx.scale(enemy.facing, 1);
       if (enemy.state === 'materializing') ctx.globalAlpha = 0.45;
-      if (enemy.hurtFlash > 0) ctx.filter = 'brightness(2.5)';
-      drawSprite(sprite, 0, 0, s);
+      if (enemy.hurtFlash > 0) {
+        ctx.drawImage(getFlashSprite(sprite), Math.floor(-s / 2), Math.floor(-s / 2), s, s);
+      } else {
+        drawSprite(sprite, 0, 0, s);
+      }
       ctx.restore();
 
       if (enemy.shieldUp) outline('#9cd2ff', enemy.x - 9, enemy.y - 9, 18, 18);
@@ -292,8 +382,37 @@ export function createRenderer(canvas) {
         rect('#9bbfc8', enemy.x + 3, enemy.y + s / 2 + 1, 4, 1);
       }
       if (enemy.freezeT > 0) {
-        rect('#7ef2ff66', enemy.x - s / 2 - 1, enemy.y - s / 2 - 1, s + 2, s + 2);
-        outline('#e8fdff', enemy.x - s / 2 - 1, enemy.y - s / 2 - 1, s + 2, s + 2);
+        const blink = enemy.freezeT < 1.5 && Math.floor(time * 12) % 2 === 0;
+        const hw = s * 0.58, hh = s * 0.62;
+        ctx.save();
+        ctx.translate(Math.floor(enemy.x), Math.floor(enemy.y));
+        ctx.beginPath();
+        ctx.moveTo(0, -hh - 3);
+        ctx.lineTo(hw + 1, -hh * 0.35);
+        ctx.lineTo(hw + 2, hh * 0.45);
+        ctx.lineTo(hw * 0.55, hh + 2);
+        ctx.lineTo(-hw * 0.55, hh + 2);
+        ctx.lineTo(-hw - 2, hh * 0.45);
+        ctx.lineTo(-hw - 1, -hh * 0.35);
+        ctx.closePath();
+        ctx.fillStyle = blink ? 'rgba(180, 245, 255, 0.25)' : 'rgba(92, 214, 255, 0.42)';
+        ctx.fill();
+        ctx.strokeStyle = '#d9fbff';
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+        // Diagonal ice specular highlight
+        ctx.fillStyle = 'rgba(240, 254, 255, 0.62)';
+        ctx.beginPath();
+        ctx.moveTo(-hw * 0.65, -hh * 0.2);
+        ctx.lineTo(-hw * 0.1, -hh * 0.85);
+        ctx.lineTo(hw * 0.2, -hh * 0.65);
+        ctx.lineTo(-hw * 0.35, hh * 0.05);
+        ctx.closePath();
+        ctx.fill();
+        // Base frost shards
+        rect('#9ef3ff', -hw - 2, hh - 1, 3, 3);
+        rect('#e8fdff', hw - 1, hh - 2, 3, 3);
+        ctx.restore();
       }
       if (enemy.mudSlowT > 0) {
         rect('#6b4226', enemy.x - 7, enemy.y + s / 2 - 1, 14, 3);
@@ -322,6 +441,7 @@ export function createRenderer(canvas) {
       drawSprite('cat_tux', x, y, 14);
       ctx.restore();
     }
+    if (p.poisonTimer > 0) circle('#6eff5440', p.x, p.y + 2, 10 + Math.sin(time * 10) * 1.5);
     shadow(p.x, p.y + 7, 6.5, 3);
     ctx.save();
     ctx.translate(Math.floor(p.x), Math.floor(p.y));
@@ -329,6 +449,10 @@ export function createRenderer(canvas) {
     else if (p.invuln > 0 && (reducedMotion.matches || Math.floor(time * 24) % 2 === 0)) ctx.globalAlpha = 0.45;
     if (p.fx < -0.05) ctx.scale(-1, 1);
     drawSprite('player' + Math.floor(p.walkAnim) % 2, 0, 0);
+    if (p.shoes === 'hazmat') { rect('#f5cc2e', -5, 5, 4, 3); rect('#f5cc2e', 1, 5, 4, 3); }
+    else if (p.shoes === 'jordans') { rect('#e62e3d', -5, 5, 4, 2); rect('#ffffff', -5, 7, 4, 1); rect('#e62e3d', 1, 5, 4, 2); rect('#ffffff', 1, 7, 4, 1); }
+    else if (p.shoes === 'rollers') { rect('#48f5ff', -5, 5, 4, 2); rect('#ffd84d', -5, 7, 4, 1); rect('#48f5ff', 1, 5, 4, 2); rect('#ffd84d', 1, 7, 4, 1); }
+    else if (p.shoes === 'nokia3310') { rect('#24344d', -5, 4, 4, 4); rect('#8fd175', -4, 5, 2, 1); rect('#24344d', 1, 4, 4, 4); rect('#8fd175', 2, 5, 2, 1); }
     if (p.headgear) drawSprite(HEADGEAR[p.headgear].sprite, 0, -3);
     ctx.save();
     ctx.translate(5, 1);
@@ -421,14 +545,8 @@ export function createRenderer(canvas) {
       const sx = screenX(x) * scaleX, sy = screenY(y) * scaleY;
       const r = radius * zoom * scaleX;
       if (sx + r < 0 || sx - r > w || sy + r < 0 || sy - r > h) return;
-      const gradient = light.createRadialGradient(sx, sy, r * 0.15, sx, sy, r);
-      gradient.addColorStop(0, 'rgba(0,0,0,' + opacity + ')');
-      gradient.addColorStop(0.65, 'rgba(0,0,0,' + opacity * 0.55 + ')');
-      gradient.addColorStop(1, 'rgba(0,0,0,0)');
-      light.fillStyle = gradient;
-      light.beginPath();
-      light.arc(sx, sy, r, 0, 2 * Math.PI);
-      light.fill();
+      light.globalAlpha = opacity;
+      light.drawImage(glowSprite, sx - r, sy - r, r * 2, r * 2);
     }
 
     let lamp = 78 + p.lampLevel * 22;
@@ -445,6 +563,7 @@ export function createRenderer(canvas) {
       if (item.kind === 'reliquary') glow(item.x, item.y, 88, 0.95);
     }
 
+    light.globalAlpha = 1;
     ctx.drawImage(lightCanvas, 0, 0, width, height);
     for (const eye of game.horrorEyes) {
       const x = screenX(eye.x), y = screenY(eye.y);
