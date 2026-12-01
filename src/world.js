@@ -1,5 +1,5 @@
-import { ENEMY_TYPES, SHOES, WEAPONS } from './content.js?v=6';
-import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=6';
+import { ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=7';
+import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=7';
 
 export const T = { WALL: 0, FLOOR: 1, PILLAR: 2, BAR: 3, FIRE: 4, DOWN: 5, UP: 6, BOARD: 7 };
 const WALKABLE = new Set([T.FLOOR, T.DOWN, T.UP]);
@@ -50,7 +50,7 @@ export function createTavernFloor() {
   };
 }
 
-export function generateDungeonFloor(depth, headgear) {
+export function generateDungeonFloor(depth, player = null) {
   const w = 34 + Math.min(8, depth);
   const h = 26 + Math.min(6, depth);
   const grid = Array.from({ length: h }, () => Array(w).fill(T.WALL));
@@ -168,24 +168,24 @@ export function generateDungeonFloor(depth, headgear) {
     cats.push(catAt(x, y, pick(['cat_orange', 'cat_tux']), pick(['Whiskers', 'Sprocket', 'Biscuit', 'Nutmeg', 'Pip'])));
   }
 
-  if (depth === 1 || Math.random() < 0.55) {
-    const room = rooms[1];
-    const point = center(room === end ? room.cx - 1 : room.cx, room.cy);
-    spawnLootAt(pickups, point.x, point.y, depth, headgear, true);
-  }
-
-  const introducedWeapon = { 1: 'mudmud', 2: 'icehammer', 3: 'crossbow', 4: 'vampire', 5: 'frost' }[depth];
-  if (introducedWeapon) {
-    const position = spawnTiles.find(point => dist(point.x, point.y, spawnUp.x, spawnUp.y) > TILE * 4 &&
-      !pickups.some(item => item.x === point.x && item.y === point.y));
-    if (position) pickups.push({ kind: 'weapon', weaponId: introducedWeapon, ...position, bob: 0 });
-  }
-
-  const introducedShoe = { 1: 'hazmat', 2: 'jordans', 3: 'rollers', 4: 'nokia3310' }[depth];
-  if (introducedShoe) {
-    const shoePos = spawnTiles.find(point => dist(point.x, point.y, spawnUp.x, spawnUp.y) > TILE * 3.5 &&
-      !pickups.some(item => item.x === point.x && item.y === point.y));
-    if (shoePos) pickups.push({ kind: 'shoes', shoeId: introducedShoe, ...shoePos, bob: 0 });
+  const freeLootTiles = [];
+  rooms.forEach((room, index) => {
+    if (index === 0) return;
+    for (let ty = room.y + 1; ty < room.y + room.h - 1; ty++) {
+      for (let tx = room.x + 1; tx < room.x + room.w - 1; tx++) {
+        if (grid[ty][tx] !== T.FLOOR || (tx === room.cx && ty === room.cy)) continue;
+        if (room === end && tx === room.cx && ty === room.cy + 1) continue;
+        const pt = center(tx, ty);
+        if (!pickups.some(i => i.x === pt.x && i.y === pt.y) && !props.some(p => p.x === pt.x && p.y === pt.y)) {
+          freeLootTiles.push(pt);
+        }
+      }
+    }
+  });
+  const floorLootCount = Math.random() < 0.55 ? 2 : 1;
+  for (let l = 0; l < floorLootCount && freeLootTiles.length; l++) {
+    const [pt] = freeLootTiles.splice(randInt(0, freeLootTiles.length - 1), 1);
+    spawnLootAt(pickups, pt.x, pt.y, depth, player, true);
   }
 
   if (isVault) {
@@ -239,25 +239,47 @@ export function makeEnemy(type, { x, y }, depth, isInitial = false, isMini = fal
   };
 }
 
-export function spawnLootAt(pickups, x, y, depth, headgear, forceEquipment = false) {
-  const rareChance = (headgear === 'hat' ? 0.24 : 0.13) + depth * 0.015;
+export function spawnLootAt(pickups, x, y, depth, playerOrHeadgear = null, forceEquipment = false) {
+  const player = playerOrHeadgear && typeof playerOrHeadgear === 'object' ? playerOrHeadgear : null;
+  const luck = player ? playerLuck(player) : (playerOrHeadgear === 'hat' ? 0.11 : 0);
+  const rareChance = 0.13 + luck + depth * 0.018;
   const roll = Math.random();
-
-  if (forceEquipment || roll < 0.55) {
-    const equipment = Math.random();
+  if (forceEquipment || roll < 0.56 + luck * 0.25) {
     const position = { x, y, bob: rand(0, 6) };
+    if (player && Math.random() < 0.22) {
+      const owned = [];
+      for (const wid of (player.weapons || [])) {
+        if (wid && itemLevel(player, wid) < MAX_ITEM_LEVEL) owned.push({ kind: 'weapon', weaponId: wid });
+      }
+      if (player.headgear && itemLevel(player, player.headgear) < MAX_ITEM_LEVEL) {
+        owned.push({ kind: 'gear', gearId: player.headgear });
+      }
+      if (player.shoes && itemLevel(player, player.shoes) < MAX_ITEM_LEVEL) {
+        owned.push({ kind: 'shoes', shoeId: player.shoes });
+      }
+      if ((player.lampLevel || 1) < MAX_ITEM_LEVEL) owned.push({ kind: 'lamp' });
+      if (owned.length) {
+        pickups.push({ ...pick(owned), ...position });
+        return;
+      }
+    }
+    const equipment = Math.random();
     if (equipment < rareChance) {
-      const rare = ['laser', 'flame', 'colt', 'katana', 'frost', 'icehammer', 'vampire', 'mudmud'].filter(id => (WEAPONS[id].minFloor || 1) <= depth);
-      pickups.push({ kind: 'weapon', weaponId: pick(rare), ...position });
-    } else if (equipment < 0.62) {
-      const common = Object.keys(WEAPONS).filter(id => id !== 'laser' && (WEAPONS[id].minFloor || 1) <= depth);
-      pickups.push({ kind: 'weapon', weaponId: pick(common), ...position });
-    } else if (equipment < 0.76) {
-      pickups.push({ kind: 'gear', gearId: pick(['helmet', 'hood', 'hat']), ...position });
+      const rarePool = ['laser', 'flame', 'colt', 'katana', 'frost', 'icehammer', 'vampire', 'ghostraffe']
+        .filter(id => (WEAPONS[id].minFloor || 1) <= depth);
+      pickups.push({ kind: 'weapon', weaponId: pick(rarePool), ...position });
+    } else if (equipment < 0.56) {
+      const commonPool = Object.keys(WEAPONS)
+        .filter(id => !WEAPONS[id].rare && (WEAPONS[id].minFloor || 1) <= depth);
+      pickups.push({ kind: 'weapon', weaponId: pick(commonPool), ...position });
+    } else if (equipment < 0.73) {
+      pickups.push({ kind: 'gear', gearId: pick(Object.keys(HEADGEAR)), ...position });
     } else if (equipment < 0.90) {
       pickups.push({ kind: 'shoes', shoeId: pick(Object.keys(SHOES)), ...position });
-    } else {
+    } else if (!player || (player.lampLevel || 1) < MAX_ITEM_LEVEL) {
       pickups.push({ kind: 'lamp', ...position });
+    } else {
+      pickups.push({ kind: 'shoes', shoeId: pick(Object.keys(SHOES)), ...position });
     }
   } else if (roll < 0.78) {
     pickups.push({ kind: 'vial', x, y, bob: rand(0, 6) });

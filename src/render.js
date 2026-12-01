@@ -1,7 +1,7 @@
-import { activeWeapon, HEADGEAR, SHOES, WEAPONS } from './content.js?v=6';
-import { SPRITES } from './sprites.js?v=6';
-import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=6';
-import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=6';
+import { activeWeapon, HEADGEAR, SHOES, WEAPONS } from './content.js?v=7';
+import { SPRITES } from './sprites.js?v=7';
+import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=7';
+import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=7';
 
 export function createRenderer(canvas) {
   const viewport = canvas.parentElement;
@@ -477,7 +477,38 @@ export function createRenderer(canvas) {
 
   function drawEffects(game) {
     for (const slash of game.slashes) {
-      ctx.globalAlpha = slash.life / slash.maxLife * 0.9;
+      const alpha = clamp(slash.life / slash.maxLife, 0, 1);
+      if (slash.weaponId === 'ghostraffe') {
+        const progress = 1 - alpha;
+        const ext = Math.min(1, progress * 3.8);
+        const len = slash.range * ext;
+        ctx.save();
+        ctx.translate(slash.x, slash.y);
+        ctx.rotate(slash.angle);
+        // Translucent ghostly glow along neck
+        ctx.globalAlpha = alpha * 0.34;
+        rect('#d8ffc8', 4, -5, len + 8, 10);
+        // Yellow-brown giraffe neck
+        ctx.globalAlpha = alpha * 0.84;
+        rect('#dec771', 4, -3, Math.max(4, len - 6), 6);
+        rect('#f5edb0', 4, -3, Math.max(4, len - 6), 1.5);
+        // Brown giraffe spots along the neck
+        for (let sx = 12; sx < len - 10; sx += 11) {
+          rect('#875628', sx, (sx % 22 === 12) ? -2 : 0.5, 4, 2);
+        }
+        // Giraffe head, ossicone horns, glowing eye & chomping snout at tip
+        const hx = Math.max(8, len - 6);
+        rect('#875628', hx - 1, -8, 2, 4);
+        rect('#875628', hx + 3, -8, 2, 4);
+        rect('#dec771', hx - 1, -4.5, 11, 8.5);
+        rect('#f5edb0', hx + 6, -3.5, 6, 4);
+        const jawOpen = Math.sin(progress * Math.PI * 2) > 0 ? 1.5 : 0;
+        rect('#b89748', hx + 5, 1 + jawOpen, 7, 2.5);
+        rect('#54ff9f', hx + 4, -3, 2.5, 2.5);
+        ctx.restore();
+        continue;
+      }
+      ctx.globalAlpha = alpha * 0.9;
       ctx.strokeStyle = slash.color;
       ctx.lineWidth = 5;
       ctx.beginPath();
@@ -598,7 +629,7 @@ export function createRenderer(canvas) {
     if (floor.depth === 0) lamp = 180;
     if (p.buff?.id === 'eclipse') lamp = 46 + p.lampLevel * 5;
     if (flicker) lamp *= 0.62;
-    if (hasFlame) lamp = Math.max(lamp, 118 + p.lampLevel * 22);
+    if (hasFlame) lamp = Math.max(lamp, 118 + p.lampLevel * 22 + (activeWeapon(p).lampBonus || 0));
     if (!reducedMotion.matches) lamp += Math.sin(time * 13) * 2.5;
     glow(p.x, p.y, lamp);
     for (const torch of floor.torches) glow(torch.x, torch.y, (floor.depth === 0 ? 110 : 58) + Math.sin(time * 11 + torch.x) * 3, 0.85);

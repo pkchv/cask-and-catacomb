@@ -130,6 +130,15 @@ export function buildAllSprites() {
     '....okkrkko.....', '...ok.oggo.o....', '......okko......', '.....okko.......',
     '....orro........', '.....oo.........'
   ]);
+  sprite('wpn_ghostraffe', {
+    o: '#292218', y: '#e6d27a', l: '#f7f0b2', b: '#8f5d2c',
+    g: '#c5e8c8', e: '#54ff9f', d: '#b59748'
+  }, [
+    '.........b..b...', '.........y..y...', '........oyyyyoo.', '.......oylyyeyyo',
+    '.......oyyylyyyl', '........obyyddoo', '........oyyo....', '.......oybo.....',
+    '......oyyo......', '.....obyo.......', '....oyyo........', '...oybg.........',
+    '..oggg..........', '.og.g...........'
+  ]);
   sprite('wpn_crossbow', iron, [
     '................', '..........oo....', '.........omlo...', '....oo..omlo....',
     '...obbooglo.....', '...obbbglo......', '....obglo.......', '.....glo........',

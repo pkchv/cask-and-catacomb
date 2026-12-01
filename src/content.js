@@ -1,81 +1,125 @@
+export const MAX_ITEM_LEVEL = 4;
+
 export const WEAPONS = {
   sword: {
     id: 'sword', name: 'IRON SWORD', type: 'melee',
-    dmg: 3, range: 30, arc: 1.75, cooldown: 0.34, knock: 140,
-    color: '#e6edf5', sprite: 'wpn_sword', desc: 'Reliable wide steel slash.'
+    dmg: 3.5, range: 36, arc: 1.85, cooldown: 0.28, knock: 145,
+    color: '#e6edf5', sprite: 'wpn_sword', desc: 'Reliable wide steel slash.',
+    upgrades: ['Lv.2: 15% faster swings.', 'Lv.3: +8 reach and wider cleave arc.', 'Lv.4: +1.5 damage and +12% crit chance.']
   },
   icehammer: {
     id: 'icehammer', name: 'ICE HAMMER', type: 'melee', minFloor: 2,
-    dmg: 9, range: 36, arc: 1.9, cooldown: 0.72, knock: 200, breaksShield: true,
-    freeze: 10, freezeRange: 54, iceDuration: 20, iceRadius: 56,
+    dmg: 9, range: 42, arc: 1.95, cooldown: 0.58, knock: 205, breaksShield: true,
+    freeze: 10, freezeRange: 64, iceDuration: 20, iceRadius: 56,
     color: '#7ef2ff', sprite: 'wpn_icehammer', sound: 'iceHammer',
-    desc: 'Crushing glacial slam. Freezes nearby foes for 10s and turns the ground into an ice rink for 20s.'
+    desc: 'Crushing glacial slam. Freezes nearby foes for 10s and creates an ice rink for 20s.',
+    upgrades: ['Lv.2: +4s freeze duration and +14 freeze range.', 'Lv.3: +16 ice rink radius and +10s rink duration.', 'Lv.4: 16% faster slams and +2 damage.']
   },
   mudmud: {
     id: 'mudmud', name: 'MUD MUD SAHUR', type: 'melee', minFloor: 1,
-    dmg: 7.5, range: 34, arc: 1.85, cooldown: 0.48, knock: 175, mudSlow: 10,
+    dmg: 7.5, range: 40, arc: 1.9, cooldown: 0.39, knock: 180, mudSlow: 10, mudSlowFactor: 0.5,
     color: '#a8764c', sprite: 'wpn_mudmud', sound: 'hammer',
-    desc: 'Heavy earthen club. Surviving foes are slowed to 50% speed for 10s (does not stack).'
+    desc: 'Heavy earthen club. Surviving foes slow to 50% speed for 10s (does not stack).',
+    upgrades: ['Lv.2: +2 damage and heavier knockback.', 'Lv.3: Slow deepens to 35% speed for 14s.', 'Lv.4: 18% faster swings and +10% move speed while drawn.']
   },
   vampire: {
     id: 'vampire', name: 'VAMPIRE BLADE', type: 'melee', minFloor: 3,
-    dmg: 4.5, range: 34, arc: 1.9, cooldown: 0.34, knock: 120, lifesteal: 1,
+    dmg: 4.5, range: 40, arc: 1.95, cooldown: 0.27, knock: 125, lifesteal: 1,
     color: '#e63956', sprite: 'wpn_vampire', sound: 'sword',
-    desc: 'Crimson serrated blade. Restores 1 HP on every hit.'
+    desc: 'Crimson serrated blade. Restores 1 HP on every hit.',
+    upgrades: ['Lv.2: Restores 2 HP per hit.', 'Lv.3: +12% move speed and 15% faster dash recovery.', 'Lv.4: +1.5 damage and +15% crit chance.']
+  },
+  katana: {
+    id: 'katana', name: 'KATANA', type: 'melee',
+    dmg: 3.5, range: 40, arc: 2.15, cooldown: 0.14, knock: 100, crit: 0.35, dashStep: 11,
+    color: '#c2f0ff', sprite: 'wpn_katana', desc: 'Lightning-fast crescent cut with a dash step.',
+    upgrades: ['Lv.2: 18% faster swings.', 'Lv.3: +14% movement speed while drawn.', 'Lv.4: +1 damage and longer dash-step.']
+  },
+  flame: {
+    id: 'flame', name: 'FLAME SWORD', type: 'melee',
+    dmg: 5.5, range: 39, arc: 1.95, cooldown: 0.26, knock: 135, burn: 60,
+    heatPerSwing: 26, color: '#ff8829', sprite: 'wpn_flame',
+    desc: 'Ignites foes for 60s with rapid burn and always lights the dark. Rapid swings overheat!',
+    upgrades: ['Lv.2: Better heat control (-7 heat per swing).', 'Lv.3: +35 lamp radius and +1 damage.', 'Lv.4: +15% dash speed and +4 overheat nova damage.']
+  },
+  ghostraffe: {
+    id: 'ghostraffe', name: 'GHOSTRAFFE', type: 'melee', minFloor: 2, rare: true,
+    dmg: 5.5, range: 120, arc: 0.65, cooldown: 0.34, knock: 130, phasing: true,
+    color: '#e8d882', sprite: 'wpn_ghostraffe', sound: 'ghostraffe',
+    desc: 'Rare spectral giraffe neck (3x katana reach) that chomps straight through walls.',
+    upgrades: ['Lv.2: +30 extra reach (150px through walls).', 'Lv.3: 18% faster chomp and +15% crit chance.', 'Lv.4: +2 damage and +15% dash speed.']
   },
   crossbow: {
     id: 'crossbow', name: 'REPEATER', type: 'ranged', minFloor: 2,
     dmg: 3.5, speed: 395, cooldown: 0.7, pierce: 1, bounces: 0,
     shots: 3, spread: 0.17, projectile: 'bolt', sound: 'crossbow',
     color: '#d9c28e', sprite: 'wpn_crossbow',
-    desc: 'Three iron bolts fan across a room. Each shot needs a moment to wind.'
+    desc: 'Three iron bolts fan across a room. Each shot needs a moment to wind.',
+    upgrades: ['Lv.2: 18% faster winding between volleys.', 'Lv.3: Fires 4 bolts per volley.', 'Lv.4: Bolts pierce +1 foe and deal +1 damage.']
   },
   frost: {
     id: 'frost', name: 'RIME STAFF', type: 'ranged', minFloor: 3,
     dmg: 3, speed: 255, cooldown: 0.52, pierce: 2, bounces: 0,
     slow: 2.5, projectile: 'frost', sound: 'frost',
     color: '#9bbfc8', sprite: 'wpn_frost',
-    desc: 'Piercing shards slow enemies for two and a half seconds.'
-  },
-  katana: {
-    id: 'katana', name: 'KATANA', type: 'melee',
-    dmg: 3.5, range: 34, arc: 2.1, cooldown: 0.17, knock: 95, crit: 0.35, dashStep: 10,
-    color: '#c2f0ff', sprite: 'wpn_katana', desc: 'Lightning-fast crescent cut with a dash step.'
-  },
-  flame: {
-    id: 'flame', name: 'FLAME SWORD', type: 'melee',
-    dmg: 5.5, range: 33, arc: 1.9, cooldown: 0.32, knock: 130, burn: 60,
-    heatPerSwing: 26, color: '#ff8829', sprite: 'wpn_flame',
-    desc: 'Ignites foes for 60s with rapid burn and always lights the dark. Rapid swings overheat!'
+    desc: 'Piercing shards slow enemies for two and a half seconds.',
+    upgrades: ['Lv.2: Slow lasts 4.5s and +1 pierce.', 'Lv.3: 18% faster casts and swifter shards.', 'Lv.4: Fires twin frost shards per cast.']
   },
   bow: {
     id: 'bow', name: 'MAGIC ARROW', type: 'ranged',
     dmg: 3.5, speed: 340, cooldown: 0.36, pierce: 2, bounces: 1,
-    color: '#5cf2ff', sprite: 'wpn_bow', sound: 'arrow', projectile: 'arrow', desc: 'Piercing arcane arrows ricochet off walls.'
+    color: '#5cf2ff', sprite: 'wpn_bow', sound: 'arrow', projectile: 'arrow',
+    desc: 'Piercing arcane arrows ricochet off walls.',
+    upgrades: ['Lv.2: Arrows ricochet twice off walls.', 'Lv.3: 18% faster draw and +10% move speed while drawn.', 'Lv.4: +1 pierce and +1.5 damage.']
   },
   colt: {
     id: 'colt', name: 'STEAM COLT', type: 'gun',
-    dmg: 6, speed: 440, cooldown: 0.26, maxAmmo: 6, reloadTime: 1.05, recoil: 6.5,
-    color: '#ffd65c', sprite: 'wpn_colt', desc: 'Six-shot brass revolver with heavy kick and wild sparks.'
+    dmg: 6, speed: 440, cooldown: 0.26, maxAmmo: 6, reloadTime: 1.05, recoil: 6.5, sparkChance: 0.25,
+    color: '#ffd65c', sprite: 'wpn_colt',
+    desc: 'Six-shot brass revolver with heavy kick and wild sparks.',
+    upgrades: ['Lv.2: 8-shot cylinder and 25% faster reload.', 'Lv.3: 65% wild spark chance and half recoil.', 'Lv.4: +2 damage and piercing rounds.']
   },
   laser: {
-    id: 'laser', name: 'STRAY LASER', type: 'laser',
+    id: 'laser', name: 'STRAY LASER', type: 'laser', rare: true,
     dmg: 8.5, range: 215, cooldown: 0.22, instabilityPerShot: 24,
-    color: '#3bf7ff', sprite: 'wpn_laser', desc: 'Piercing plasma beam. Keep an eye on its instability!'
+    color: '#3bf7ff', sprite: 'wpn_laser',
+    desc: 'Piercing plasma beam. Keep an eye on its instability!',
+    upgrades: ['Lv.2: Stabilized core (-6 instability per shot).', 'Lv.3: +65 beam range and 15% faster fire rate.', 'Lv.4: +2.5 damage and +15% crit chance.']
   }
 };
 
 export const HEADGEAR = {
-  helmet: { id: 'helmet', name: 'IRON HELM', desc: '+4 Max HP and 25% armor', sprite: 'gear_helmet' },
-  hood: { id: 'hood', name: 'ROGUE HOOD', desc: '+22% speed and faster dash recovery', sprite: 'gear_hood' },
-  hat: { id: 'hat', name: 'WIZARD HAT', desc: 'Bigger coin magnet, more critical hits and better loot', sprite: 'gear_hat' }
+  helmet: {
+    id: 'helmet', name: 'IRON HELM', desc: '+4 Max HP and 25% armor.', sprite: 'gear_helmet',
+    upgrades: ['Lv.2: +2 more Max HP (+6 total).', 'Lv.3: Armor improves to 35% reduction.', 'Lv.4: +2 more Max HP (+8 total) and slow-curse immunity.']
+  },
+  hood: {
+    id: 'hood', name: 'ROGUE HOOD', desc: '+22% speed and faster dash recovery.', sprite: 'gear_hood',
+    upgrades: ['Lv.2: +20% dash speed.', 'Lv.3: +12% crit chance with all weapons.', 'Lv.4: 50% faster dash recovery and +30% total move speed.']
+  },
+  hat: {
+    id: 'hat', name: 'WIZARD HAT', desc: 'Bigger coin magnet, more critical hits and better loot.', sprite: 'gear_hat',
+    upgrades: ['Lv.2: Higher rare loot luck and +20% gold value.', 'Lv.3: Magic buffs last 40% longer and wider magnet.', 'Lv.4: +25% total crit chance and 15% faster attacks.']
+  }
 };
 
 export const SHOES = {
-  hazmat: { id: 'hazmat', name: 'HAZMAT SHOES', short: 'HAZMAT', desc: 'Blocks toxic sludge poison and ice sliding.', sprite: 'shoe_hazmat' },
-  jordans: { id: 'jordans', name: 'JORDANS', short: 'JORDANS', desc: '+10% speed and dash distance is doubled.', sprite: 'shoe_jordans' },
-  rollers: { id: 'rollers', name: 'ROLLERS', short: 'ROLLERS', desc: 'Twice as fast with constant slight sliding.', sprite: 'shoe_rollers' },
-  nokia3310: { id: 'nokia3310', name: '3310s', short: '3310s', desc: 'Indestructible classics. +1 Max HP.', sprite: 'shoe_nokia3310' }
+  hazmat: {
+    id: 'hazmat', name: 'HAZMAT SHOES', short: 'HAZMAT', desc: 'Blocks toxic sludge poison and ice sliding.', sprite: 'shoe_hazmat',
+    upgrades: ['Lv.2: +12% movement speed.', 'Lv.3: +2 Max HP.', 'Lv.4: +20% dash speed and slow-curse immunity.']
+  },
+  jordans: {
+    id: 'jordans', name: 'JORDANS', short: 'JORDANS', desc: '+10% speed and dash distance is doubled.', sprite: 'shoe_jordans',
+    upgrades: ['Lv.2: +20% dash speed.', 'Lv.3: 20% faster dash recovery.', 'Lv.4: +20% total move speed and +10% crit chance.']
+  },
+  rollers: {
+    id: 'rollers', name: 'ROLLERS', short: 'ROLLERS', desc: 'Twice as fast with constant slight sliding.', sprite: 'shoe_rollers',
+    upgrades: ['Lv.2: Tighter bearing grip for sharper turns.', 'Lv.3: +20% dash speed and 12% faster attacks.', 'Lv.4: 2.25x speed and keeps roller grip on ice rinks.']
+  },
+  nokia3310: {
+    id: 'nokia3310', name: '3310s', short: '3310s', desc: 'Indestructible classics. +1 Max HP.', sprite: 'shoe_nokia3310',
+    upgrades: ['Lv.2: +2 more Max HP (+3 total).', 'Lv.3: +1 Max HP (+4 total) and longer invulnerability after hits.', 'Lv.4: +1 Max HP (+5 total), +15% loot luck and +15% gold.']
+  }
 };
 
 export const MAGIC_BONUSES = [
@@ -110,10 +154,117 @@ export const ENEMY_TYPES = {
   cultist: { name: 'Cinder Acolyte', sprite: 'en_cultist', hp: 19, spd: 35, dmg: 3, coins: 38, ai: 'cultist', size: 18, minFloor: 6 }
 };
 
-export function activeWeapon(player) {
-  return WEAPONS[player.weapons[player.activeSlot]];
+export function itemLevel(player, id) {
+  if (!id) return 1;
+  const lvl = player?.itemLevels?.[id] || 1;
+  return Math.max(1, Math.min(MAX_ITEM_LEVEL, lvl));
 }
 
+export function getWeaponStats(player, weaponId) {
+  const base = WEAPONS[weaponId] || WEAPONS.sword;
+  const lvl = itemLevel(player, base.id);
+  const w = { ...base, level: lvl };
+  if (lvl === 1) return w;
+  switch (base.id) {
+    case 'sword':
+      if (lvl >= 2) w.cooldown *= 0.85;
+      if (lvl >= 3) { w.range += 8; w.arc += 0.35; }
+      if (lvl >= 4) { w.dmg += 1.5; w.crit = (w.crit || 0.08) + 0.12; }
+      break;
+    case 'katana':
+      if (lvl >= 2) w.cooldown *= 0.82;
+      if (lvl >= 3) w.moveBonus = 1.14;
+      if (lvl >= 4) { w.dmg += 1; w.dashStep += 5; }
+      break;
+    case 'flame':
+      if (lvl >= 2) w.heatPerSwing = Math.max(10, w.heatPerSwing - 7);
+      if (lvl >= 3) { w.lampBonus = 35; w.dmg += 1; }
+      if (lvl >= 4) { w.dashSpeedBonus = 1.15; w.novaBonus = 4; }
+      break;
+    case 'icehammer':
+      if (lvl >= 2) { w.freeze += 4; w.freezeRange += 14; }
+      if (lvl >= 3) { w.iceRadius += 16; w.iceDuration += 10; }
+      if (lvl >= 4) { w.cooldown *= 0.84; w.dmg += 2; }
+      break;
+    case 'mudmud':
+      if (lvl >= 2) { w.dmg += 2; w.knock += 45; }
+      if (lvl >= 3) { w.mudSlow = 14; w.mudSlowFactor = 0.35; }
+      if (lvl >= 4) { w.cooldown *= 0.82; w.moveBonus = 1.1; }
+      break;
+    case 'vampire':
+      if (lvl >= 2) w.lifesteal = 2;
+      if (lvl >= 3) { w.moveBonus = 1.12; w.dashCdMult = 0.85; }
+      if (lvl >= 4) { w.dmg += 1.5; w.crit = (w.crit || 0.08) + 0.15; }
+      break;
+    case 'ghostraffe':
+      if (lvl >= 2) w.range += 30;
+      if (lvl >= 3) { w.cooldown *= 0.82; w.crit = (w.crit || 0.08) + 0.15; }
+      if (lvl >= 4) { w.dmg += 2; w.dashSpeedBonus = 1.15; }
+      break;
+    case 'crossbow':
+      if (lvl >= 2) w.cooldown *= 0.82;
+      if (lvl >= 3) { w.shots = 4; w.spread = 0.14; }
+      if (lvl >= 4) { w.pierce += 1; w.dmg += 1; }
+      break;
+    case 'frost':
+      if (lvl >= 2) { w.slow = 4.5; w.pierce += 1; }
+      if (lvl >= 3) { w.cooldown *= 0.82; w.speed += 70; }
+      if (lvl >= 4) { w.shots = 2; w.spread = 0.14; }
+      break;
+    case 'bow':
+      if (lvl >= 2) w.bounces = 2;
+      if (lvl >= 3) { w.cooldown *= 0.82; w.moveBonus = 1.1; }
+      if (lvl >= 4) { w.pierce += 1; w.dmg += 1.5; }
+      break;
+    case 'colt':
+      if (lvl >= 2) { w.maxAmmo = 8; w.reloadTime *= 0.75; }
+      if (lvl >= 3) { w.sparkChance = 0.65; w.recoil *= 0.5; }
+      if (lvl >= 4) { w.dmg += 2; w.pierce = 2; }
+      break;
+    case 'laser':
+      if (lvl >= 2) w.instabilityPerShot = Math.max(10, w.instabilityPerShot - 6);
+      if (lvl >= 3) { w.range += 65; w.cooldown *= 0.85; }
+      if (lvl >= 4) { w.dmg += 2.5; w.crit = (w.crit || 0.08) + 0.15; }
+      break;
+  }
+  return w;
+}
+
+export function activeWeapon(player) {
+  const id = player?.weapons?.[player.activeSlot] || 'sword';
+  return getWeaponStats(player, id);
+}
 export function dashCooldown(player) {
-  return player.headgear === 'hood' ? 1.05 * 0.65 : 1.05;
+  let cd = 1.05;
+  if (player?.headgear === 'hood') cd *= itemLevel(player, 'hood') >= 4 ? 0.5 : 0.65;
+  if (player?.shoes === 'jordans' && itemLevel(player, 'jordans') >= 3) cd *= 0.8;
+  const w = activeWeapon(player);
+  if (w.dashCdMult) cd *= w.dashCdMult;
+  return cd;
+}
+export function dashSpeed(player) {
+  let spd = 290;
+  if (player?.headgear === 'hood' && itemLevel(player, 'hood') >= 2) spd *= 1.2;
+  if (player?.shoes === 'hazmat' && itemLevel(player, 'hazmat') >= 4) spd *= 1.2;
+  if (player?.shoes === 'jordans' && itemLevel(player, 'jordans') >= 2) spd *= 1.2;
+  if (player?.shoes === 'rollers' && itemLevel(player, 'rollers') >= 3) spd *= 1.2;
+  const w = activeWeapon(player);
+  if (w.dashSpeedBonus) spd *= w.dashSpeedBonus;
+  return spd;
+}
+export function playerLuck(player) {
+  let luck = 0;
+  if (player?.headgear === 'hat') luck += itemLevel(player, 'hat') >= 2 ? 0.2 : 0.11;
+  if (player?.shoes === 'nokia3310' && itemLevel(player, 'nokia3310') >= 4) luck += 0.15;
+  return luck;
+}
+export function goldMultiplier(player) {
+  let mult = 1;
+  if (player?.headgear === 'hat' && itemLevel(player, 'hat') >= 2) mult += 0.2;
+  if (player?.shoes === 'nokia3310' && itemLevel(player, 'nokia3310') >= 4) mult += 0.15;
+  return mult;
+}
+export function hasSlowImmunity(player) {
+  return (player?.headgear === 'helmet' && itemLevel(player, 'helmet') >= 4) ||
+         (player?.shoes === 'hazmat' && itemLevel(player, 'hazmat') >= 4);
 }

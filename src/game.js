@@ -1,13 +1,16 @@
-import { SFX } from './audio.js?v=6';
-import { createCombat } from './combat.js?v=6';
-import { WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, activeWeapon, dashCooldown } from './content.js?v=6';
-import { bindInputs } from './input.js?v=6';
-import { createRenderer } from './render.js?v=6';
-import { buildAllSprites } from './sprites.js?v=6';
-import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=6';
+import { SFX } from './audio.js?v=7';
+import { createCombat } from './combat.js?v=7';
+import {
+  WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL,
+  activeWeapon, dashCooldown, getWeaponStats, goldMultiplier, itemLevel
+} from './content.js?v=7';
+import { bindInputs } from './input.js?v=7';
+import { createRenderer } from './render.js?v=7';
+import { buildAllSprites } from './sprites.js?v=7';
+import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=7';
 import {
   createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth
-} from './world.js?v=6';
+} from './world.js?v=7';
 
 const ui = Object.fromEntries([
   'gameCanvas', 'hud', 'touchControls', 'titleOverlay', 'endOverlay',
@@ -50,6 +53,7 @@ function createPlayer() {
     x: 0, y: 0, vx: 0, vy: 0, fx: 1, fy: 0,
     hp: BASE_HP, maxHp: BASE_HP,
     weapons: ['sword', null], activeSlot: 0,
+    itemLevels: { sword: 1 },
     atkCd: 0, dashCd: 0, dashTime: 0, dashVx: 0, dashVy: 0,
     invuln: 0, stun: 0, slowTimer: 0,
     lampLevel: 1, headgear: null, shoes: null, poisonTimer: 0, heat: 0, instability: 0,
@@ -60,7 +64,17 @@ function createPlayer() {
 
 function syncMaxHp(p) {
   const prevMax = p.maxHp;
-  p.maxHp = BASE_HP + (p.headgear === 'helmet' ? 4 : 0) + (p.shoes === 'nokia3310' ? 1 : 0);
+  let bonus = 0;
+  if (p.headgear === 'helmet') {
+    const hl = itemLevel(p, 'helmet');
+    bonus += hl >= 4 ? 8 : hl >= 2 ? 6 : 4;
+  }
+  if (p.shoes === 'nokia3310') {
+    const sl = itemLevel(p, 'nokia3310');
+    bonus += sl === 1 ? 1 : sl === 2 ? 3 : sl === 3 ? 4 : 5;
+  }
+  if (p.shoes === 'hazmat' && itemLevel(p, 'hazmat') >= 3) bonus += 2;
+  p.maxHp = BASE_HP + bonus;
   if (p.maxHp > prevMax) p.hp += (p.maxHp - prevMax);
   p.hp = Math.min(p.maxHp, p.hp);
 }
@@ -101,7 +115,7 @@ function positionPlayer(position) {
 function enterFloor(depth, ascending) {
   const p = game.player;
   game.maxDepth = Math.max(game.maxDepth, depth);
-  game.floors[depth] ??= depth === 0 ? createTavernFloor() : generateDungeonFloor(depth, p.headgear);
+  game.floors[depth] ??= depth === 0 ? createTavernFloor() : generateDungeonFloor(depth, p);
   const f = game.curFloor = game.floors[depth];
   for (const group of ['projectiles', 'puddles', 'hexes', 'iceZones', 'explosions', 'slashes', 'beams', 'spawners', 'particles', 'floatingTexts', 'horrorEyes']) {
     game[group].length = 0;
@@ -207,11 +221,29 @@ function findInteraction() {
   for (const pickup of f.pickups) {
     if (!EQUIPMENT_KINDS.has(pickup.kind)) continue;
     let label;
-    if (pickup.kind === 'weapon') label = 'Equip ' + WEAPONS[pickup.weaponId].name;
-    if (pickup.kind === 'gear') label = 'Wear ' + HEADGEAR[pickup.gearId].name;
-    if (pickup.kind === 'shoes') label = 'Wear ' + SHOES[pickup.shoeId].name;
-    if (pickup.kind === 'lamp') label = 'Upgrade Brass Lamp';
-    if (pickup.kind === 'reliquary') label = 'Take the Clockwork Astral Reliquary';
+    if (pickup.kind === 'weapon') {
+      const w = WEAPONS[pickup.weaponId];
+      const owned = p.weapons.includes(pickup.weaponId);
+      const lvl = itemLevel(p, pickup.weaponId);
+      if (owned) label = lvl < MAX_ITEM_LEVEL ? 'Upgrade ' + w.name + ' to Lv.' + (lvl + 1) : 'Salvage ' + w.name + ' (MAX) +35g';
+      else label = 'Equip ' + w.name + (lvl > 1 ? ' LV.' + lvl : '');
+    } else if (pickup.kind === 'gear') {
+      const g = HEADGEAR[pickup.gearId];
+      const owned = p.headgear === pickup.gearId;
+      const lvl = itemLevel(p, pickup.gearId);
+      if (owned) label = lvl < MAX_ITEM_LEVEL ? 'Upgrade ' + g.name + ' to Lv.' + (lvl + 1) : 'Salvage ' + g.name + ' (MAX) +35g';
+      else label = 'Wear ' + g.name + (lvl > 1 ? ' LV.' + lvl : '');
+    } else if (pickup.kind === 'shoes') {
+      const s = SHOES[pickup.shoeId];
+      const owned = p.shoes === pickup.shoeId;
+      const lvl = itemLevel(p, pickup.shoeId);
+      if (owned) label = lvl < MAX_ITEM_LEVEL ? 'Upgrade ' + s.name + ' to Lv.' + (lvl + 1) : 'Salvage ' + s.name + ' (MAX) +35g';
+      else label = 'Wear ' + s.name + (lvl > 1 ? ' LV.' + lvl : '');
+    } else if (pickup.kind === 'lamp') {
+      label = p.lampLevel < MAX_ITEM_LEVEL ? 'Upgrade Brass Lamp to Lv.' + (p.lampLevel + 1) : 'Salvage Brass Lamp (MAX) +35g';
+    } else if (pickup.kind === 'reliquary') {
+      label = 'Take the Clockwork Astral Reliquary';
+    }
     consider('pickup', pickup, 30, label);
   }
   consider('barkeep', f.barkeep, 38, 'Talk to the barkeep');
@@ -259,52 +291,95 @@ function swapWeapon() {
   refreshHud();
 }
 
+function upgradeOwnedItem(p, id, def, f, index) {
+  const cur = itemLevel(p, id);
+  f.pickups.splice(index, 1);
+  if (cur >= MAX_ITEM_LEVEL) {
+    game.coins += 35;
+    SFX.coin();
+    floatText(p.x, p.y - 16, 'MAX +35g', '#ffd452');
+    toast(def.name + ' MAXED', 'Salvaged duplicate for +35 gold.');
+    return;
+  }
+  const next = cur + 1;
+  p.itemLevels[id] = next;
+  syncMaxHp(p);
+  if (id === 'colt') p.coltAmmo = getWeaponStats(p, 'colt').maxAmmo;
+  SFX.unlock();
+  spawnParticles(p.x, p.y, '#ffd859', 14, 95);
+  floatText(p.x, p.y - 18, def.name + ' LV.' + next + '!', '#ffd859');
+  toast('UPGRADED: ' + def.name + ' LV.' + next, def.upgrades[next - 2]);
+}
+
 function usePickup(pickup) {
   const f = game.curFloor, p = game.player;
   const index = f.pickups.indexOf(pickup);
   if (pickup.kind === 'weapon') {
     const w = WEAPONS[pickup.weaponId];
-    if (!p.weapons[1]) {
-      p.weapons[1] = pickup.weaponId;
-      p.activeSlot = 1;
-      f.pickups.splice(index, 1);
+    if (p.weapons.includes(pickup.weaponId)) {
+      upgradeOwnedItem(p, pickup.weaponId, w, f, index);
     } else {
-      const previous = p.weapons[p.activeSlot];
-      p.weapons[p.activeSlot] = pickup.weaponId;
-      pickup.weaponId = previous;
-      if (previous === 'flame') p.heat = 0;
-      if (previous === 'laser') p.instability = 0;
-      if (previous === 'colt') {
-        p.coltAmmo = WEAPONS.colt.maxAmmo;
-        p.reloadTimer = 0;
+      if (!p.weapons[1]) {
+        p.weapons[1] = pickup.weaponId;
+        p.activeSlot = 1;
+        f.pickups.splice(index, 1);
+      } else {
+        const previous = p.weapons[p.activeSlot];
+        p.weapons[p.activeSlot] = pickup.weaponId;
+        pickup.weaponId = previous;
+        if (previous === 'flame') p.heat = 0;
+        if (previous === 'laser') p.instability = 0;
+        if (previous === 'colt') {
+          p.coltAmmo = getWeaponStats(p, 'colt').maxAmmo;
+          p.reloadTimer = 0;
+        }
       }
+      if (w.id === 'colt') p.coltAmmo = getWeaponStats(p, 'colt').maxAmmo;
+      SFX.pickup();
+      const lvl = itemLevel(p, w.id);
+      toast('EQUIPPED: ' + w.name + (lvl > 1 ? ' LV.' + lvl : ''), w.desc);
     }
-    SFX.pickup();
-    toast('EQUIPPED: ' + w.name, w.desc);
   } else if (pickup.kind === 'gear') {
     const gear = HEADGEAR[pickup.gearId];
-    const prev = p.headgear;
-    p.headgear = gear.id;
-    syncMaxHp(p);
-    if (prev) pickup.gearId = prev;
-    else f.pickups.splice(index, 1);
-    SFX.pickup();
-    toast('WORE: ' + gear.name, gear.desc);
+    if (p.headgear === gear.id) {
+      upgradeOwnedItem(p, gear.id, gear, f, index);
+    } else {
+      const prev = p.headgear;
+      p.headgear = gear.id;
+      syncMaxHp(p);
+      if (prev) pickup.gearId = prev;
+      else f.pickups.splice(index, 1);
+      SFX.pickup();
+      const lvl = itemLevel(p, gear.id);
+      toast('WORE: ' + gear.name + (lvl > 1 ? ' LV.' + lvl : ''), gear.desc);
+    }
   } else if (pickup.kind === 'shoes') {
     const shoe = SHOES[pickup.shoeId];
-    const prev = p.shoes;
-    p.shoes = shoe.id;
-    syncMaxHp(p);
-    if (shoe.id === 'hazmat') p.poisonTimer = 0;
-    if (prev) pickup.shoeId = prev;
-    else f.pickups.splice(index, 1);
-    SFX.pickup();
-    toast('WORE: ' + shoe.name, shoe.desc);
+    if (p.shoes === shoe.id) {
+      upgradeOwnedItem(p, shoe.id, shoe, f, index);
+    } else {
+      const prev = p.shoes;
+      p.shoes = shoe.id;
+      syncMaxHp(p);
+      if (shoe.id === 'hazmat') p.poisonTimer = 0;
+      if (prev) pickup.shoeId = prev;
+      else f.pickups.splice(index, 1);
+      SFX.pickup();
+      const lvl = itemLevel(p, shoe.id);
+      toast('WORE: ' + shoe.name + (lvl > 1 ? ' LV.' + lvl : ''), shoe.desc);
+    }
   } else if (pickup.kind === 'lamp') {
     f.pickups.splice(index, 1);
-    p.lampLevel = Math.min(4, p.lampLevel + 1);
-    SFX.pickup();
-    toast('BRASS LAMP LV.' + p.lampLevel, 'A wider glow against the abyss.');
+    if (p.lampLevel >= MAX_ITEM_LEVEL) {
+      game.coins += 35;
+      SFX.coin();
+      floatText(p.x, p.y - 16, 'MAX +35g', '#ffd452');
+      toast('BRASS LAMP MAXED', 'Salvaged spare lamp for +35 gold.');
+    } else {
+      p.lampLevel++;
+      SFX.unlock();
+      toast('BRASS LAMP LV.' + p.lampLevel, 'A wider glow against the abyss.');
+    }
   } else if (pickup.kind === 'reliquary') {
     f.pickups.splice(index, 1);
     game.escapeMode = true;
@@ -353,7 +428,9 @@ function interact() {
 function applyMagicBonus() {
   const bonus = pick(MAGIC_BONUSES);
   const p = game.player;
-  p.buff = { ...bonus, timer: bonus.dur };
+  const durMult = p.headgear === 'hat' && itemLevel(p, 'hat') >= 3 ? 1.4 : 1;
+  const dur = bonus.dur * durMult;
+  p.buff = { ...bonus, dur, timer: dur };
   if (bonus.horror) {
     SFX.horror();
     game.horrorFlicker = 0.8;
@@ -386,9 +463,10 @@ function updatePlayer(dt) {
   if (p.reloadTimer > 0) {
     p.reloadTimer = Math.max(0, p.reloadTimer - dt);
     if (p.reloadTimer === 0) {
-      p.coltAmmo = WEAPONS.colt.maxAmmo;
+      const maxAmmo = getWeaponStats(p, 'colt').maxAmmo;
+      p.coltAmmo = maxAmmo;
       SFX.reload();
-      floatText(p.x, p.y - 16, 'LOADED ' + p.coltAmmo + '/' + p.coltAmmo, WEAPONS.colt.color);
+      floatText(p.x, p.y - 16, 'LOADED ' + p.coltAmmo + '/' + maxAmmo, WEAPONS.colt.color);
     }
   }
   if (p.buff) {
@@ -416,7 +494,8 @@ function updatePlayer(dt) {
   if (input.attacking()) combat.attack();
   if (game.mode !== 'play') return;
 
-  const onIce = p.shoes !== 'hazmat' && game.iceZones.some(z => dist(p.x, p.y, z.x, z.y) < z.r);
+  const rollerLv = p.shoes === 'rollers' ? itemLevel(p, 'rollers') : 0;
+  const onIce = p.shoes !== 'hazmat' && rollerLv < 4 && game.iceZones.some(z => dist(p.x, p.y, z.x, z.y) < z.r);
   const hasRollers = p.shoes === 'rollers';
   if (p.dashTime > 0) {
     p.dashTime -= dt;
@@ -429,9 +508,12 @@ function updatePlayer(dt) {
     }
   } else if (p.stun <= 0) {
     let speed = BASE_SPEED;
-    if (p.headgear === 'hood') speed *= 1.22;
-    if (p.shoes === 'jordans') speed *= 1.1;
-    if (p.shoes === 'rollers') speed *= 2.0;
+    if (p.headgear === 'hood') speed *= itemLevel(p, 'hood') >= 4 ? 1.3 : 1.22;
+    if (p.shoes === 'hazmat' && itemLevel(p, 'hazmat') >= 2) speed *= 1.12;
+    if (p.shoes === 'jordans') speed *= itemLevel(p, 'jordans') >= 4 ? 1.2 : 1.1;
+    if (p.shoes === 'rollers') speed *= rollerLv >= 4 ? 2.25 : 2.0;
+    const activeWpn = activeWeapon(p);
+    if (activeWpn.moveBonus) speed *= activeWpn.moveBonus;
     if (p.buff?.id === 'fast') speed *= 1.55;
     if (p.buff?.id === 'slow') speed *= 0.52;
     if (p.buff?.id === 'phase') speed *= 1.3;
@@ -441,8 +523,8 @@ function updatePlayer(dt) {
     const targetVx = moving ? x * speed : 0;
     const targetVy = moving ? y * speed : 0;
     if (onIce || hasRollers) {
-      const gripRate = onIce ? 2.4 : 5.8;
-      const decayBase = onIce ? 0.955 : 0.89;
+      const gripRate = onIce ? 2.4 : (rollerLv >= 2 ? 8.5 : 5.8);
+      const decayBase = onIce ? 0.955 : (rollerLv >= 2 ? 0.85 : 0.89);
       if (moving) {
         const grip = Math.min(1, dt * gripRate);
         p.vx += (targetVx - p.vx) * grip;
@@ -533,7 +615,8 @@ function updateAmbience(dt) {
 
 function updatePickups(dt) {
   const f = game.curFloor, p = game.player;
-  const magnet = (p.headgear === 'hat' ? 88 : 48) + (p.buff?.id === 'catward' ? 40 : 0);
+  const hatMagnet = p.headgear === 'hat' ? (itemLevel(p, 'hat') >= 3 ? 125 : 88) : 48;
+  const magnet = hatMagnet + (p.buff?.id === 'catward' ? 40 : 0);
   for (let i = f.pickups.length - 1; i >= 0; i--) {
     const item = f.pickups[i];
     item.bob = (item.bob || 0) + dt * 4;
@@ -550,9 +633,10 @@ function updatePickups(dt) {
     if (d >= magnet || !hasLineOfSight(f, p.x, p.y, item.x, item.y)) continue;
     if (item.kind === 'coin' || item.kind === 'gem') {
       if (d < 13) {
-        game.coins += item.val;
+        const gained = Math.max(1, Math.round(item.val * goldMultiplier(p)));
+        game.coins += gained;
         SFX.coin();
-        floatText(item.x, item.y - 8, '+' + item.val, '#ffd452');
+        floatText(item.x, item.y - 8, '+' + gained, '#ffd452');
         f.pickups.splice(i, 1);
         refreshHud();
       } else {
@@ -602,10 +686,13 @@ function refreshHud() {
   else if (f.depth === FINAL_DEPTH) ui.floorSub.textContent = 'CLAIM THE RELIQUARY';
   else ui.floorSub.textContent = f.stairsOpen ? 'STAIRS UNSEALED' : 'WARDENS LEFT · ' + f.initialFoes;
 
-  ui.weaponNameHud.textContent = activeWeapon(p).name;
+  const w = activeWeapon(p);
+  ui.weaponNameHud.textContent = w.name + (w.level > 1 ? ' LV.' + w.level : '');
   ui.lampPill.textContent = 'LAMP ' + p.lampLevel;
-  ui.headPill.textContent = p.headgear ? HEADGEAR[p.headgear].name.split(' ').at(-1) : 'NO HAT';
-  ui.shoePill.textContent = p.shoes ? SHOES[p.shoes].short : 'NO SHOES';
+  const hLvl = p.headgear ? itemLevel(p, p.headgear) : 1;
+  ui.headPill.textContent = p.headgear ? HEADGEAR[p.headgear].name.split(' ').at(-1) + (hLvl > 1 ? ' ' + hLvl : '') : 'NO HAT';
+  const sLvl = p.shoes ? itemLevel(p, p.shoes) : 1;
+  ui.shoePill.textContent = p.shoes ? SHOES[p.shoes].short + (sLvl > 1 ? ' ' + sLvl : '') : 'NO SHOES';
   ui.buffBanner.style.display = p.buff ? 'flex' : 'none';
   if (p.buff) ui.buffName.textContent = p.buff.name;
   updateMeters();

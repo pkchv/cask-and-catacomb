@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createCombat } from '../src/combat.js?v=6';
+import { createCombat } from '../src/combat.js?v=7';
 import {
   T, collidesWorld, generateDungeonFloor, getNavigation, makeEnemy,
   tileIndex, updateFloorClearance
-} from '../src/world.js?v=6';
+} from '../src/world.js?v=7';
 
 test('every generated defender and exit is reachable', () => {
   const random = Math.random;
@@ -357,4 +357,132 @@ test('Cinder Acolyte warns over 38 pixels and detonates a larger visible blast',
   assert.equal(game.explosions[0].life, 0.45);
   assert.equal(game.shake, 7);
   assert.equal(player.hp, 5);
+});
+
+test('Ghostraffe chomps enemies, projectiles and props through walls with bounded reach', () => {
+  const { player, enemy, game, combat } = meleeFixture('ghostraffe');
+  game.curFloor.grid[10][11] = T.WALL;
+  enemy.x = player.x + 100;
+  const offLine = makeEnemy('zombie', { x: enemy.x, y: enemy.y + 65 }, 1);
+  game.curFloor.enemies.push(offLine);
+  const target = { type: 'barrel', x: player.x + 90, y: player.y, hp: 1 };
+  game.curFloor.props.push(target);
+  const near = { from: 'enemy', x: player.x + 90, y: player.y, color: '#fff' };
+  const far = { from: 'enemy', x: player.x + 170, y: player.y, color: '#fff' };
+  game.projectiles = [near, far];
+  combat.attack();
+  assert(enemy.hp < enemy.maxHp);
+  assert.equal(offLine.hp, offLine.maxHp);
+  assert.equal(target.hp, 0);
+  assert.deepEqual(game.projectiles, [far]);
+  assert.equal(game.slashes[0].weaponId, 'ghostraffe');
+  assert.equal(game.slashes[0].life, 0.22);
+});
+
+test('upgraded mud, frost, repeater and Colt apply their combat perks', () => {
+  const { player, enemy, game, combat } = meleeFixture('mudmud');
+  player.itemLevels = { mudmud: 3, frost: 4, crossbow: 4, colt: 4 };
+  combat.attack();
+  assert.equal(enemy.mudSlowT, 14);
+  assert.equal(enemy.mudSlowFactor, 0.35);
+  enemy.x = player.x + 90;
+  const before = enemy.x;
+  combat.updateEnemies(1);
+  assert(Math.abs(before - enemy.x - enemy.spd * 0.35) < 1e-8);
+  for (const [weapon, count, pierce] of [['frost', 2, 3], ['crossbow', 4, 2], ['colt', 1, 2]]) {
+    player.weapons[0] = weapon;
+    player.atkCd = game.hitStop = 0;
+    game.projectiles = [];
+    combat.attack();
+    const main = game.projectiles.filter(s => s.kind !== 'spark');
+    assert.equal(main.length, count);
+    assert(main.every(s => s.pierce === pierce));
+  }
+});
+
+test('upgraded armor, shoes and immunity alter damage, dashes and venom', () => {
+  const { player, game, combat } = meleeFixture('vampire');
+  player.itemLevels = { helmet: 3, nokia3310: 3, hood: 4, jordans: 4, vampire: 3 };
+  player.headgear = 'helmet'; player.shoes = 'nokia3310'; player.invuln = 0;
+  combat.damagePlayer(10, 'test');
+  assert.equal(player.hp, 1);
+  assert.equal(player.invuln, 0.97);
+  player.headgear = 'hood'; player.shoes = 'jordans'; player.dashCd = 0;
+  combat.dash({x:1,y:0});
+  assert(Math.abs(player.dashVx - 290 * 1.2 * 1.2) < 1e-8);
+  assert(Math.abs(player.dashCd - 1.05 * 0.5 * 0.8 * 0.85) < 1e-8);
+  player.itemLevels.helmet = 4; player.headgear = 'helmet';
+  player.shoes = null; player.invuln = player.dashTime = 0; player.hp = 12;
+  game.projectiles = [{from:'enemy',kind:'venom',x:player.x,y:player.y,vx:0,vy:0,life:1,dmg:1}];
+  combat.updateProjectiles(1/60);
+  assert(!player.slowTimer);
+});
+
+test('organic floor loot has one or two unobstructed drops and no fixed item introductions', () => {
+  const found = new Set();
+  for (let seed=1;seed<=35;seed++) {
+    const floor = generateDungeonFloor(2);
+    const equipment = floor.pickups.filter(p=>['weapon','gear','shoes','lamp'].includes(p.kind));
+    assert(equipment.length >= 1 && equipment.length <= 2);
+    for (const item of equipment) {
+      assert(!floor.props.some(p=>p.x===item.x && p.y===item.y));
+      assert(!floor.pickups.some(p=>p!==item && p.x===item.x && p.y===item.y));
+      found.add(item.weaponId || item.gearId || item.shoeId || item.kind);
+    }
+  }
+  assert(found.size > 3);
+});
+
+test('item upgrades persist through swapping, cap at Lv.4 and salvage duplicates', async () => {
+  const {gameFixture} = await import('./game-fixture.mjs');
+  const {game,createPlayer,usePickup,updatePlayer,updatePickups,applyMagicBonus,renderer,input,elements} = await gameFixture();
+  const content = await import('../src/content.js?v=7');
+  game.mode = 'play'; game.player = createPlayer();
+  const p = game.player;
+  function pickup(kind, id) {
+    const item = {kind,x:p.x,y:p.y};
+    if (kind==='weapon')item.weaponId=id;
+    if (kind==='gear')item.gearId=id;
+    if (kind==='shoes')item.shoeId=id;
+    game.curFloor.pickups.push(item);usePickup(item);
+  }
+  for (const [kind,defs] of [['weapon',content.WEAPONS],['gear',content.HEADGEAR],['shoes',content.SHOES]]) {
+    for (const id of Object.keys(defs)) {
+      if(kind==='weapon')p.weapons=[id,null];
+      if(kind==='gear')p.headgear=id;
+      if(kind==='shoes')p.shoes=id;
+      for(let level=2;level<=4;level++) {
+        pickup(kind,id);
+        assert.equal(p.itemLevels[id],level,id);
+        assert(elements.get('toastDesc').textContent.includes('Lv.'+level));
+      }
+      const before=game.coins;pickup(kind,id);
+      assert.equal(p.itemLevels[id],4);
+      assert.equal(game.coins,before+35);
+    }
+  }
+  p.headgear='helmet';p.shoes='nokia3310';pickup('gear','helmet');
+  // Re-equipping gear recomputes the combined level-four HP bonuses.
+  pickup('gear','hood');pickup('gear','helmet');
+  assert.equal(p.maxHp,25);
+  pickup('shoes','hazmat');assert.equal(p.maxHp,22);
+  pickup('gear','hood');assert.equal(p.maxHp,14);
+  p.weapons=['sword','bow'];p.activeSlot=0;p.coltAmmo=1;pickup('weapon','colt');
+  assert.equal(p.coltAmmo,8);
+  pickup('weapon','ghostraffe');pickup('weapon','colt');
+  assert.equal(content.activeWeapon(p).level,4);
+  assert.equal(p.coltAmmo,8);
+  p.reloadTimer=0.01;p.coltAmmo=0;updatePlayer(0.02);assert.equal(p.coltAmmo,8);
+  p.headgear='hat';applyMagicBonus();assert.equal(p.buff.timer,p.buff.dur);
+  assert.equal(p.buff.dur,content.MAGIC_BONUSES.find(b=>b.id===p.buff.id).dur*1.4);
+  p.shoes='nokia3310';p.x=200;p.y=170;game.curFloor.pickups=[{kind:'coin',val:100,x:p.x,y:p.y}];
+  const coins=game.coins;updatePickups(1/60);assert.equal(game.coins,coins+135);
+  p.headgear=null;p.shoes='rollers';p.buff=null;p.weapons=['katana'];p.activeSlot=0;
+  p.x=200;p.y=170;p.vx=p.vy=0;game.iceZones=[{x:200,y:170,r:56,life:20,maxLife:20}];
+  input.movement=()=>({x:1,y:0});
+  updatePlayer(1/60);
+  assert(Math.abs(p.vx-108*2.25*1.14*8.5/60)<1e-8);
+  game.slashes=[{weaponId:'ghostraffe',x:200,y:170,angle:0,range:150,life:0.11,maxLife:0.22}];
+  p.weapons=['ghostraffe'];renderer.draw(game);
+  assert(elements.get('weaponNameHud').textContent.includes('LV.4'));
 });
