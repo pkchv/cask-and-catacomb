@@ -7,18 +7,18 @@ let fixtureId = 0;
 export async function gameFixture() {
   const noop = () => {};
   const elements = new Map();
-  const metrics = {canvasCreates:0,imageReads:0,imageWrites:0,images:[]};
+  const metrics = {canvasCreates:0,imageReads:0,imageWrites:0,images:[],draws:[]};
   const context = () => new Proxy({}, { get(target,key) {
     if (key in target) return target[key];
     if (key === 'createRadialGradient') return () => ({addColorStop:noop});
     if (key === 'getImageData') return (x,y,w,h) => {
       metrics.imageReads++;
-      const data=new Uint8ClampedArray(w*h*4).fill(255);
+      const data=metrics.pixelSource ? metrics.pixelSource(w,h) : new Uint8ClampedArray(w*h*4).fill(255);
       data[0]=data[1]=data[2]=0;
       return {data,width:w,height:h};
     };
     if (key === 'putImageData') return img => {metrics.imageWrites++;metrics.images.push(img);};
-    if (key === 'drawImage') return source => assert(source, 'Missing sprite');
+    if (key === 'drawImage') return (source,...args) => {assert(source, 'Missing sprite');metrics.draws.push({source,args});};
     if (key === 'arc') return (x,y,r) => assert(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(r) && r >= 0);
     return noop;
   }});

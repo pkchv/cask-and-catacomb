@@ -1,22 +1,22 @@
-import { SFX } from './audio.js?v=11';
-import { createCombat } from './combat.js?v=11';
+import { SFX } from './audio.js?v=12';
+import { createCombat } from './combat.js?v=12';
 import {
-  WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL,
+  WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL, CROWN_MESSAGES,
   activeWeapon, dashCooldown, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
-} from './content.js?v=11';
-import { bindInputs } from './input.js?v=11';
-import { createRenderer } from './render.js?v=11';
-import { buildAllSprites } from './sprites.js?v=11';
-import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=11';
+} from './content.js?v=12';
+import { bindInputs } from './input.js?v=12';
+import { createRenderer } from './render.js?v=12';
+import { buildAllSprites } from './sprites.js?v=12';
+import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=12';
 import {
   createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth, resolveWallStuck
-} from './world.js?v=11';
+} from './world.js?v=12';
 
 const ui = Object.fromEntries([
   'gameCanvas', 'hud', 'touchControls', 'titleOverlay', 'endOverlay',
   'hpText', 'hpBarFill', 'floorBadge', 'floorTitle', 'floorSub',
   'coinText', 'bestText', 'titleBestScore', 'weaponNameHud', 'weaponMeterWrap',
-  'weaponMeterFill', 'weaponAmmoText', 'lampPill', 'headPill', 'shoePill', 'buffBanner', 'buffName',
+  'weaponMeterFill', 'weaponAmmoText', 'lampPill', 'headPill', 'shoePill', 'crownPill', 'buffBanner', 'buffName',
   'buffFill', 'toastBanner', 'toastTitle', 'toastDesc', 'groundPrompt', 'btnInteract', 'btnAttack',
   'btnMute', 'dashCooldownOverlay', 'endTitle', 'endSubtitle', 'endScore', 'endBest',
   'endDepth', 'endKills', 'endNote', 'btnStartGame', 'btnPlayAgain'
@@ -47,7 +47,7 @@ const BASE_HP = 12;
 const BASE_SPEED = 108;
 const PLAYER_RADIUS = 6.2;
 const TREASURE_BOUNTY = 5000;
-const EQUIPMENT_KINDS = new Set(['weapon', 'gear', 'shoes', 'lamp', 'reliquary']);
+const EQUIPMENT_KINDS = new Set(['weapon', 'gear', 'shoes', 'lamp', 'crown', 'reliquary']);
 
 function createPlayer() {
   return {
@@ -57,7 +57,7 @@ function createPlayer() {
     itemLevels: { sword: 1 },
     atkCd: 0, dashCd: 0, dashTime: 0, dashVx: 0, dashVy: 0,
     invuln: 0, stun: 0, slowTimer: 0,
-    lampLevel: 1, headgear: null, shoes: null, poisonTimer: 0, heat: 0, instability: 0,
+    lampLevel: 1, crownLevel: 0, crownShowTimer: 0, headgear: null, shoes: null, poisonTimer: 0, heat: 0, instability: 0,
     coltAmmo: WEAPONS.colt.maxAmmo, reloadTimer: 0,
     buff: null, catOrbAngle: 0, walkAnim: 0, swingAnim: 0
   };
@@ -135,15 +135,12 @@ function enterFloor(depth, ascending) {
   }
   if (depth === 0) {
     if (game.maxDepth > 0) {
-      if (p.headgear === 'crown') {
-        const cLvl = itemLevel(p, 'crown');
-        if (cLvl > game.crownTributeLevel) {
-          const tribute = (cLvl - game.crownTributeLevel) * 150;
-          game.crownTributeLevel = cLvl;
-          game.coins += tribute;
-          SFX.coin();
-          floatText(p.x, p.y - 26, 'ROYAL TRIBUTE +' + tribute + 'g!', '#ffd84d');
-        }
+      if (p.crownLevel > game.crownTributeLevel) {
+        const tribute = (p.crownLevel - game.crownTributeLevel) * 150;
+        game.crownTributeLevel = p.crownLevel;
+        game.coins += tribute;
+        SFX.coin();
+        floatText(p.x, p.y - 26, 'ROYAL TRIBUTE +' + tribute + 'g!', '#ffd84d');
       }
       const healed = Math.min(4, p.maxHp - p.hp);
       p.hp += healed;
@@ -170,7 +167,7 @@ function finishRun(victory, killer) {
   if (game.mode !== 'play') return;
   game.mode = victory ? 'victory' : 'gameover';
   const vitality = game.player.hp * 50;
-  const crownLv = game.player.headgear === 'crown' ? itemLevel(game.player, 'crown') : 0;
+  const crownLv = game.player.crownLevel || 0;
   const crownBonus = crownLv ? (crownLv >= MAX_ITEM_LEVEL ? 2500 : crownLv * 350) : 0;
   if (victory) game.coins += TREASURE_BOUNTY + vitality + crownBonus;
   if (game.coins > game.highScore) {
@@ -248,8 +245,7 @@ function findInteraction() {
       const g = HEADGEAR[pickup.gearId];
       const owned = p.headgear === pickup.gearId;
       const lvl = itemLevel(p, pickup.gearId);
-      const salvageVal = pickup.gearId === 'crown' ? 150 : 35;
-      if (owned) label = lvl < MAX_ITEM_LEVEL ? 'Upgrade to ' + tierName(g.name, lvl + 1) : 'Salvage ' + tierName(g.name, lvl) + ' +' + salvageVal + 'g';
+      if (owned) label = lvl < MAX_ITEM_LEVEL ? 'Upgrade to ' + tierName(g.name, lvl + 1) : 'Salvage ' + tierName(g.name, lvl) + ' +35g';
       else label = 'Wear ' + tierName(g.name, lvl);
     } else if (pickup.kind === 'shoes') {
       const s = SHOES[pickup.shoeId];
@@ -259,6 +255,10 @@ function findInteraction() {
       else label = 'Wear ' + tierName(s.name, lvl);
     } else if (pickup.kind === 'lamp') {
       label = p.lampLevel < MAX_ITEM_LEVEL ? 'Upgrade to ' + tierName('BRASS LAMP', p.lampLevel + 1) : 'Salvage ' + tierName('BRASS LAMP', p.lampLevel) + ' +35g';
+    } else if (pickup.kind === 'crown') {
+      label = p.crownLevel < MAX_ITEM_LEVEL
+        ? 'Claim ' + tierName('CROWN', p.crownLevel + 1)
+        : 'Salvage ' + tierName('CROWN', MAX_ITEM_LEVEL) + ' +150g';
     } else if (pickup.kind === 'reliquary') {
       label = 'Take the Clockwork Astral Reliquary';
     }
@@ -320,11 +320,10 @@ function upgradeOwnedItem(p, id, def, f, index) {
   const cur = itemLevel(p, id);
   f.pickups.splice(index, 1);
   if (cur >= MAX_ITEM_LEVEL) {
-    const salvage = id === 'crown' ? 150 : 35;
-    game.coins += salvage;
+    game.coins += 35;
     SFX.coin();
-    floatText(p.x, p.y - 16, 'LEGENDARY +' + salvage + 'g', '#ffd452');
-    toast(tierName(def.name, cur), 'Already Legendary! Salvaged duplicate for +' + salvage + ' gold.');
+    floatText(p.x, p.y - 16, 'LEGENDARY +35g', '#ffd452');
+    toast(tierName(def.name, cur), 'Already Legendary! Salvaged duplicate for +35 gold.');
     return;
   }
   const next = cur + 1;
@@ -412,6 +411,24 @@ function usePickup(pickup) {
       floatText(p.x, p.y - 18, lampTitle + '!', color);
       toast(lampTitle, 'A wider glow against the abyss.');
     }
+  } else if (pickup.kind === 'crown') {
+    f.pickups.splice(index, 1);
+    if (p.crownLevel >= MAX_ITEM_LEVEL) {
+      game.coins += 150;
+      SFX.coin();
+      floatText(p.x, p.y - 16, 'LEGENDARY +150g', '#ffd452');
+      toast('LEGENDARY CROWN', 'Already Legendary! Salvaged spare boss crown for +150 gold.');
+    } else {
+      p.crownLevel++;
+      const title = tierName('CROWN', p.crownLevel);
+      const color = tierColor(p.crownLevel) || '#ffd84d';
+      if (p.crownLevel < MAX_ITEM_LEVEL) p.crownShowTimer = 4.5;
+      else p.crownShowTimer = 0;
+      SFX.unlock();
+      spawnParticles(p.x, p.y, color, 18, 110);
+      floatText(p.x, p.y - 18, title + '!', color);
+      toast(title, CROWN_MESSAGES[p.crownLevel - 1]);
+    }
   } else if (pickup.kind === 'reliquary') {
     f.pickups.splice(index, 1);
     game.escapeMode = true;
@@ -445,11 +462,15 @@ function interact() {
     enterFloor(f.depth - 1, true);
   } else if (interaction.type === 'barkeep') {
     SFX.pickup();
+    const rumor = f.barkeep.rumor || 'The Reliquary waits on Floor -' + FINAL_DEPTH + '.';
     if (p.hp < p.maxHp) {
       p.hp = p.maxHp;
       floatText(p.x, p.y - 16, 'FULL HP!', '#52ff88');
-      toast('BARKEEP', '"Have a spiced ale! Fetch the Reliquary from Floor -' + FINAL_DEPTH + '!"');
-    } else toast('BARKEEP', '"Watch out for Lich darkness and laser overcharges down there!"');
+      toast('BARKEEP', '"Drink up. ' + rumor + '"');
+    } else {
+      toast('BARKEEP', '"' + rumor + '"');
+    }
+    game.toastTimer = 4.8;
     refreshHud();
   } else if (interaction.type === 'merchant') {
     const m = f.merchant;
@@ -524,6 +545,7 @@ function updatePlayer(dt) {
     }
   }
   p.swingAnim = Math.max(0, p.swingAnim - dt);
+  p.crownShowTimer = Math.max(0, p.crownShowTimer - dt);
   p.heat = Math.max(0, p.heat - dt * 24);
   p.instability = Math.max(0, p.instability - dt * 28);
 
@@ -579,7 +601,7 @@ function updatePlayer(dt) {
       const hl = itemLevel(p, 'hood');
       speed *= hl >= 6 ? 1.26 : hl >= 3 ? 1.18 : 1.14;
     }
-    if (p.headgear === 'crown' && itemLevel(p, 'crown') >= MAX_ITEM_LEVEL) speed *= 2.0;
+    if (p.crownLevel >= MAX_ITEM_LEVEL) speed *= 2.0;
     if (p.shoes === 'hazmat') {
       const sl = itemLevel(p, 'hazmat');
       if (sl >= 4) speed *= 1.12;
@@ -806,6 +828,15 @@ function refreshHud() {
   const sLvl = p.shoes ? itemLevel(p, p.shoes) : 1;
   ui.shoePill.textContent = p.shoes ? tierName(SHOES[p.shoes].short, sLvl) : 'NO SHOES';
   ui.shoePill.style.color = p.shoes ? tierColor(sLvl) : '';
+  if (ui.crownPill) {
+    if (p.crownLevel > 0) {
+      ui.crownPill.style.display = '';
+      ui.crownPill.textContent = tierName('CROWN', p.crownLevel);
+      ui.crownPill.style.color = tierColor(p.crownLevel) || '#ffd84d';
+    } else {
+      ui.crownPill.style.display = 'none';
+    }
+  }
   ui.buffBanner.style.display = p.buff ? 'flex' : 'none';
   if (p.buff) ui.buffName.textContent = p.buff.name;
   updateMeters();

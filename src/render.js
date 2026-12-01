@@ -1,7 +1,7 @@
-import { activeWeapon, HEADGEAR, SHOES, WEAPONS } from './content.js?v=11';
-import { SPRITES } from './sprites.js?v=11';
-import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=11';
-import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=11';
+import { activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL } from './content.js?v=12';
+import { SPRITES } from './sprites.js?v=12';
+import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=12';
+import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=12';
 
 export function createRenderer(canvas) {
   const viewport = canvas.parentElement;
@@ -41,18 +41,30 @@ export function createRenderer(canvas) {
     const img = g.getImageData(0, 0, c.width, c.height);
     const d = img.data;
 
-    // Distinct dark-fantasy medieval tints per 2-buff combination:
-    // hp+dmg: blackened crimson iron | hp+spd: obsidian haunted violet | dmg+spd: charred plum-ember
+    // Crisp dark-fantasy luminance ramps (zero muddy hue-clashing on green/cyan sprites):
+    // hp+dmg: Blood-Iron (obsidian -> iron crimson -> bone-rose highlight)
+    // hp+spd: Abyssal Violet (pitch black -> night violet -> eerie pale amethyst)
+    // dmg+spd: Spectral Slate (pitch black -> cold gothic blue-slate -> ghostly pale silver)
     const hasHp = buffs.includes('hp');
     const hasDmg = buffs.includes('dmg');
     const hasSpd = buffs.includes('spd');
-    let tintR = 128, tintG = 42, tintB = 168;
-    if (hasHp && hasDmg) { tintR = 178; tintG = 34; tintB = 46; }
-    else if (hasHp && hasSpd) { tintR = 122; tintG = 46; tintB = 182; }
-    else if (hasDmg && hasSpd) { tintR = 172; tintG = 66; tintB = 112; }
 
-    const mix = isBoss ? 0.62 : 0.50;
-    const darkFloor = isBoss ? 0.66 : 0.76;
+    let low, mid, high;
+    if (hasHp && hasDmg) {
+      low  = [24, 10, 16];
+      mid  = isBoss ? [150, 26, 44] : [118, 28, 44];
+      high = isBoss ? [232, 134, 146] : [206, 126, 138];
+    } else if (hasHp && hasSpd) {
+      low  = [16, 10, 30];
+      mid  = isBoss ? [102, 42, 168] : [84, 42, 142];
+      high = isBoss ? [204, 152, 248] : [182, 142, 224];
+    } else {
+      low  = [14, 16, 26];
+      mid  = isBoss ? [72, 86, 118] : [64, 76, 104];
+      high = isBoss ? [216, 226, 242] : [188, 198, 218];
+    }
+
+    const lerp = (a, b, t) => Math.round(a + (b - a) * t);
 
     for (let y = 0; y < c.height; y++) {
       for (let x = 0; x < c.width; x++) {
@@ -64,32 +76,32 @@ export function createRenderer(canvas) {
         const lum = (0.299 * r + 0.587 * gr + 0.114 * b) / 255;
         const sat = (maxC - minC) / 255;
 
-        // Blood-red haunted eyes in the upper face region
+        // Keep the haunting blood-red eyes in the upper face zone
         const inFace = y >= 2 && y <= 7 && x >= 3 && x <= 12;
-        const isEye = inFace && ((sat > 0.36 && lum > 0.22) || (lum > 0.80 && (x === 5 || x === 6 || x === 9 || x === 10)));
+        const isEye = inFace && ((sat > 0.34 && lum > 0.20) || (lum > 0.80 && (x === 5 || x === 6 || x === 9 || x === 10)));
         if (isEye) {
-          d[i] = isBoss ? 255 : 235;
-          d[i + 1] = isBoss ? 26 : 22;
+          d[i] = isBoss ? 255 : 240;
+          d[i + 1] = isBoss ? 24 : 22;
           d[i + 2] = isBoss ? 48 : 42;
           continue;
         }
 
-        // Deep obsidian-black outlines & heavy dark shadows
-        if (lum < 0.18) {
-          d[i] = 9;
-          d[i + 1] = 4;
-          d[i + 2] = 13;
+        // Deep pitch-black gothic outlines
+        if (lum < 0.16) {
+          d[i] = 8;
+          d[i + 1] = 5;
+          d[i + 2] = 12;
           continue;
         }
 
-        // Darkened medieval body palette blended with buff-pair hue
-        const shade = Math.min(1.15, (0.28 + lum * 0.95) * darkFloor);
-        const tr = tintR * shade;
-        const tg = tintG * shade;
-        const tb = tintB * shade;
-        d[i] = Math.min(255, Math.round(r * darkFloor * (1 - mix) + tr * mix));
-        d[i + 1] = Math.min(255, Math.round(gr * darkFloor * (1 - mix) + tg * mix));
-        d[i + 2] = Math.min(255, Math.round(b * darkFloor * (1 - mix) + tb * mix));
+        // Remap luminance onto the chosen 3-stop dark-fantasy ramp
+        const t = clamp((lum - 0.16) / 0.84, 0, 1);
+        const seg = t < 0.55 ? t / 0.55 : (t - 0.55) / 0.45;
+        const from = t < 0.55 ? low : mid;
+        const to = t < 0.55 ? mid : high;
+        d[i] = lerp(from[0], to[0], seg);
+        d[i + 1] = lerp(from[1], to[1], seg);
+        d[i + 2] = lerp(from[2], to[2], seg);
       }
     }
 
@@ -408,6 +420,10 @@ export function createRenderer(canvas) {
         case 'lamp':
           drawSprite('item_lamp', x, bobbedY);
           break;
+        case 'crown':
+          circle('#ffd84d44', x, y + 1, 10 + Math.sin(time * 6) * 1.5);
+          drawSprite('gear_crown', x, bobbedY);
+          break;
         case 'weapon':
           circle('#ffe07338', x, y + 2, 10);
           drawSprite(WEAPONS[item.weaponId].sprite, x, bobbedY);
@@ -580,7 +596,14 @@ export function createRenderer(canvas) {
     else if (p.shoes === 'jordans') { rect('#e62e3d', -5, 5, 4, 2); rect('#ffffff', -5, 7, 4, 1); rect('#e62e3d', 1, 5, 4, 2); rect('#ffffff', 1, 7, 4, 1); }
     else if (p.shoes === 'rollers') { rect('#48f5ff', -5, 5, 4, 2); rect('#ffd84d', -5, 7, 4, 1); rect('#48f5ff', 1, 5, 4, 2); rect('#ffd84d', 1, 7, 4, 1); }
     else if (p.shoes === 'nokia3310') { rect('#24344d', -5, 4, 4, 4); rect('#8fd175', -4, 5, 2, 1); rect('#24344d', 1, 4, 4, 4); rect('#8fd175', 2, 5, 2, 1); }
-    if (p.headgear) drawSprite(HEADGEAR[p.headgear].sprite, 0, p.headgear === 'crown' ? -6 : -3);
+    if (p.headgear) drawSprite(HEADGEAR[p.headgear].sprite, 0, -3);
+    const showCrown = p.crownLevel >= MAX_ITEM_LEVEL || p.crownShowTimer > 0;
+    if (showCrown) {
+      const fading = p.crownLevel < MAX_ITEM_LEVEL && p.crownShowTimer < 0.8;
+      if (!fading || Math.floor(time * 14) % 2 === 0) {
+        drawSprite('gear_crown', 0, p.headgear ? -8 : -6, 14, 14);
+      }
+    }
     ctx.save();
     ctx.translate(5, 1);
     if (p.swingAnim > 0) ctx.rotate(0.9);

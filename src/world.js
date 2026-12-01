@@ -1,5 +1,5 @@
-import { ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=11';
-import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=11';
+import { BARKEEP_RUMORS, ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=12';
+import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=12';
 
 export const T = { WALL: 0, FLOOR: 1, PILLAR: 2, BAR: 3, FIRE: 4, DOWN: 5, UP: 6, BOARD: 7 };
 const WALKABLE = new Set([T.FLOOR, T.DOWN, T.UP]);
@@ -77,7 +77,7 @@ export function createTavernFloor() {
     ],
     pickups: [],
     enemies: [],
-    barkeep: { x: 4.5 * TILE, y: 3.0 * TILE },
+    barkeep: { x: 4.5 * TILE, y: 3.0 * TILE, rumor: pick(BARKEEP_RUMORS) },
     merchant: { x: 13.5 * TILE, y: 4.5 * TILE, offer: rollVampireMerchantOffer(), sold: false },
     spawnUp: { x: 8.5 * TILE, y: 7.2 * TILE },
     spawnDown: { x: 8.5 * TILE, y: 9.6 * TILE },

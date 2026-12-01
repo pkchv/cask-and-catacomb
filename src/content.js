@@ -337,22 +337,42 @@ export const HEADGEAR = {
       "Exalted: 10% faster attacks and +15% total crit.",
       "Legendary: +22% total crit, +15% loot luck & 15% faster attacks."
     ]
-  },
-  "crown": {
-    "id": "crown",
-    "name": "CROWN",
-    "bossOnly": true,
-    "desc": "You are cool.",
-    "sprite": "gear_crown",
-    "upgrades": [
-      "You are very cool.",
-      "You are very very cool.",
-      "You are very very very cool.",
-      "You are very very very very cool.",
-      "You are unbelievably cool! +100% speed boost & royal Tavern gold bonus!"
-    ]
   }
 };
+
+export const CROWN_MESSAGES = [
+  "You are cool.",
+  "You are very cool.",
+  "You are very very cool.",
+  "You are very very very cool.",
+  "You are very very very very cool.",
+  "You are unbelievably cool! The Legendary Crown stays atop your brow: +100% speed & royal Tavern gold!"
+];
+
+export const BARKEEP_RUMORS = [
+  "A yellow neck from beyond the veil bites straight through stone. Don't ask what it eats.",
+  "The pale gent by the hearth doesn't want your coin. He wants a pint—and sometimes hands out junk for it.",
+  "Only a weapon honed to Legend sings without lifting your finger. Till then, earn every swing.",
+  "Six boss crowns make a fool faster than greased lightning. The first five? Pure swagger, nothing more.",
+  "Cut a void warlock's dark orb once and it laughs. Cut it thrice and it shatters.",
+  "Every steel blade down there can slice a flying bolt clean in half, if your timing ain't drunk.",
+  "The little sapper on Floor -6 runs like a coward—and his own mines don't care whose boots step on 'em.",
+  "Watch your pockets near a thief. Lose your sword, chase the rat—he never stops running.",
+  "Yellow rubber boots laugh at slime puddles and frozen floors alike. Ugly as sin, though.",
+  "Flame steel refuses to go dark, even when an abyssal eclipse swallows your lantern whole.",
+  "Cold frost puts out a fire faster than tavern ale. Keep your elements straight.",
+  "Old brick phones strapped to your shins won't make you pretty, just nigh impossible to put down.",
+  "Mummies hate fire almost as much as I hate tab-skippers. Almost.",
+  "Let a bull-headed brute kiss a stone wall and he'll see stars long enough to carve him up.",
+  "Don't trust the giant skull king on Floor -9. His little bone hounds shatter in a breeze, if you catch 'em.",
+  "Slime splits twice, and even the runts leave poison. Four seconds of limp, then one last bite.",
+  "Smack a knight's shield with a glacial maul and his guard cracks like winter river ice.",
+  "Red sneakers stretch a dash twice as far—just don't blame me when you overshoot into a trap.",
+  "Roller skates turn a narrow hall into a raceway, until you try stopping in front of an ogre's club.",
+  "Smearing mud on a monster slows it once, not twice. Save your breath and swing harder.",
+  "A crimson blade drinks a drop of life with every cut—handy if you've already bled for my neighbor.",
+  "Never let the stray plasma gun run too hot. It kills everything in the room, yourself included."
+];
 
 export const SHOES = {
   "hazmat": {

@@ -1,10 +1,10 @@
-import { SFX } from './audio.js?v=11';
-import { HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, tierName } from './content.js?v=11';
-import { TILE, clamp, dist, rand, randInt } from './util.js?v=11';
+import { SFX } from './audio.js?v=12';
+import { HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, tierName } from './content.js?v=12';
+import { TILE, clamp, dist, rand, randInt } from './util.js?v=12';
 import {
   collidesWorld, getNavigation, hasLineOfSight, isPointSolid, makeEnemy, moveWithCollision,
   nearestWalkablePoint, pickFleeHeading, spawnLootAt, tileIndex, tilePoint, updateFloorClearance
-} from './world.js?v=11';
+} from './world.js?v=12';
 
 const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 // Keep oversized boss artwork compatible with the narrowest dungeon corridors.
@@ -130,7 +130,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     }
 
     if (enemy.isFloorBoss) {
-      f.pickups.push({ kind: 'gear', gearId: 'crown', x, y, bob: 0 });
+      f.pickups.push({ kind: 'crown', x, y, bob: 0 });
       SFX.unlock();
       particles(x, y, '#ffd84d', 18, 120);
       floatText(x, y - 22, 'BOSS CROWN!', '#ffd84d');
