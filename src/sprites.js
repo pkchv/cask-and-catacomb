@@ -117,14 +117,30 @@ export function buildAllSprites() {
 
   const iron = { o: '#141213', m: '#7d8282', l: '#c4c5b7', b: '#63432e', g: '#ac8c50', r: '#823e34' };
   sprite('wpn_icehammer', {
-    o: '#0b1524', w: '#f0feff', c: '#7aefff', b: '#2ea3d4',
-    d: '#184b73', m: '#5a6978', h: '#6e4c36', g: '#a9e7ff'
+    o: '#070a12', k: '#1e2430', m: '#566275', s: '#8fa0b5',
+    w: '#e8fbff', c: '#75e4ff', b: '#2a85b0', d: '#143b59', h: '#3b2922', g: '#b8c4d4'
   }, [
-    '........oo..oo..', '.......owcoocwo.', '......owwccccwbo', '.....owwccbbcbbo',
-    '.....owccbbdbddo', '......ocbbddmdo.', '.......ooddmmo..', '........omhho...',
-    '.......ohho.....', '......ohho......', '.....ohho.......', '....ohho........',
-    '...ohho.........', '..oggo..........', '..ooo...........'
-  ]);
+    '..........oo...oo...',
+    '.........osko.okso..',
+    '.......oooskkkkksoo.',
+    '......okmwwccccbmkko',
+    '.....okmwccwwccbbmko',
+    '....osmwccwccbbdbmko',
+    '....okmccbcbdddbbmko',
+    '.....okmbbdddbddmko.',
+    '......ookmddddmkoo..',
+    '.......ookkkkkkoo...',
+    '........ooshkkoo....',
+    '........ohkho.......',
+    '.......ohkho........',
+    '......ohkho.........',
+    '.....ohkho..........',
+    '....ohkho...........',
+    '...ohkho............',
+    '..okkko.............',
+    '.osgso..............',
+    '..ooo...............'
+  ], 20, 20);
   sprite('wpn_mudmud', { o: '#1a110b', m: '#8c5a32', l: '#b88252', d: '#52321b', g: '#6b4c2e', s: '#d6b485' }, [
     '..........oooo..', '.........olmmmo.', '........olmmmddo', '.......olmmmdmgo',
     '......olmmmddgo.', '.....olmmmdggo..', '....olmmmdggo...', '....ommmddoo....',
@@ -152,11 +168,13 @@ export function buildAllSprites() {
     '....globbbo.....', '...glo.obbbo....', '..olo...obbo....', '..oo.....oo.....',
     '................'
   ]);
-  sprite('wpn_frost', { ...iron, c: '#89b4bd', w: '#d6e4df', d: '#3b626c' }, [
-    '...........co...', '..........cwco..', '.........ocddco.', '..........oddo..',
-    '.........oggo...', '........obbo....', '.......obbo.....', '......obbo......',
-    '.....obbo.......', '....obbo........', '...obbo.........', '..obbo..........',
-    '.obbo...........', '..oo............'
+  sprite('wpn_grass', {
+    o: '#0c1f10', l: '#b9ff78', g: '#49cc54', m: '#268c3a', d: '#155425', b: '#3b2a1c'
+  }, [
+    '.............oo.', '............olo.', '...........olgo.', '..........olgmo.',
+    '.........olgmo..', '........olgmo...', '.......olgmo....', '......olgmmo....',
+    '.....olgmdo.....', '....oomddo......', '...ogmmgo.......', '...odddo........',
+    '..obddo.........', '.obbo...........', '..oo............'
   ]);
 
   const grave = { o: '#111211', m: '#74766c', l: '#bbbaa1', b: '#4f3e2c', r: '#752d29', e: '#d1a67b', s: '#aa9578' };

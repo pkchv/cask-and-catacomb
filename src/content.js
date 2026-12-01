@@ -41,31 +41,18 @@ export const WEAPONS = {
       "Legendary: +1 damage, 10% faster swings & CONTINUOUS FIRE!"
     ]
   },
-  "icehammer": {
-    "id": "icehammer",
-    "name": "ICE HAMMER",
-    "type": "melee",
-    "minFloor": 2,
-    "dmg": 8,
-    "range": 40,
-    "arc": 1.9,
-    "cooldown": 0.64,
-    "knock": 195,
-    "breaksShield": true,
-    "freeze": 7,
-    "freezeRange": 56,
-    "iceDuration": 16,
-    "iceRadius": 50,
-    "color": "#7ef2ff",
-    "sprite": "wpn_icehammer",
-    "sound": "iceHammer",
-    "desc": "Crushing glacial slam. Freezes nearby foes and turns the ground into an ice rink.",
-    "upgrades": [
-      "Tempered: +2s freeze duration and +8 freeze range.",
-      "Mystic: +12 ice rink radius and +6s rink duration.",
-      "Super: +1.5 damage and heavier knockback.",
-      "Exalted: +3s freeze duration and 12% faster slams.",
-      "Legendary: +1.5 damage, +10 rink radius & CONTINUOUS FIRE!"
+  icehammer: {
+    id: 'icehammer', name: 'ICE HAMMER', type: 'melee', minFloor: 2,
+    dmg: 8.5, range: 40, arc: 1.9, cooldown: 0.64, knock: 200, breaksShield: true,
+    freeze: 7, freezeRange: 54, iceDuration: 16, iceRadius: 12,
+    color: '#7ef2ff', sprite: 'wpn_icehammer', sound: 'iceHammer',
+    desc: 'Thick gothic glacier maul. Freezes foes and turns the impact tile to black ice.',
+    upgrades: [
+      'Tempered: +2s freeze duration and +10 freeze range.',
+      'Mystic: Expands floor frost to a small ice patch (+6s duration).',
+      'Super: +1.5 damage and crushing knockback.',
+      'Exalted: +3s freeze duration and 14% faster slams.',
+      'Legendary: +1.5 damage, wide glacier slam & CONTINUOUS FIRE!'
     ]
   },
   "mudmud": {
@@ -208,28 +195,17 @@ export const WEAPONS = {
       "Legendary: +1 damage, 12% faster wind & CONTINUOUS FIRE!"
     ]
   },
-  "frost": {
-    "id": "frost",
-    "name": "RIME STAFF",
-    "type": "ranged",
-    "minFloor": 3,
-    "dmg": 2.5,
-    "speed": 245,
-    "cooldown": 0.55,
-    "pierce": 2,
-    "bounces": 0,
-    "slow": 2.5,
-    "projectile": "frost",
-    "sound": "frost",
-    "color": "#9bbfc8",
-    "sprite": "wpn_frost",
-    "desc": "Piercing shards slow enemies.",
-    "upgrades": [
-      "Tempered: Slow lasts 3.5s and swifter shards.",
-      "Mystic: +1 pierce.",
-      "Super: +1 damage and 12% faster casts.",
-      "Exalted: Slow lasts 4.5s and +40 shard speed.",
-      "Legendary: Fires twin frost shards & CONTINUOUS FIRE!"
+  grass: {
+    id: 'grass', name: 'GRASS SWORD', type: 'melee', minFloor: 2, vine: true,
+    dmg: 4, range: 72, vineSpeed: 240, baseHits: 1, cooldown: 0.44, knock: 115, crit: 0.22,
+    color: '#5ee663', sprite: 'wpn_grass', sound: 'grassWhip',
+    desc: 'Living grass blade that snakes around walls to pierce foes. Crits strike twice!',
+    upgrades: [
+      'Tempered: +28 vine reach and faster extension.',
+      'Mystic: +32 vine reach and swifter strike speed.',
+      'Super: +1 damage and +12% crit chance.',
+      'Exalted: +36 vine reach, faster speed and 12% quicker recovery.',
+      'Legendary: Always strikes twice (thrice on crit!), max reach & CONTINUOUS FIRE!'
     ]
   },
   "bow": {
@@ -351,6 +327,7 @@ export const CROWN_MESSAGES = [
 
 export const BARKEEP_RUMORS = [
   "A yellow neck from beyond the veil bites straight through stone. Don't ask what it eats.",
+  "A living blade of grass bends around stone corners like a viper. Wait till it strikes twice—or thrice.",
   "The pale gent by the hearth doesn't want your coin. He wants a pint—and sometimes hands out junk for it.",
   "Only a weapon honed to Legend sings without lifting your finger. Till then, earn every swing.",
   "Six boss crowns make a fool faster than greased lightning. The first five? Pure swagger, nothing more.",
@@ -747,11 +724,11 @@ export function getWeaponStats(player, weaponId) {
       if (lvl >= 6) { w.lampBonus = 35; w.novaBonus = 5; }
       break;
     case 'icehammer':
-      if (lvl >= 2) { w.freeze += 2; w.freezeRange += 8; }
-      if (lvl >= 3) { w.iceRadius += 12; w.iceDuration += 6; }
-      if (lvl >= 4) { w.dmg += 1.5; w.knock += 30; }
-      if (lvl >= 5) { w.freeze += 3; w.cooldown *= 0.88; }
-      if (lvl >= 6) { w.dmg += 1.5; w.iceRadius += 10; }
+      if (lvl >= 2) { w.freeze += 2; w.freezeRange += 10; }
+      if (lvl >= 3) { w.iceRadius = 30; w.iceDuration += 6; }
+      if (lvl >= 4) { w.dmg += 1.5; w.knock += 35; }
+      if (lvl >= 5) { w.freeze += 3; w.cooldown *= 0.86; }
+      if (lvl >= 6) { w.dmg += 1.5; w.iceRadius = 48; }
       break;
     case 'mudmud':
       if (lvl >= 2) { w.dmg += 1; w.mudSlow += 2; }
@@ -781,12 +758,12 @@ export function getWeaponStats(player, weaponId) {
       if (lvl >= 5) w.pierce += 1;
       if (lvl >= 6) { w.dmg += 1; w.cooldown *= 0.88; }
       break;
-    case 'frost':
-      if (lvl >= 2) { w.slow = 3.5; w.speed += 35; }
-      if (lvl >= 3) w.pierce += 1;
-      if (lvl >= 4) { w.dmg += 1; w.cooldown *= 0.88; }
-      if (lvl >= 5) { w.slow = 4.5; w.speed += 40; }
-      if (lvl >= 6) { w.shots = 2; w.spread = 0.14; }
+    case 'grass':
+      if (lvl >= 2) { w.range += 28; w.vineSpeed += 45; }
+      if (lvl >= 3) { w.range += 32; w.vineSpeed += 45; }
+      if (lvl >= 4) { w.dmg += 1; w.crit += 0.12; }
+      if (lvl >= 5) { w.range += 36; w.vineSpeed += 50; w.cooldown *= 0.88; }
+      if (lvl >= 6) { w.baseHits = 2; w.range += 24; w.vineSpeed += 40; }
       break;
     case 'bow':
       if (lvl >= 2) w.cooldown *= 0.90;

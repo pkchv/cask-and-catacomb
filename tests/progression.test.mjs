@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createCombat } from '../src/combat.js?v=13';
+import { createCombat } from '../src/combat.js?v=14';
 import {
   T, collidesWorld, generateDungeonFloor, getNavigation, makeEnemy,
   tileIndex, updateFloorClearance, freezeFloorArea, isPointOnIce, updateFloorIce
-} from '../src/world.js?v=13';
+} from '../src/world.js?v=14';
 
 test('every generated defender and exit is reachable', () => {
   const random = Math.random;
@@ -104,7 +104,7 @@ function meleeFixture(weapon, enemyType = 'zombie') {
   };
   const game = {
     mode: 'play', player, curFloor: floor, coins: 0, kills: 0, shake: 0, hitStop: 0,
-    projectiles: [], slashes: [], beams: [], puddles: [], hexes: [], iceBursts: []
+    projectiles: [], slashes: [], beams: [], puddles: [], hexes: [], iceBursts: [], vines: []
   };
   const combat = createCombat(game, {
     particles() {}, floatText() {}, toast() {}, refreshHud() {}, gameOver() {}
@@ -128,7 +128,7 @@ test('ice hammer breaks shields, extinguishes burn, and freezes enemies solid', 
   assert.equal(enemy.burnT, 0);
   assert.equal(game.iceBursts.length, 1);
   assert.equal(game.iceBursts[0].life, 0.28);
-  assert.equal(game.iceBursts[0].r, 50);
+  assert.equal(game.iceBursts[0].r, 12);
   assert(isPointOnIce(game.curFloor, player.x + 18, player.y));
   assert.equal(Math.max(...game.curFloor.iceTimers), 16);
 
@@ -183,7 +183,7 @@ test('vampire blade heals only when damage lands and caps healing at maximum HP'
   assert.equal(combat.damageEnemy(enemy, 5), false);
 });
 
-test('flame burns last 60 seconds with rapid ticks, and frost extinguishes them', () => {
+test('flame burns last 60 seconds with rapid ticks, and Ice Hammer extinguishes them', () => {
   const { player, enemy, game, combat } = meleeFixture('flame');
   combat.attack();
   assert.equal(enemy.burnT, 60);
@@ -192,14 +192,14 @@ test('flame burns last 60 seconds with rapid ticks, and frost extinguishes them'
   assert(enemy.hp < before);
   assert.equal(enemy.burnTick, 0.36);
 
-  player.weapons[0] = 'frost';
+  player.weapons[0] = 'icehammer';
   player.atkCd = 0;
   game.hitStop = 0;
   enemy.x = player.x + 22;
   combat.attack();
   for (let frame = 0; frame < 5; frame++) combat.updateProjectiles(1 / 60);
   assert.equal(enemy.burnT, 0);
-  assert(enemy.slowT > 0);
+  assert(enemy.freezeT > 0);
 });
 
 test('burn damage skips hit flash and hit stop', () => {
@@ -389,9 +389,9 @@ test('Ghostraffe chomps enemies, projectiles and props through walls with bounde
   assert.equal(game.slashes[0].life, 0.22);
 });
 
-test('upgraded mud, frost, repeater and Colt apply their combat perks', () => {
+test('upgraded mud, repeater and Colt apply their combat perks', () => {
   const { player, enemy, game, combat } = meleeFixture('mudmud');
-  player.itemLevels = { mudmud: 5, frost: 6, crossbow: 5, colt: 5 };
+  player.itemLevels = { mudmud: 5, crossbow: 5, colt: 5 };
   combat.attack();
   assert.equal(enemy.mudSlowT, 14);
   assert.equal(enemy.mudSlowFactor, 0.35);
@@ -399,7 +399,7 @@ test('upgraded mud, frost, repeater and Colt apply their combat perks', () => {
   const before = enemy.x;
   combat.updateEnemies(1);
   assert(Math.abs(before - enemy.x - enemy.spd * 0.35) < 1e-8);
-  for (const [weapon, count, pierce] of [['frost', 2, 3], ['crossbow', 4, 2], ['colt', 1, 2]]) {
+  for (const [weapon, count, pierce] of [['crossbow', 4, 2], ['colt', 1, 2]]) {
     player.weapons[0] = weapon;
     player.atkCd = game.hitStop = 0;
     game.projectiles = [];
@@ -446,7 +446,7 @@ test('organic floor loot has one or two unobstructed drops and no fixed item int
 test('item upgrades persist through swapping, cap at Lv.6 and salvage duplicates', async () => {
   const {gameFixture} = await import('./game-fixture.mjs');
   const {game,createPlayer,usePickup,updatePlayer,updatePickups,applyMagicBonus,renderer,input,elements,refreshHud} = await gameFixture();
-  const content = await import('../src/content.js?v=13');
+  const content = await import('../src/content.js?v=14');
   game.mode = 'play'; game.player = createPlayer();
   const p = game.player;
   function pickup(kind, id) {
@@ -519,7 +519,7 @@ test('item upgrades persist through swapping, cap at Lv.6 and salvage duplicates
 });
 
 test('wall recovery handles shallow clipping, deep embedding, and safe positions', async () => {
-  const {resolveWallStuck} = await import('../src/world.js?v=13');
+  const {resolveWallStuck} = await import('../src/world.js?v=14');
   const {game} = meleeFixture('sword');
   const f = game.curFloor;
   for(let y=1;y<f.h-1;y++) f.grid[y][7]=T.WALL;
@@ -537,7 +537,7 @@ test('wall recovery handles shallow clipping, deep embedding, and safe positions
 });
 
 test('fast diagonal movement and icy enemies retain movement on the open axis', async () => {
-  const {moveWithCollision} = await import('../src/world.js?v=13');
+  const {moveWithCollision} = await import('../src/world.js?v=14');
   const {player,enemy,game,combat} = meleeFixture('sword');
   const f=game.curFloor;
   for(let y=1;y<f.h-1;y++)f.grid[y][7]=T.WALL;
@@ -557,7 +557,7 @@ test('fast diagonal movement and icy enemies retain movement on the open axis', 
 });
 
 test('tier labels and colors clamp correctly, and Ghostraffe keeps its nerfed base stats', async () => {
-  const {tierName,tierColor,getWeaponStats}=await import('../src/content.js?v=13');
+  const {tierName,tierColor,getWeaponStats}=await import('../src/content.js?v=14');
   assert.equal(tierName('SWORD',-4),'SWORD');
   assert.equal(tierColor(1),'');
   assert.equal(tierName('SWORD',2),'TEMPERED SWORD');
@@ -571,7 +571,7 @@ test('tier labels and colors clamp correctly, and Ghostraffe keeps its nerfed ba
 });
 
 test('reduced resonance and luck thresholds do not force excess equipment drops', async () => {
-  const {spawnLootAt}=await import('../src/world.js?v=13');
+  const {spawnLootAt}=await import('../src/world.js?v=14');
   const random=Math.random;
   const player={weapons:['sword'],headgear:'hat',itemLevels:{hat:2},lampLevel:4};
   function loot(sequence){
@@ -615,9 +615,9 @@ test('Void Warlock orbs take exactly three separate swings while normal shots br
 });
 
 test('Tavern merchant rolls every offer class at its prescribed blood cost', async () => {
-  const {createTavernFloor}=await import('../src/world.js?v=13');
+  const {createTavernFloor}=await import('../src/world.js?v=14');
   const random=Math.random;
-  const groups=[[0.1,4,4],[0.6,7,5],[0.85,3,8],[0.95,6,6]];
+  const groups=[[0.1,3,4],[0.6,7,5],[0.85,3,8],[0.95,7,6]];
   const ids=new Set();
   try {
     for(const [roll,count,cost] of groups)for(let i=0;i<count;i++) {
@@ -659,7 +659,7 @@ test('merchant refuses lethal pacts, sells once, upgrades duplicates and persist
 test('merchant delivers every reward kind and applies elixirs without leaving vial pickups', async () => {
   const {gameFixture}=await import('./game-fixture.mjs');
   const {game,createPlayer,interact,renderer}=await gameFixture();
-  const {makeEnemy}=await import('../src/world.js?v=13');
+  const {makeEnemy}=await import('../src/world.js?v=14');
   const offers=[['weapon','ghostraffe'],['gear','hood'],['shoes','hazmat'],['lamp','lamp'],['elixir','elixir']];
   for(const [kind,id] of offers) {
     game.mode='play';game.player=createPlayer();
@@ -680,7 +680,7 @@ test('merchant delivers every reward kind and applies elixirs without leaving vi
 });
 
 test('Wardens receive exactly two buffs while summons and mini-sludges remain ordinary', async () => {
-  const {ENEMY_TYPES}=await import('../src/content.js?v=13');
+  const {ENEMY_TYPES}=await import('../src/content.js?v=14');
   const random=Math.random;
   try {
     for(const roll of [0.1,0.5,0.9]) {
@@ -830,7 +830,7 @@ test('every floor has one crowned boss, regular Wardens use 20% buffs and bosses
 });
 
 test('Crowns drop once from stage bosses and never appear in random or resonance loot', async () => {
-  const {spawnLootAt,createTavernFloor}=await import('../src/world.js?v=13');
+  const {spawnLootAt,createTavernFloor}=await import('../src/world.js?v=14');
   const random=Math.random;
   try {
     let state=17;
@@ -909,8 +909,8 @@ test('oversized crowned Liches can traverse the narrowest dungeon corridors', ()
 
 test('collectible Crowns preserve hats, showcase briefly, stay at Legendary and reset per run', async () => {
   const {gameFixture}=await import('./game-fixture.mjs');
-  const {SPRITES}=await import('../src/sprites.js?v=13');
-  const {HEADGEAR,CROWN_MESSAGES}=await import('../src/content.js?v=13');
+  const {SPRITES}=await import('../src/sprites.js?v=14');
+  const {HEADGEAR,CROWN_MESSAGES}=await import('../src/content.js?v=14');
   const {game,createPlayer,usePickup,updatePlayer,refreshHud,renderer,elements,metrics,startNewRun}=await gameFixture();
   assert.equal(HEADGEAR.crown,undefined);assert.equal(CROWN_MESSAGES.length,6);
   game.mode='play';game.player=createPlayer();const p=game.player;
@@ -937,11 +937,11 @@ test('collectible Crowns preserve hats, showcase briefly, stay at Legendary and 
   assert.equal(elements.get('crownPill').style.display,'none');
 });
 
-test('the Barkeep shares one of 22 rumors consistently through healing and Tavern revisits', async () => {
-  const {BARKEEP_RUMORS}=await import('../src/content.js?v=13');
+test('the Barkeep shares one of 23 rumors consistently through healing and Tavern revisits', async () => {
+  const {BARKEEP_RUMORS}=await import('../src/content.js?v=14');
   const {gameFixture}=await import('./game-fixture.mjs');
   const {game,createPlayer,interact,enterFloor,startNewRun,elements}=await gameFixture();
-  assert.equal(BARKEEP_RUMORS.length,22);assert.equal(new Set(BARKEEP_RUMORS).size,22);
+  assert.equal(BARKEEP_RUMORS.length,23);assert.equal(new Set(BARKEEP_RUMORS).size,23);
   game.mode='play';game.player=createPlayer();
   const keeper=game.curFloor.barkeep,rumor=keeper.rumor;
   assert(BARKEEP_RUMORS.includes(rumor));
@@ -989,7 +989,7 @@ test('Ash Wraith recolors use luminance ramps rather than its old green-cyan hue
 });
 
 test('floor ice skips solid scenery, covers stairs, refreshes safely and melts completely', async () => {
-  const {createTavernFloor}=await import('../src/world.js?v=13');
+  const {createTavernFloor}=await import('../src/world.js?v=14');
   const floor=createTavernFloor();
   assert(floor.iceTimers instanceof Float32Array);
   assert(floor.iceStyle instanceof Uint8Array);
@@ -1123,7 +1123,7 @@ test('floor ice and impact bursts age in the game loop and remain isolated betwe
 
 test('ice renders with cached 24px floor tiles and prison sprites, leaving solid scenery bare', async () => {
   const {gameFixture}=await import('./game-fixture.mjs');
-  const {SPRITES}=await import('../src/sprites.js?v=13');
+  const {SPRITES}=await import('../src/sprites.js?v=14');
   const {game,renderer,metrics}=await gameFixture();
   const floor=game.curFloor;game.player.x=game.camX=204;game.player.y=game.camY=156;
   const frozen=makeEnemy('zombie',{x:220,y:170},1);frozen.freezeT=7;floor.enemies=[frozen];
@@ -1153,4 +1153,176 @@ test('ice renders with cached 24px floor tiles and prison sprites, leaving solid
   const melting=metrics.draws.filter(d=>tiles.includes(d.source));
   assert.equal(melting.length,1);assert([SPRITES.ice_rime0,SPRITES.ice_rime1].includes(melting[0].source));
   assert.equal(metrics.draws.filter(d=>d.source===SPRITES.fx_ice_prison).length,0);
+});
+
+test('Ice Hammer freezes exactly one impact tile, falls back beside walls and expands at Mystic and Legendary', async () => {
+  const {getWeaponStats}=await import('../src/content.js?v=14');
+  for(const [level,radius,duration,damage] of [[1,12,16,8.5],[2,12,16,8.5],[3,30,22,8.5],[6,48,22,11.5]]) {
+    const {player,game,combat}=meleeFixture('icehammer');
+    player.itemLevels={icehammer:level};game.curFloor.enemies=[];
+    combat.attack();
+    const w=getWeaponStats(player,'icehammer');
+    assert.equal(w.iceRadius,radius);assert.equal(w.iceDuration,duration);assert.equal(w.dmg,damage);
+    const frozen=game.curFloor.iceTimers.filter(t=>t>0);
+    if(level<3)assert.equal(frozen.length,1);else assert(frozen.length>1);
+    assert.equal(Math.max(...frozen),duration);
+  }
+  const {player:p,game,combat}=meleeFixture('icehammer');const f=game.curFloor;
+  f.enemies=[];p.x=11*24-7;p.y=10.5*24;f.grid[10][11]=T.WALL;
+  combat.attack();
+  assert.equal(f.iceTimers.filter(t=>t>0).length,1);
+  assert(isPointOnIce(f,p.x,p.y));assert.equal(isPointOnIce(f,p.x+18,p.y),false);
+  const bare={...f,iceTimers:undefined,iceStyle:undefined,hasIce:false};
+  freezeFloorArea(bare,11.5*24,10.5*24,12,16);
+  assert.equal(bare.hasIce,false);
+});
+
+test('Grass Sword replaces Rime Staff in content, loot and the merchant, with its own upgrade curve', async () => {
+  const {WEAPONS,BARKEEP_RUMORS,getWeaponStats}=await import('../src/content.js?v=14');
+  const {spawnLootAt,createTavernFloor}=await import('../src/world.js?v=14');
+  assert.equal(WEAPONS.frost,undefined);assert.equal(WEAPONS.grass.type,'melee');
+  const ranges=[72,100,132,132,168,192],speeds=[240,285,330,330,380,420];
+  for(let level=1;level<=6;level++) {
+    const w=getWeaponStats({itemLevels:{grass:level}},'grass');
+    assert.equal(w.range,ranges[level-1]);assert.equal(w.vineSpeed,speeds[level-1]);
+    assert.equal(w.baseHits,level===6?2:1);assert.equal(w.dmg,level>=4?5:4);
+    assert(Math.abs(w.crit-(level>=4?0.34:0.22))<1e-8);
+  }
+  assert(BARKEEP_RUMORS[1].startsWith('A living blade of grass'));
+  const random=Math.random;
+  try {
+    // Force the rare weapon pool, selecting the new fifth entry.
+    let seq=[0.1,0.1,0.1,0.65];Math.random=()=>seq.shift();
+    const drops=[];spawnLootAt(drops,200,200,2,null,true);
+    assert.equal(drops[0].weaponId,'grass');
+    seq=[0.1,0.1,0.2,0.95,5.5/7];Math.random=()=>seq.shift();
+    const offer=createTavernFloor().merchant.offer;
+    assert.equal(offer.id,'grass');assert.equal(offer.cost,6);
+  } finally {Math.random=random;}
+});
+
+function advanceVine(combat, game, maxFrames=180) {
+  let hits=0;
+  for(let frame=0;frame<maxFrames&&game.vines?.length;frame++) {
+    combat.updateVines(1/60);
+    for(const v of game.vines) {assert(v.points.length<=32);hits=Math.max(hits,v.hitsDone);}
+  }
+  return hits;
+}
+
+test('Grass Sword singles normally, doubles on crit and doubles or triples at Legendary', () => {
+  const random=Math.random;
+  try {
+    for(const [level,critical,hits] of [[1,false,1],[1,true,2],[6,false,2],[6,true,3]]) {
+      const {player,enemy,game,combat}=meleeFixture('grass');
+      player.itemLevels={grass:level};enemy.x=player.x+40;
+      Math.random=()=>critical?0:0.99;
+      combat.attack();const vine=game.vines[0];
+      assert.equal(game.slashes.length,0);assert.equal(game.projectiles.length,0);
+      assert.equal(vine.hitsLeft,hits);assert.equal(vine.critical,critical);
+      assert.equal(advanceVine(combat,game),hits);
+      const damage=level===6?5:4,perHit=Math.round(damage*(critical?1.45:1)*10)/10;
+      assert(Math.abs(enemy.hp-(200-perHit*hits))<1e-8);
+      assert.equal(game.vines.length,0);
+    }
+  } finally {Math.random=random;}
+});
+
+test('Grass vines follow walkable routes around pillars, retarget on kills and respect bounded path searches', async () => {
+  const {findVinePath,hasLineOfSight,isPointSolid}=await import('../src/world.js?v=14');
+  const {player:p,enemy,game,combat}=meleeFixture('grass');const f=game.curFloor;
+  p.itemLevels={grass:6};p.x=9.5*24;p.y=10.5*24;
+  enemy.x=11.5*24;enemy.y=p.y;f.grid[10][10]=T.PILLAR;
+  assert.equal(hasLineOfSight(f,p.x,p.y,enemy.x,enemy.y),false);
+  const path=findVinePath(f,p,enemy,8);assert(path&&path.length>1);
+  let from=p;
+  for(const pt of path){assert(hasLineOfSight(f,from.x,from.y,pt.x,pt.y));from=pt;}
+  assert.equal(findVinePath(f,p,enemy,1),null);
+  assert.deepEqual(findVinePath(f,p,{x:p.x,y:p.y+24}),[{x:p.x,y:p.y+24}]);
+  const second=makeEnemy('zombie',{x:12.5*24,y:p.y},1);second.hp=second.maxHp=200;f.enemies.push(second);
+  enemy.hp=1;const random=Math.random;
+  try {
+    Math.random=()=>0;
+    combat.attack();const vine=game.vines[0];let reachedSecond=false;
+    for(let i=0;i<180&&game.vines.length;i++) {
+      const old={x:vine.tipX,y:vine.tipY};const oldPhase=vine.phase;
+      combat.updateVines(1/60);
+      if(vine.target===second)reachedSecond=true;
+      if(oldPhase==='extend') {
+        assert.equal(isPointSolid(f,vine.tipX,vine.tipY),false);
+        assert(hasLineOfSight(f,old.x,old.y,vine.tipX,vine.tipY));
+      }
+    }
+    assert(enemy.hp<=0);assert(reachedSecond);assert(second.hp<200);
+  } finally {Math.random=random;}
+});
+
+test('Grass vines break nearby props, stop blind lashes at walls, expire, cap at two and guard optional arrays', () => {
+  const {player:p,game,combat}=meleeFixture('grass');const f=game.curFloor;
+  f.enemies=[];const prop={type:'barrel',x:p.x+40,y:p.y,hp:1};f.props=[prop];
+  combat.attack();advanceVine(combat,game);assert.equal(prop.hp,0);
+  f.props=[];f.grid[10][11]=T.WALL;
+  p.fx=1;p.fy=0;p.atkCd=game.hitStop=0;combat.attack();
+  assert(game.vines[0].waypoints[0].x<11*24);
+  for(let i=0;i<5;i++){p.atkCd=game.hitStop=0;combat.attack();assert(game.vines.length<=2);}
+  combat.updateVines(3);assert.equal(game.vines.length,0);
+  delete game.projectiles;delete f.props;p.atkCd=0;
+  assert.doesNotThrow(()=>combat.attack());assert.doesNotThrow(()=>combat.updateVines(1/60));
+  delete game.vines;p.atkCd=0;
+  const minimal=createCombat(game);
+  assert.doesNotThrow(()=>minimal.attack());assert.doesNotThrow(()=>minimal.updateVines(1/60));
+});
+
+test('Grass tip cuts enemy shots while preserving player shots and cracks durable void orbs', () => {
+  const {game,combat}=meleeFixture('grass');game.curFloor.enemies=[];
+  combat.attack();const v=game.vines[0];
+  const friendly={from:'player',x:v.tipX,y:v.tipY};
+  const orb={from:'enemy',x:v.tipX,y:v.tipY,hp:3,color:'#a83dff'};
+  game.projectiles=[friendly,orb,{from:'enemy',x:v.tipX,y:v.tipY,color:'#fff'}];
+  combat.updateVines(1/60);
+  assert.deepEqual(game.projectiles,[friendly,orb]);assert.equal(orb.hp,2);assert.equal(orb.hitFlash,0.14);
+});
+
+test('game loop updates and clears vines, with large hammer pickup and held sizes and hidden extended grass', async () => {
+  const {gameFixture}=await import('./game-fixture.mjs');
+  const {SPRITES}=await import('../src/sprites.js?v=14');
+  const {game,createPlayer,enterFloor,combat,update,renderer,metrics,input}=await gameFixture();
+  game.mode='play';game.player=createPlayer();enterFloor(0,false);
+  const p=game.player;p.x=200;p.y=170;p.weapons=['grass',null];
+  input.attacking=()=>false;combat.attack();const vine=game.vines[0],x=vine.tipX;
+  update(1/60);assert.notEqual(vine.tipX,x);
+  metrics.draws.length=0;const canvases=metrics.canvasCreates;renderer.draw(game);
+  assert.equal(metrics.draws.filter(d=>d.source===SPRITES.wpn_grass).length,0);
+  game.vines=[];metrics.draws.length=0;renderer.draw(game);
+  assert.equal(metrics.draws.filter(d=>d.source===SPRITES.wpn_grass).length,1);
+  p.weapons=['icehammer',null];
+  game.curFloor.pickups=[{kind:'weapon',weaponId:'icehammer',x:200,y:200,bob:0}];
+  metrics.draws.length=0;renderer.draw(game);
+  const draws=metrics.draws.filter(d=>d.source===SPRITES.wpn_icehammer);
+  assert.equal(SPRITES.wpn_icehammer.width,20);assert.equal(SPRITES.wpn_icehammer.height,20);
+  assert(draws.some(d=>d.args[2]===20&&d.args[3]===20));assert(draws.some(d=>d.args[2]===18&&d.args[3]===18));
+  assert.equal(SPRITES.wpn_frost,undefined);
+  assert.equal(metrics.canvasCreates,canvases);
+  p.weapons=['grass',null];p.atkCd=game.hitStop=0;combat.attack();enterFloor(1,false);
+  assert.equal(game.vines.length,0);
+});
+
+test('Grass vine retargets a moving enemy around a new corner without entering solid tiles', async () => {
+  const {isPointSolid,hasLineOfSight}=await import('../src/world.js?v=14');
+  const {player:p,enemy,game,combat}=meleeFixture('grass');const f=game.curFloor;
+  p.itemLevels={grass:6};p.x=228;p.y=252;enemy.x=276;enemy.y=252;f.grid[10][10]=T.PILLAR;
+  const random=Math.random;
+  try {
+    Math.random=()=>0.99;combat.attack();const v=game.vines[0];let moved=false;
+    for(let i=0;i<180&&game.vines.length;i++) {
+      if(!moved&&v.tipX>=250&&v.tipY>=274){enemy.x=228;enemy.y=228;moved=true;}
+      const old={x:v.tipX,y:v.tipY};const oldPhase=v.phase;
+      combat.updateVines(1/60);
+      if(oldPhase==='extend') {
+        assert.equal(isPointSolid(f,v.tipX,v.tipY),false,JSON.stringify({i,old,tip:[v.tipX,v.tipY],target:[enemy.x,enemy.y],wps:v.waypoints,phase:v.phase}));
+        assert(hasLineOfSight(f,old.x,old.y,v.tipX,v.tipY),JSON.stringify({i,old,tip:[v.tipX,v.tipY],target:[enemy.x,enemy.y],wps:v.waypoints,phase:v.phase}));
+      }
+    }
+    assert(moved);assert(enemy.hp<200);
+  } finally {Math.random=random;}
 });

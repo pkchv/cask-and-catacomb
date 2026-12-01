@@ -1,7 +1,7 @@
-import { activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL } from './content.js?v=13';
-import { SPRITES } from './sprites.js?v=13';
-import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=13';
-import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=13';
+import { activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL } from './content.js?v=14';
+import { SPRITES } from './sprites.js?v=14';
+import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=14';
+import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=14';
 
 export function createRenderer(canvas) {
   const viewport = canvas.parentElement;
@@ -397,8 +397,8 @@ export function createRenderer(canvas) {
           drawSprite('gear_crown', x, bobbedY);
           break;
         case 'weapon':
-          circle('#ffe07338', x, y + 2, 10);
-          drawSprite(WEAPONS[item.weaponId].sprite, x, bobbedY);
+          circle('#ffe07338', x, y + 2, item.weaponId === 'icehammer' ? 12 : 10);
+          drawSprite(WEAPONS[item.weaponId].sprite, x, bobbedY, item.weaponId === 'icehammer' ? 20 : 16);
           break;
         case 'gear':
           circle('#82e8ff33', x, y + 2, 9);
@@ -553,7 +553,12 @@ export function createRenderer(canvas) {
     ctx.save();
     ctx.translate(5, 1);
     if (p.swingAnim > 0) ctx.rotate(0.9);
-    drawSprite(activeWeapon(p).sprite, 2.5, -3.5, 13);
+    const heldW = activeWeapon(p);
+    const vineOut = heldW.id === 'grass' && game.vines?.length > 0;
+    if (!vineOut) {
+      const ws = heldW.id === 'icehammer' ? 18 : 13;
+      drawSprite(heldW.sprite, heldW.id === 'icehammer' ? 4 : 2.5, heldW.id === 'icehammer' ? -5 : -3.5, ws);
+    }
     ctx.restore();
     if (game.escapeMode) drawSprite('reliquary', 0, -14 + Math.sin(time * 6) * 1.5, 10);
     ctx.restore();
@@ -604,6 +609,68 @@ export function createRenderer(canvas) {
       ctx.beginPath();
       ctx.arc(slash.x, slash.y, slash.range * 0.78, slash.angle - slash.arc / 2, slash.angle + slash.arc / 2);
       ctx.stroke();
+    }
+    for (const v of (game.vines || [])) {
+      const pts = [];
+      for (let i = 0; i < v.points.length; i++) {
+        const pt = v.points[i];
+        if (i === 0) {
+          pts.push(pt);
+        } else {
+          // Subtle living vine slither on interior nodes
+          const next = v.points[i + 1] || { x: v.tipX, y: v.tipY };
+          const segAng = Math.atan2(next.y - pt.y, next.x - pt.x) + Math.PI / 2;
+          const wiggle = Math.sin(game.time * 24 + i * 1.45) * 2.2;
+          pts.push({ x: pt.x + Math.cos(segAng) * wiggle, y: pt.y + Math.sin(segAng) * wiggle });
+        }
+      }
+      pts.push({ x: v.tipX, y: v.tipY });
+      if (pts.length < 2) continue;
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.strokeStyle = '#0e2914';
+      ctx.lineWidth = 4.5;
+      ctx.stroke();
+      ctx.strokeStyle = v.critical ? '#7bff70' : '#3ec74b';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.strokeStyle = '#d4ff9c';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+
+      // Tiny pixel grass thorns sprouting along the vine
+      for (let i = 1; i < pts.length - 1; i += 2) {
+        const side = i % 4 === 1 ? 1 : -1;
+        rect('#49cc54', Math.floor(pts[i].x + side * 2) - 1, Math.floor(pts[i].y - side * 2) - 1, 2, 2);
+      }
+
+      // Sharp blade-of-grass spear tip at the end of the vine
+      const prev = pts[pts.length - 2];
+      const tipAng = Math.atan2(v.tipY - prev.y, v.tipX - prev.x);
+      ctx.translate(v.tipX, v.tipY);
+      ctx.rotate(tipAng);
+      ctx.fillStyle = '#0e2914';
+      ctx.beginPath();
+      ctx.moveTo(8, 0);
+      ctx.lineTo(-3, -4);
+      ctx.lineTo(-1, 0);
+      ctx.lineTo(-3, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = v.critical ? '#e6ffb8' : '#7bff70';
+      ctx.beginPath();
+      ctx.moveTo(6.5, 0);
+      ctx.lineTo(-2, -2.5);
+      ctx.lineTo(-0.5, 0);
+      ctx.lineTo(-2, 2.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
     }
     for (const beam of game.beams) {
       const alpha = beam.life / beam.maxLife;

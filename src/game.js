@@ -1,16 +1,16 @@
-import { SFX } from './audio.js?v=13';
-import { createCombat } from './combat.js?v=13';
+import { SFX } from './audio.js?v=14';
+import { createCombat } from './combat.js?v=14';
 import {
   WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL, CROWN_MESSAGES,
   activeWeapon, dashCooldown, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
-} from './content.js?v=13';
-import { bindInputs } from './input.js?v=13';
-import { createRenderer } from './render.js?v=13';
-import { buildAllSprites } from './sprites.js?v=13';
-import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=13';
+} from './content.js?v=14';
+import { bindInputs } from './input.js?v=14';
+import { createRenderer } from './render.js?v=14';
+import { buildAllSprites } from './sprites.js?v=14';
+import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=14';
 import {
   createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth, resolveWallStuck, isPointOnIce, updateFloorIce
-} from './world.js?v=13';
+} from './world.js?v=14';
 
 const ui = Object.fromEntries([
   'gameCanvas', 'hud', 'touchControls', 'titleOverlay', 'endOverlay',
@@ -30,7 +30,7 @@ const game = {
   camX: 0, camY: 0,
   crownTributeLevel: 0,
   floatingTexts: [], particles: [], slashes: [], beams: [], projectiles: [],
-  puddles: [], hexes: [], iceBursts: [], explosions: [], mines: [], spawners: [], horrorEyes: []
+  puddles: [], hexes: [], iceBursts: [], vines: [], explosions: [], mines: [], spawners: [], horrorEyes: []
 };
 
 const combat = createCombat(game, {
@@ -121,7 +121,7 @@ function enterFloor(depth, ascending) {
   game.maxDepth = Math.max(game.maxDepth, depth);
   game.floors[depth] ??= depth === 0 ? createTavernFloor() : generateDungeonFloor(depth, p);
   const f = game.curFloor = game.floors[depth];
-  for (const group of ['projectiles', 'puddles', 'hexes', 'iceBursts', 'explosions', 'mines', 'slashes', 'beams', 'spawners', 'particles', 'floatingTexts', 'horrorEyes']) {
+  for (const group of ['projectiles', 'puddles', 'hexes', 'iceBursts', 'vines', 'explosions', 'mines', 'slashes', 'beams', 'spawners', 'particles', 'floatingTexts', 'horrorEyes']) {
     game[group].length = 0;
   }
   game.hitStop = 0;
@@ -889,6 +889,8 @@ function update(dt) {
   combat.updateHexes(dt);
   if (game.mode !== 'play') return;
   combat.updateMines(dt);
+  if (game.mode !== 'play') return;
+  combat.updateVines(dt);
   if (game.mode !== 'play') return;
 
   const p = game.player;

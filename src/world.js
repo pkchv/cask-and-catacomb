@@ -1,5 +1,5 @@
-import { BARKEEP_RUMORS, ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=13';
-import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=13';
+import { BARKEEP_RUMORS, ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=14';
+import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=14';
 
 export const T = { WALL: 0, FLOOR: 1, PILLAR: 2, BAR: 3, FIRE: 4, DOWN: 5, UP: 6, BOARD: 7 };
 const WALKABLE = new Set([T.FLOOR, T.DOWN, T.UP]);
@@ -15,7 +15,6 @@ function rollVampireMerchantOffer() {
   if (roll < 0.50) {
     const pickItem = pick([
       { kind: 'weapon', id: 'mudmud', name: 'MUD MUD SAHUR' },
-      { kind: 'weapon', id: 'frost', name: 'RIME STAFF' },
       { kind: 'weapon', id: 'crossbow', name: 'REPEATER' },
       { kind: 'elixir', id: 'elixir', name: 'MYSTERY ELIXIR' }
     ]);
@@ -42,6 +41,7 @@ function rollVampireMerchantOffer() {
     { kind: 'weapon', id: 'vampire', name: 'VAMPIRE BLADE' },
     { kind: 'weapon', id: 'icehammer', name: 'ICE HAMMER' },
     { kind: 'weapon', id: 'bow', name: 'MAGIC ARROW' },
+    { kind: 'weapon', id: 'grass', name: 'GRASS SWORD' },
     { kind: 'lamp', id: 'lamp', name: 'BRASS LAMP' }
   ]);
   return { ...pickItem, cost: 6 };
@@ -330,7 +330,7 @@ export function spawnLootAt(pickups, x, y, depth, playerOrHeadgear = null, force
     }
     const equipment = Math.random();
     if (equipment < rareChance) {
-      const rarePool = ['laser', 'flame', 'colt', 'katana', 'frost', 'icehammer', 'vampire', 'ghostraffe']
+      const rarePool = ['laser', 'flame', 'colt', 'katana', 'grass', 'icehammer', 'vampire', 'ghostraffe']
         .filter(id => (WEAPONS[id].minFloor || 1) <= depth);
       pickups.push({ kind: 'weapon', weaponId: pick(rarePool), ...position });
     } else if (equipment < 0.56) {
@@ -505,12 +505,29 @@ export function pickFleeHeading(floor, entity, player) {
   return Math.atan2(entity.y - player.y, entity.x - player.x);
 }
 
-export function freezeFloorArea(floor, cx, cy, radius, duration) {
+export function freezeFloorArea(floor, cx, cy, radius, duration, fallback = null) {
   if (!floor?.grid) return;
   if (!floor.iceTimers) {
     floor.iceTimers = new Float32Array(floor.w * floor.h);
     floor.iceStyle = new Uint8Array(floor.w * floor.h);
   }
+
+  if (radius <= 14) {
+    let tx = Math.floor(cx / TILE);
+    let ty = Math.floor(cy / TILE);
+    if (isTileSolid(floor, tx, ty) && fallback) {
+      tx = Math.floor(fallback.x / TILE);
+      ty = Math.floor(fallback.y / TILE);
+    }
+    if (tx >= 0 && ty >= 0 && tx < floor.w && ty < floor.h && !isTileSolid(floor, tx, ty)) {
+      const idx = ty * floor.w + tx;
+      if (duration > floor.iceTimers[idx]) floor.iceTimers[idx] = duration;
+      floor.iceStyle[idx] = 2;
+      floor.hasIce = true;
+    }
+    return;
+  }
+
   const minTx = Math.max(0, Math.floor((cx - radius) / TILE));
   const maxTx = Math.min(floor.w - 1, Math.ceil((cx + radius) / TILE));
   const minTy = Math.max(0, Math.floor((cy - radius) / TILE));
@@ -559,4 +576,50 @@ export function updateFloorIce(floor, dt) {
     }
   }
   floor.hasIce = any;
+}
+
+export function findVinePath(floor, fromPt, toPt, maxTiles = 10) {
+  // Give the sampled sight ray enough clearance to avoid clipping stone corners.
+  if (hasLineOfSight(floor, fromPt.x, fromPt.y, toPt.x, toPt.y, 2)) {
+    return [{ x: toPt.x, y: toPt.y }];
+  }
+  const { w, h } = floor;
+  const start = tileIndex(floor, fromPt);
+  const goal = tileIndex(floor, toPt);
+  if (start === goal) return [{ x: toPt.x, y: toPt.y }];
+
+  const prev = new Map([[start, -1]]);
+  const depth = new Map([[start, 0]]);
+  const queue = [start];
+  let found = false;
+
+  for (let i = 0; i < queue.length; i++) {
+    const cur = queue[i];
+    const d = depth.get(cur);
+    if (d >= maxTiles) continue;
+    const x = cur % w, y = Math.floor(cur / w);
+    for (const [dx, dy] of CARDINAL_STEPS) {
+      const nx = x + dx, ny = y + dy;
+      if (isTileSolid(floor, nx, ny)) continue;
+      const next = nx + ny * w;
+      if (prev.has(next)) continue;
+      prev.set(next, cur);
+      depth.set(next, d + 1);
+      if (next === goal) { found = true; break; }
+      queue.push(next);
+    }
+    if (found) break;
+  }
+
+  if (!found) return null;
+  const path = [];
+  let cur = goal;
+  while (cur !== start && cur !== -1) {
+    path.push(tilePoint(floor, cur));
+    cur = prev.get(cur);
+  }
+  path.reverse();
+  if (path.length) path[path.length - 1] = { x: toPt.x, y: toPt.y };
+  else path.push({ x: toPt.x, y: toPt.y });
+  return path;
 }

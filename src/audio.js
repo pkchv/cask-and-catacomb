@@ -67,6 +67,11 @@ export const SFX = {
     this.tone('triangle', 680, 260, 0.16, 0.1, 0.05);
     this.noise(0.08, 0.1, 1400, 5200, 0.06);
   },
+  grassWhip() {
+    this.noise(0.09, 0.12, 1600, 6200);
+    this.tone('triangle', 640, 1420, 0.08, 0.09);
+    this.tone('sine', 1120, 520, 0.1, 0.07, 0.03);
+  },
   crossbow() {
     this.noise(0.06, 0.12, 800, 3000);
     this.tone('triangle', 270, 95, 0.12, 0.1);
