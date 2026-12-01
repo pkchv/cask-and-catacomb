@@ -192,6 +192,16 @@ export function buildAllSprites() {
     '....oo....oo....'
   ]);
 
+  sprite('merchant_vampire', {
+    o: '#0c0610', h: '#1c1526', p: '#ede4f0', r: '#b81d38',
+    d: '#590d1e', g: '#e6b84c', w: '#ffffff', c: '#3b1526'
+  }, [
+    '.....oooooo.....', '....ohhhhhho....', '...ohppppppbo...', '...oprpppprpo...',
+    '...opppwwpppo...', '..roooppppooor..', '.orrrggggggrrro.', '.orrrddddddrrro.',
+    '.orrrddggddrrro.', '.orrrddddddrrro.', '..orrdd..ddrro..', '..orrd....drro..',
+    '...ooo....ooo...'
+  ]);
+
   sprite('en_thief', { o: '#100c17', d: '#2f293d', s: '#e8bc96', e: '#ffef70', r: '#b52437', g: '#ffd147' }, [
     '.....oooooo.....', '....oddddddo....', '...odssssssdo...', '...odeeeeeedo...',
     '...odrrrrrrdo...', '....ooddddoo....', '...ooddddddoo...', '..oooddggddooo..',
@@ -274,13 +284,13 @@ export function buildAllSprites() {
     '...oooo..oooo...'
   ]);
   sprite('en_lich', {
-    o: '#07040d', g: '#e6b84c', w: '#d9edf7', b: '#7d92a6',
-    c: '#38f6ff', r: '#ff3864', p: '#3d155e', d: '#160926', v: '#9d4edd'
+    o: '#06030a', g: '#d4a644', w: '#edf6fc', b: '#94a7ba',
+    s: '#526070', c: '#38f6ff', r: '#ff2a55', p: '#2d0f47', d: '#12071f'
   }, [
-    '..g..g....g..g..', '..gg.gg..gg.gg..', '...gggggggggg...', '...oowwwwwwoo...',
-    '..owbwwwwwbwwo..', '..owcrwwwwrcwo..', '..owbwwbbwbwwo..', '...oowowowwoo...',
-    '.voooppppppooov.', 'ovppcvddddvcppvo', 'ovpppddddddpppvo', '.opppddvvddpppo.',
-    '..opppddddpppo..', '...oppddddppo...', '...o.op..po.o...'
+    '.g..g......g..g.', '.gg.gg....gg.gg.', '..gggggggggggg..', '..oowwwwwwwwoo..',
+    '.owbwwwwwwwwbwo.', '.owboooowoooobwo', '.owbocroworcobwo', '.owboooowoooobwo',
+    '..owbwwbobbwbwo.', '..oowowowowowoo.', '...oowowowowoo..', '.pooopppppppooop',
+    'opppcvddddddvcpp', 'opppddddddddpppo', '.opppddp..pddpo.', '..o.op......po.o'
   ]);
   sprite('en_void_warlock', {
     o: '#090412', d: '#1b0b2e', p: '#4a1775', m: '#7d2ae8',

@@ -1,10 +1,10 @@
-import { SFX } from './audio.js?v=8';
-import { activeWeapon, dashCooldown, dashSpeed, hasSlowImmunity, itemLevel, playerLuck } from './content.js?v=8';
-import { TILE, clamp, dist, rand, randInt } from './util.js?v=8';
+import { SFX } from './audio.js?v=9';
+import { activeWeapon, dashCooldown, dashSpeed, hasSlowImmunity, itemLevel, playerLuck } from './content.js?v=9';
+import { TILE, clamp, dist, rand, randInt } from './util.js?v=9';
 import {
   collidesWorld, getNavigation, hasLineOfSight, isPointSolid, makeEnemy, moveWithCollision,
   nearestWalkablePoint, spawnLootAt, tileIndex, tilePoint, updateFloorClearance
-} from './world.js?v=8';
+} from './world.js?v=9';
 
 const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -201,28 +201,46 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
     const tipY = p.y + Math.sin(angle) * w.range;
 
     let cutCount = 0;
+    let cracked = false;
     let lastCutX = p.x, lastCutY = p.y;
     for (let i = game.projectiles.length - 1; i >= 0; i--) {
       const shot = game.projectiles[i];
       if (shot.from !== 'enemy') continue;
-      const d = dist(p.x, p.y, shot.x, shot.y);
+      let inRange = false;
       if (w.phasing) {
-        if (pointToSegment(shot.x, shot.y, p.x, p.y, tipX, tipY) > 15) continue;
+        inRange = pointToSegment(shot.x, shot.y, p.x, p.y, tipX, tipY) <= 15;
       } else {
-        if (d > w.range + 10 || !hasLineOfSight(f, p.x, p.y, shot.x, shot.y)) continue;
-        if (d >= 16 && Math.abs(angleDiff(angleTo(p, shot), angle)) > w.arc * 0.65) continue;
+        const d = dist(p.x, p.y, shot.x, shot.y);
+        if (d <= w.range + 10 && hasLineOfSight(f, p.x, p.y, shot.x, shot.y)) {
+          inRange = d < 16 || Math.abs(angleDiff(angleTo(p, shot), angle)) <= w.arc * 0.65;
+        }
       }
+      if (!inRange) continue;
       lastCutX = shot.x;
       lastCutY = shot.y;
-      particles(shot.x, shot.y, '#fff0a8', 7, 95);
-      particles(shot.x, shot.y, shot.color, 5, 75);
-      game.projectiles.splice(i, 1);
-      cutCount++;
+      shot.hp = (shot.hp || 1) - 1;
+      if (shot.hp <= 0) {
+        particles(shot.x, shot.y, '#fff0a8', 7, 95);
+        particles(shot.x, shot.y, shot.color, 5, 75);
+        game.projectiles.splice(i, 1);
+        cutCount++;
+      } else {
+        shot.hitFlash = 0.14;
+        shot.x += Math.cos(angle) * 14;
+        shot.y += Math.sin(angle) * 14;
+        particles(shot.x, shot.y, '#e2a8ff', 5, 75);
+        SFX.parry();
+        game.hitStop = Math.max(game.hitStop, 0.016);
+        floatText(shot.x, shot.y - 12, 'CRACK! (' + shot.hp + ')', '#e2a8ff');
+        cracked = true;
+      }
     }
     if (cutCount > 0) {
       SFX.parry();
       game.hitStop = Math.max(game.hitStop, 0.02);
       floatText(lastCutX, lastCutY - 12, cutCount > 1 ? 'CUT x' + cutCount + '!' : 'CUT!', '#fff0a8');
+    } else if (cracked) {
+      game.shake = Math.max(game.shake, 2.5);
     }
 
     for (const e of [...f.enemies]) {
@@ -416,11 +434,11 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
     }
   }
 
-  function enemyShot(enemy, angle, speed, kind, color, life = 2.6) {
+  function enemyShot(enemy, angle, speed, kind, color, life = 2.6, hp = 1) {
     game.projectiles.push({
       from: 'enemy', kind, ownerName: enemy.name,
       x: enemy.x, y: enemy.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-      dmg: enemy.dmg, color, life, rot: 0
+      dmg: enemy.dmg, color, life, rot: 0, hp, maxHp: hp, hitFlash: 0
     });
   }
 
@@ -531,7 +549,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
         }
         if (visible && e.atkCd <= 0 && d < 220) {
           e.atkCd = 2.6;
-          enemyShot(e, angle, 68, 'voidOrb', '#a83dff', 6.0);
+          enemyShot(e, angle, 68, 'voidOrb', '#a83dff', 6.0, 3);
         }
         break;
       case 'ranged':
@@ -780,6 +798,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
     for (let i = shots.length - 1; i >= 0; i--) {
       const shot = shots[i];
       shot.life -= dt;
+      if (shot.hitFlash > 0) shot.hitFlash -= dt;
       shot.rot = (shot.rot || 0) + dt * 14;
       if (shot.life <= 0) {
         shots.splice(i, 1);

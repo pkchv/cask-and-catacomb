@@ -1,5 +1,5 @@
-import { ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=8';
-import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=8';
+import { ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=9';
+import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=9';
 
 export const T = { WALL: 0, FLOOR: 1, PILLAR: 2, BAR: 3, FIRE: 4, DOWN: 5, UP: 6, BOARD: 7 };
 const WALKABLE = new Set([T.FLOOR, T.DOWN, T.UP]);
@@ -8,6 +8,43 @@ const center = (tx, ty) => ({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE });
 
 function catAt(x, y, sprite, name) {
   return { x, y, vx: 0, vy: 0, sprite, moveT: rand(1, 1.5), petCd: 0, name };
+}
+
+function rollVampireMerchantOffer() {
+  const roll = Math.random();
+  if (roll < 0.50) {
+    const pickItem = pick([
+      { kind: 'weapon', id: 'mudmud', name: 'MUD MUD SAHUR' },
+      { kind: 'weapon', id: 'frost', name: 'RIME STAFF' },
+      { kind: 'weapon', id: 'crossbow', name: 'REPEATER' },
+      { kind: 'elixir', id: 'elixir', name: 'MYSTERY ELIXIR' }
+    ]);
+    return { ...pickItem, cost: 4 };
+  }
+  if (roll < 0.80) {
+    const pool = [
+      ...Object.values(HEADGEAR).map(g => ({ kind: 'gear', id: g.id, name: g.name })),
+      ...Object.values(SHOES).map(s => ({ kind: 'shoes', id: s.id, name: s.name }))
+    ];
+    return { ...pick(pool), cost: 5 };
+  }
+  if (roll < 0.90) {
+    const pickItem = pick([
+      { kind: 'weapon', id: 'colt', name: 'STEAM COLT' },
+      { kind: 'weapon', id: 'laser', name: 'STRAY LASER' },
+      { kind: 'weapon', id: 'ghostraffe', name: 'GHOSTRAFFE' }
+    ]);
+    return { ...pickItem, cost: 8 };
+  }
+  const pickItem = pick([
+    { kind: 'weapon', id: 'katana', name: 'KATANA' },
+    { kind: 'weapon', id: 'flame', name: 'FLAME SWORD' },
+    { kind: 'weapon', id: 'vampire', name: 'VAMPIRE BLADE' },
+    { kind: 'weapon', id: 'icehammer', name: 'ICE HAMMER' },
+    { kind: 'weapon', id: 'bow', name: 'MAGIC ARROW' },
+    { kind: 'lamp', id: 'lamp', name: 'BRASS LAMP' }
+  ]);
+  return { ...pickItem, cost: 6 };
 }
 
 export function createTavernFloor() {
@@ -41,6 +78,7 @@ export function createTavernFloor() {
     pickups: [],
     enemies: [],
     barkeep: { x: 4.5 * TILE, y: 3.0 * TILE },
+    merchant: { x: 13.5 * TILE, y: 4.5 * TILE, offer: rollVampireMerchantOffer(), sold: false },
     spawnUp: { x: 8.5 * TILE, y: 7.2 * TILE },
     spawnDown: { x: 8.5 * TILE, y: 9.6 * TILE },
     stairsDownPos: center(8, 10),

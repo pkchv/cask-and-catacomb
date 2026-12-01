@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createCombat } from '../src/combat.js?v=8';
+import { createCombat } from '../src/combat.js?v=9';
 import {
   T, collidesWorld, generateDungeonFloor, getNavigation, makeEnemy,
   tileIndex, updateFloorClearance
-} from '../src/world.js?v=8';
+} from '../src/world.js?v=9';
 
 test('every generated defender and exit is reachable', () => {
   const random = Math.random;
@@ -310,6 +310,8 @@ test('Void Warlock fires slow six-second homing orbs with a larger hit radius', 
   const orb = game.projectiles[0];
   assert.equal(orb.kind, 'voidOrb');
   assert.equal(orb.life, 6);
+  assert.equal(orb.hp, 3);
+  assert.equal(orb.maxHp, 3);
   assert.equal(orb.dmg, 4);
   assert(Math.abs(Math.hypot(orb.vx, orb.vy) - 68) < 1e-8);
   orb.vx = 0; orb.vy = 68;
@@ -436,7 +438,7 @@ test('organic floor loot has one or two unobstructed drops and no fixed item int
 test('item upgrades persist through swapping, cap at Lv.4 and salvage duplicates', async () => {
   const {gameFixture} = await import('./game-fixture.mjs');
   const {game,createPlayer,usePickup,updatePlayer,updatePickups,applyMagicBonus,renderer,input,elements,refreshHud} = await gameFixture();
-  const content = await import('../src/content.js?v=8');
+  const content = await import('../src/content.js?v=9');
   game.mode = 'play'; game.player = createPlayer();
   const p = game.player;
   function pickup(kind, id) {
@@ -509,7 +511,7 @@ test('item upgrades persist through swapping, cap at Lv.4 and salvage duplicates
 });
 
 test('wall recovery handles shallow clipping, deep embedding, and safe positions', async () => {
-  const {resolveWallStuck} = await import('../src/world.js?v=8');
+  const {resolveWallStuck} = await import('../src/world.js?v=9');
   const {game} = meleeFixture('sword');
   const f = game.curFloor;
   for(let y=1;y<f.h-1;y++) f.grid[y][7]=T.WALL;
@@ -527,7 +529,7 @@ test('wall recovery handles shallow clipping, deep embedding, and safe positions
 });
 
 test('fast diagonal movement and icy enemies retain movement on the open axis', async () => {
-  const {moveWithCollision} = await import('../src/world.js?v=8');
+  const {moveWithCollision} = await import('../src/world.js?v=9');
   const {player,enemy,game,combat} = meleeFixture('sword');
   const f=game.curFloor;
   for(let y=1;y<f.h-1;y++)f.grid[y][7]=T.WALL;
@@ -547,7 +549,7 @@ test('fast diagonal movement and icy enemies retain movement on the open axis', 
 });
 
 test('tier labels and colors clamp correctly, and Ghostraffe keeps its nerfed base stats', async () => {
-  const {tierName,tierColor,getWeaponStats}=await import('../src/content.js?v=8');
+  const {tierName,tierColor,getWeaponStats}=await import('../src/content.js?v=9');
   assert.equal(tierName('SWORD',-4),'SWORD');
   assert.equal(tierColor(1),'');
   assert.equal(tierName('SWORD',2),'MYSTIC SWORD');
@@ -561,7 +563,7 @@ test('tier labels and colors clamp correctly, and Ghostraffe keeps its nerfed ba
 });
 
 test('reduced resonance and luck thresholds do not force excess equipment drops', async () => {
-  const {spawnLootAt}=await import('../src/world.js?v=8');
+  const {spawnLootAt}=await import('../src/world.js?v=9');
   const random=Math.random;
   const player={weapons:['sword'],headgear:'hat',itemLevels:{hat:2},lampLevel:4};
   function loot(sequence){
@@ -579,4 +581,92 @@ test('reduced resonance and luck thresholds do not force excess equipment drops'
     combat.damageEnemy(enemy,999);
     assert(game.curFloor.pickups.every(p=>p.kind==='coin'||p.kind==='gem'));
   } finally {Math.random=random;}
+});
+
+test('Void Warlock orbs take exactly three separate swings while normal shots break immediately', () => {
+  const {player,enemy,game,combat}=meleeFixture('sword','voidWarlock');
+  enemy.x=player.x+120;enemy.atkCd=0;
+  combat.updateEnemies(1/60);
+  const orb=game.projectiles[0];
+  assert.equal(orb.hp,3);assert.equal(orb.maxHp,3);
+  game.curFloor.enemies=[];
+  orb.x=player.x+20;orb.y=player.y;orb.vx=orb.vy=0;
+  for(let hit=1;hit<=3;hit++) {
+    player.atkCd=game.hitStop=0;
+    combat.attack();
+    assert.equal(orb.hp,3-hit);
+    if(hit<3) {
+      assert(game.projectiles.includes(orb));assert.equal(orb.hitFlash,0.14);
+      assert.equal(game.shake,2.5);
+      combat.updateProjectiles(0.05);assert(Math.abs(orb.hitFlash-0.09)<1e-8);
+      player.x+=14;
+    } else assert(!game.projectiles.includes(orb));
+  }
+  game.projectiles=[{from:'enemy',x:player.x+20,y:player.y,color:'#fff',hp:1}];
+  player.atkCd=game.hitStop=0;combat.attack();assert.equal(game.projectiles.length,0);
+});
+
+test('Tavern merchant rolls every offer class at its prescribed blood cost', async () => {
+  const {createTavernFloor}=await import('../src/world.js?v=9');
+  const random=Math.random;
+  const groups=[[0.1,4,4],[0.6,7,5],[0.85,3,8],[0.95,6,6]];
+  const ids=new Set();
+  try {
+    for(const [roll,count,cost] of groups)for(let i=0;i<count;i++) {
+      const sequence=[0.1,0.1,roll,(i+0.5)/count];
+      Math.random=()=>{assert(sequence.length);return sequence.shift();};
+      const floor=createTavernFloor();
+      assert.equal(floor.merchant.sold,false);
+      assert.equal(floor.merchant.offer.cost,cost);
+      assert.equal(collidesWorld(floor,floor.merchant.x,floor.merchant.y,6.2),false);
+      ids.add(floor.merchant.offer.id);
+    }
+  } finally {Math.random=random;}
+  assert.equal(ids.size,20);
+});
+
+test('merchant refuses lethal pacts, sells once, upgrades duplicates and persists on return', async () => {
+  const {gameFixture}=await import('./game-fixture.mjs');
+  const {game,createPlayer,interact,findInteraction,enterFloor,startNewRun,renderer,elements}=await gameFixture();
+  game.mode='play';game.player=createPlayer();
+  const p=game.player,m=game.curFloor.merchant;
+  m.offer={kind:'weapon',id:'sword',name:'IRON SWORD',cost:4};
+  p.x=m.x;p.y=m.y+20;p.hp=4;
+  assert.equal(findInteraction().type,'merchant');
+  assert(findInteraction().label.includes('Pay 4 HP'));
+  interact();assert.equal(p.hp,4);assert.equal(m.sold,false);
+  assert.equal(elements.get('toastTitle').textContent,'NOT ENOUGH BLOOD');
+  p.hp=5;p.maxHp=16;p.headgear='helmet';p.invuln=1000;
+  interact();assert.equal(m.sold,true);assert.equal(p.hp,1);assert.equal(p.itemLevels.sword,2);
+  // The trade subtracts HP directly; armor and invulnerability cannot discount it.
+  assert(game.floatingTexts.some(t=>t.text==='-4 HP'));
+  const after=p.hp;interact();assert.equal(p.hp,after);assert.equal(p.itemLevels.sword,2);
+  assert.equal(elements.get('toastTitle').textContent,'VAMPIRE MERCHANT');
+  enterFloor(1,false);enterFloor(0,true);
+  assert.equal(game.curFloor.merchant,m);assert.equal(m.sold,true);
+  renderer.draw(game);
+  game.mode='gameover';startNewRun();assert.notEqual(game.curFloor.merchant,m);assert.equal(game.curFloor.merchant.sold,false);
+});
+
+test('merchant delivers every reward kind and applies elixirs without leaving vial pickups', async () => {
+  const {gameFixture}=await import('./game-fixture.mjs');
+  const {game,createPlayer,interact,renderer}=await gameFixture();
+  const {makeEnemy}=await import('../src/world.js?v=9');
+  const offers=[['weapon','ghostraffe'],['gear','hood'],['shoes','hazmat'],['lamp','lamp'],['elixir','elixir']];
+  for(const [kind,id] of offers) {
+    game.mode='play';game.player=createPlayer();
+    const p=game.player,m=game.curFloor.merchant;
+    p.x=m.x;p.y=m.y+20;p.hp=12;
+    m.sold=false;m.offer={kind,id,name:id,cost:4};
+    interact();assert.equal(m.sold,true);assert.equal(p.hp,8);
+    if(kind==='weapon')assert(p.weapons.includes(id));
+    if(kind==='gear')assert.equal(p.headgear,id);
+    if(kind==='shoes')assert.equal(p.shoes,id);
+    if(kind==='lamp')assert.equal(p.lampLevel,2);
+    if(kind==='elixir')assert(p.buff?.timer>0);
+    assert.equal(game.curFloor.pickups.length,0);
+  }
+  game.curFloor.enemies=[makeEnemy('lich',{x:200,y:160},9)];
+  game.projectiles=[{kind:'voidOrb',hp:3,hitFlash:0.14,x:200,y:180,vx:68,vy:0}];
+  for(const hp of [3,2,1]){game.projectiles[0].hp=hp;renderer.draw(game);}
 });

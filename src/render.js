@@ -1,7 +1,7 @@
-import { activeWeapon, HEADGEAR, SHOES, WEAPONS } from './content.js?v=8';
-import { SPRITES } from './sprites.js?v=8';
-import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=8';
-import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=8';
+import { activeWeapon, HEADGEAR, SHOES, WEAPONS } from './content.js?v=9';
+import { SPRITES } from './sprites.js?v=9';
+import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=9';
+import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=9';
 
 export function createRenderer(canvas) {
   const viewport = canvas.parentElement;
@@ -343,6 +343,11 @@ export function createRenderer(canvas) {
   function drawActors(game) {
     const { curFloor: floor, player: p, time } = game;
     if (floor.barkeep) drawSprite('barkeep', floor.barkeep.x, floor.barkeep.y);
+    if (floor.merchant) {
+      rect('#3b101c', floor.merchant.x - 10, floor.merchant.y + 3, 20, 7);
+      outline('#9c243e', floor.merchant.x - 10, floor.merchant.y + 3, 20, 7);
+      drawSprite('merchant_vampire', floor.merchant.x, floor.merchant.y);
+    }
     for (const cat of floor.cats) {
       const bob = cat.vx || cat.vy ? Math.sin(time * 12) * 1.2 : 0;
       shadow(cat.x, cat.y + 6, 6, 2.5);
@@ -355,7 +360,13 @@ export function createRenderer(canvas) {
       if (enemy.type === 'lich') {
         const pulse = Math.sin(time * 7) * 2.5;
         circle('rgba(56, 246, 255, 0.16)', enemy.x, enemy.y, s * 0.72 + pulse);
-        circle('rgba(157, 78, 221, 0.18)', enemy.x, enemy.y, s * 0.52 - pulse * 0.6);
+        circle('rgba(157, 78, 221, 0.2)', enemy.x, enemy.y, s * 0.52 - pulse * 0.6);
+        for (let w = 0; w < 3; w++) {
+          const wa = time * 2.8 + w * (Math.PI * 2 / 3);
+          const wx = enemy.x + Math.cos(wa) * (s * 0.68);
+          const wy = enemy.y + Math.sin(wa) * (s * 0.52);
+          rect('#38f6ff', Math.floor(wx) - 1, Math.floor(wy) - 1, 2, 2);
+        }
       } else if (enemy.type === 'dreadSkeleton') {
         circle('rgba(255, 46, 76, 0.18)', enemy.x, enemy.y, s * 0.52);
       }
@@ -573,10 +584,15 @@ export function createRenderer(canvas) {
         rect(shot.color, 3, -2.5, 2, 5);
       } else if (shot.kind === 'voidOrb') {
         const pulse = Math.sin(game.time * 16) * 1.1;
+        const orbHp = shot.hp || 1;
         circle('rgba(168, 61, 255, 0.35)', 0, 0, 7.5 + pulse);
-        circle('#7d2ae8', 0, 0, 5.2);
+        circle(shot.hitFlash > 0 ? '#ffffff' : '#7d2ae8', 0, 0, 5.2);
         circle('#ff5cf4', 0, 0, 3);
         rect('#ffffff', -1, -1, 2, 2);
+        for (let p = 0; p < orbHp; p++) {
+          const pa = game.time * 6 + p * (Math.PI * 2 / 3);
+          rect('#ffd6ff', Math.round(Math.cos(pa) * 7) - 1, Math.round(Math.sin(pa) * 7) - 1, 2, 2);
+        }
       } else {
         circle(shot.color, 0, 0, shot.kind === 'skull' ? 4 : 3);
         rect('#fff', -1, -1, 2, 2);

@@ -1,16 +1,16 @@
-import { SFX } from './audio.js?v=8';
-import { createCombat } from './combat.js?v=8';
+import { SFX } from './audio.js?v=9';
+import { createCombat } from './combat.js?v=9';
 import {
   WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL,
   activeWeapon, dashCooldown, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
-} from './content.js?v=8';
-import { bindInputs } from './input.js?v=8';
-import { createRenderer } from './render.js?v=8';
-import { buildAllSprites } from './sprites.js?v=8';
-import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=8';
+} from './content.js?v=9';
+import { bindInputs } from './input.js?v=9';
+import { createRenderer } from './render.js?v=9';
+import { buildAllSprites } from './sprites.js?v=9';
+import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=9';
 import {
   createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth, resolveWallStuck
-} from './world.js?v=8';
+} from './world.js?v=9';
 
 const ui = Object.fromEntries([
   'gameCanvas', 'hud', 'touchControls', 'titleOverlay', 'endOverlay',
@@ -247,6 +247,12 @@ function findInteraction() {
     consider('pickup', pickup, 30, label);
   }
   consider('barkeep', f.barkeep, 38, 'Talk to the barkeep');
+  if (f.merchant) {
+    const mLabel = f.merchant.sold
+      ? 'Speak with Vampire Merchant'
+      : 'Blood Bargain: Pay ' + f.merchant.offer.cost + ' HP for ' + f.merchant.offer.name;
+    consider('merchant', f.merchant, 38, mLabel);
+  }
   for (const cat of f.cats) {
     if (cat.petCd <= 0) consider('cat', cat, 26, 'Pet ' + cat.name);
   }
@@ -426,6 +432,36 @@ function interact() {
       toast('BARKEEP', '"Have a spiced ale! Fetch the Reliquary from Floor -' + FINAL_DEPTH + '!"');
     } else toast('BARKEEP', '"Watch out for Lich darkness and laser overcharges down there!"');
     refreshHud();
+  } else if (interaction.type === 'merchant') {
+    const m = f.merchant;
+    if (m.sold) {
+      SFX.pickup();
+      toast('VAMPIRE MERCHANT', '"Our pact is sealed, mortal. Spend that blood well."');
+      return;
+    }
+    const offer = m.offer;
+    if (p.hp <= offer.cost) {
+      SFX.hit();
+      toast('NOT ENOUGH BLOOD', 'You need more than ' + offer.cost + ' HP to survive this pact.');
+      return;
+    }
+    p.hp -= offer.cost;
+    m.sold = true;
+    SFX.hurt();
+    floatText(p.x, p.y - 16, '-' + offer.cost + ' HP', '#ff3d5c');
+    spawnParticles(p.x, p.y, '#b81d38', 14, 95);
+    if (offer.kind === 'elixir') {
+      applyMagicBonus();
+    } else {
+      const traded = { kind: offer.kind, x: p.x, y: p.y + 10, bob: 0 };
+      if (offer.kind === 'weapon') traded.weaponId = offer.id;
+      if (offer.kind === 'gear') traded.gearId = offer.id;
+      if (offer.kind === 'shoes') traded.shoeId = offer.id;
+      f.pickups.push(traded);
+      usePickup(traded);
+    }
+    refreshHud();
+    updatePrompt();
   } else if (interaction.type === 'cat') {
     petCat(interaction.ref);
     updatePrompt();
