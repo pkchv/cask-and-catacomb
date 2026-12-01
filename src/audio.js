@@ -170,6 +170,15 @@ export const SFX = {
     this.tone('triangle', 760, 280, 0.12, 0.13);
     this.tone('square', 520, 920, 0.08, 0.09, 0.06);
   },
+  glitch() {
+    this.noise(0.14, 0.15, 1800, 7200);
+    this.tone('sawtooth', 520, 140, 0.12, 0.1);
+    this.tone('square', 980, 310, 0.09, 0.08, 0.04);
+  },
+  grab() {
+    this.noise(0.12, 0.16, 200, 1600);
+    this.tone('square', 170, 90, 0.15, 0.13);
+  },
   victory() {
     const notes = [523, 659, 784, 1046, 784, 1046];
     notes.forEach((note, index) => this.tone('square', note, note, index === 5 ? 0.45 : 0.13, 0.11, index * 0.12));

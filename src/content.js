@@ -197,15 +197,15 @@ export const WEAPONS = {
   },
   grass: {
     id: 'grass', name: 'GRASS SWORD', type: 'melee', minFloor: 2, vine: true,
-    dmg: 4, range: 72, vineSpeed: 240, baseHits: 1, cooldown: 0.44, knock: 115, crit: 0.22,
+    dmg: 4, range: 76, vineSpeed: 360, baseHits: 1, cooldown: 0.30, knock: 115, crit: 0.22,
     color: '#5ee663', sprite: 'wpn_grass', sound: 'grassWhip',
-    desc: 'Living grass blade that snakes around walls to pierce foes. Crits strike twice!',
+    desc: 'Living grass blade that snakes swiftly around walls to pierce foes. Crits strike twice!',
     upgrades: [
-      'Tempered: +28 vine reach and faster extension.',
-      'Mystic: +32 vine reach and swifter strike speed.',
-      'Super: +1 damage and +12% crit chance.',
-      'Exalted: +36 vine reach, faster speed and 12% quicker recovery.',
-      'Legendary: Always strikes twice (thrice on crit!), max reach & CONTINUOUS FIRE!'
+      'Tempered: +28 vine reach, faster extension & 10% quicker swings.',
+      'Mystic: +32 vine reach, swifter whip & 10% quicker swings.',
+      'Super: +1 damage, +12% crit chance & faster extension.',
+      'Exalted: +36 vine reach, blistering speed & 15% quicker recovery.',
+      'Legendary: Always strikes twice (thrice on crit!), hyper whip & CONTINUOUS FIRE!'
     ]
   },
   "bow": {
@@ -411,50 +411,63 @@ export const SHOES = {
 };
 
 export const MAGIC_BONUSES = [
-  {
-    "id": "fast",
-    "name": "QUICKSILVER",
-    "desc": "Your steps and strikes quicken.",
-    "dur": 11,
-    "color": "#c2ab71"
-  },
-  {
-    "id": "slow",
-    "name": "LEADEN CURSE",
-    "desc": "Your limbs grow heavy for seven seconds.",
-    "dur": 7,
-    "color": "#8f9e73"
-  },
-  {
-    "id": "eclipse",
-    "name": "ABYSSAL ECLIPSE",
-    "desc": "Your lamp dims, but foes drop twice as many coins.",
-    "dur": 13,
-    "color": "#ad584b",
-    "horror": true
-  },
-  {
-    "id": "berserk",
-    "name": "BLOOD OATH",
-    "desc": "Your weapons deal twice their usual damage.",
-    "dur": 12,
-    "color": "#b56b43"
-  },
-  {
-    "id": "catward",
-    "name": "FAMILIAR WARD",
-    "desc": "A spectral cat circles you and strikes nearby foes.",
-    "dur": 14,
-    "color": "#a2b9b6"
-  },
-  {
-    "id": "phase",
-    "name": "PALE WALK",
-    "desc": "Move swiftly through foes and acid in spectral form.",
-    "dur": 10,
-    "color": "#ad9dba"
-  }
+  { id: 'fast',        name: 'QUICKSILVER',      desc: 'Your steps and strikes quicken.', dur: 11, color: '#c2ab71' },
+  { id: 'slow',        name: 'LEADEN CURSE',     desc: 'Your limbs grow heavy for seven seconds.', dur: 7, color: '#8f9e73' },
+  { id: 'eclipse',     name: 'ABYSSAL ECLIPSE',  desc: 'Your lamp dims, but foes drop twice as many coins.', dur: 13, color: '#ad584b', horror: true },
+  { id: 'berserk',     name: 'BLOOD OATH',       desc: 'Your weapons deal twice their usual damage.', dur: 12, color: '#b56b43' },
+  { id: 'catward',     name: 'FAMILIAR WARD',    desc: 'A spectral cat circles you and strikes nearby foes.', dur: 14, color: '#a2b9b6' },
+  { id: 'phase',       name: 'PALE WALK',        desc: 'Move swiftly through foes and acid in spectral form.', dur: 10, color: '#ad9dba' },
+  { id: 'luck',        name: 'FORTUNE ELIXIR',   desc: 'Heightened luck, crits, and gold for a full minute.', dur: 60, color: '#ffd84d' },
+  { id: 'armor',       name: 'IRONSKIN DRAUGHT', desc: 'Hardened skin reduces incoming damage for a full minute.', dur: 60, color: '#8fa8c8' },
+  { id: 'nightvision', name: 'OWLSEYE TONIC',    desc: 'Piercing nightvision illuminates the catacomb for a full minute.', dur: 60, color: '#8cff9b' },
+  { id: 'drunk',       name: 'TAVERN MOONSHINE', desc: 'You are hammered! Controls are reversed for 30 seconds.', dur: 30, color: '#ff8a4c' },
+  { id: 'heal2',       name: 'MINOR MENDING',    desc: 'A warm draught replenishes +2 HP.', dur: 0, instant: true, heal: 2, color: '#ff5c7a' },
+  { id: 'healFull',    name: 'ELIXIR OF LIFE',   desc: 'Pure vitality restores you to full HP!', dur: 0, instant: true, healFull: true, color: '#5effa1' }
 ];
+
+export const POTION_FLASK_PALETTES = [
+  { body: '#c43b5a', hi: '#ff9cb5', dark: '#70182d' },
+  { body: '#3ca868', hi: '#9ef5be', dark: '#1b5936' },
+  { body: '#3d7cd6', hi: '#9ecbff', dark: '#1b3d75' },
+  { body: '#c9932e', hi: '#ffe58f', dark: '#704d10' },
+  { body: '#9a42cc', hi: '#e1a8ff', dark: '#4f1b73' },
+  { body: '#2da8a8', hi: '#9cf5f5', dark: '#145757' },
+  { body: '#d4612c', hi: '#ffba8a', dark: '#782e10' },
+  { body: '#89b334', hi: '#dcff8c', dark: '#476314' },
+  { body: '#cc4599', hi: '#ffa3dc', dark: '#701c51' },
+  { body: '#6c7c96', hi: '#c9d7ed', dark: '#364152' },
+  { body: '#d9c452', hi: '#fff9b8', dark: '#7d6e22' },
+  { body: '#5a52d4', hi: '#b5b0ff', dark: '#292475' }
+];
+
+export function rollPotionColors() {
+  const palettes = [...POTION_FLASK_PALETTES];
+  for (let i = palettes.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [palettes[i], palettes[j]] = [palettes[j], palettes[i]];
+  }
+  const map = {};
+  MAGIC_BONUSES.forEach((b, idx) => {
+    map[b.id] = palettes[idx % palettes.length];
+  });
+  return map;
+}
+
+export function rollScrollQuest() {
+  const nouns = ['Scroll', 'Book'];
+  const adjs = ['Magic', 'Elden', 'Bizarre', 'Humongous'];
+  const themes = ['Glaciers', 'Torments', 'Oddities'];
+  const noun = nouns[Math.floor(Math.random() * nouns.length)];
+  const adj = adjs[Math.floor(Math.random() * adjs.length)];
+  const theme = themes[Math.floor(Math.random() * themes.length)];
+  return {
+    itemName: noun + ' of ' + adj + ' ' + theme,
+    reward: 7 + Math.floor(Math.random() * (3999 - 7 + 1)),
+    targetFloor: 4 + Math.floor(Math.random() * 5),
+    found: false,
+    delivered: false
+  };
+}
 
 export const ENEMY_TYPES = {
   "thief": {
@@ -759,11 +772,11 @@ export function getWeaponStats(player, weaponId) {
       if (lvl >= 6) { w.dmg += 1; w.cooldown *= 0.88; }
       break;
     case 'grass':
-      if (lvl >= 2) { w.range += 28; w.vineSpeed += 45; }
-      if (lvl >= 3) { w.range += 32; w.vineSpeed += 45; }
-      if (lvl >= 4) { w.dmg += 1; w.crit += 0.12; }
-      if (lvl >= 5) { w.range += 36; w.vineSpeed += 50; w.cooldown *= 0.88; }
-      if (lvl >= 6) { w.baseHits = 2; w.range += 24; w.vineSpeed += 40; }
+      if (lvl >= 2) { w.range += 28; w.vineSpeed += 65; w.cooldown *= 0.90; }
+      if (lvl >= 3) { w.range += 32; w.vineSpeed += 70; w.cooldown *= 0.90; }
+      if (lvl >= 4) { w.dmg += 1; w.crit += 0.12; w.vineSpeed += 55; }
+      if (lvl >= 5) { w.range += 36; w.vineSpeed += 80; w.cooldown *= 0.85; }
+      if (lvl >= 6) { w.baseHits = 2; w.range += 24; w.vineSpeed += 85; w.cooldown *= 0.88; }
       break;
     case 'bow':
       if (lvl >= 2) w.cooldown *= 0.90;
@@ -794,13 +807,15 @@ export function activeWeapon(player) {
   return getWeaponStats(player, id);
 }
 export function helmetArmor(player) {
-  if (player?.headgear !== 'helmet') return 0;
-  const lvl = itemLevel(player, 'helmet');
-  if (lvl >= 6) return 0.30;
-  if (lvl >= 5) return 0.25;
-  if (lvl >= 3) return 0.18;
-  return 0.10;
+  let armor = 0;
+  if (player?.headgear === 'helmet') {
+    const lvl = itemLevel(player, 'helmet');
+    armor += lvl >= 6 ? 0.30 : lvl >= 5 ? 0.25 : lvl >= 3 ? 0.18 : 0.10;
+  }
+  if (player?.buff?.id === 'armor') armor += 0.30;
+  return Math.min(0.65, armor);
 }
+
 export function dashCooldown(player) {
   let cd = 1.05;
   if (player?.headgear === 'hood') {
@@ -842,6 +857,7 @@ export function playerLuck(player) {
     else if (hl >= 2) luck += 0.08;
   }
   if (player?.shoes === 'nokia3310' && itemLevel(player, 'nokia3310') >= 6) luck += 0.10;
+  if (player?.buff?.id === 'luck') luck += 0.25;
   return luck;
 }
 export function goldMultiplier(player) {
@@ -852,6 +868,7 @@ export function goldMultiplier(player) {
     if (sl >= 6) mult += 0.15;
     else if (sl >= 4) mult += 0.08;
   }
+  if (player?.buff?.id === 'luck') mult += 0.25;
   return mult;
 }
 export function hasSlowImmunity(player) {

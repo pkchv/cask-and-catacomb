@@ -1,5 +1,5 @@
-import { BARKEEP_RUMORS, ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=14';
-import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=14';
+import { BARKEEP_RUMORS, MAGIC_BONUSES, ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=15';
+import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=15';
 
 export const T = { WALL: 0, FLOOR: 1, PILLAR: 2, BAR: 3, FIRE: 4, DOWN: 5, UP: 6, BOARD: 7 };
 const WALKABLE = new Set([T.FLOOR, T.DOWN, T.UP]);
@@ -80,6 +80,7 @@ export function createTavernFloor() {
     enemies: [],
     barkeep: { x: 4.5 * TILE, y: 3.0 * TILE, rumor: pick(BARKEEP_RUMORS) },
     merchant: { x: 13.5 * TILE, y: 4.5 * TILE, offer: rollVampireMerchantOffer(), sold: false },
+    scholar: { x: 2.5 * TILE, y: 6.5 * TILE },
     spawnUp: { x: 8.5 * TILE, y: 7.2 * TILE },
     spawnDown: { x: 8.5 * TILE, y: 9.6 * TILE },
     stairsDownPos: center(8, 10),
@@ -89,7 +90,7 @@ export function createTavernFloor() {
   };
 }
 
-export function generateDungeonFloor(depth, player = null) {
+export function generateDungeonFloor(depth, player = null, scrollTargetFloor = null) {
   const w = 34 + Math.min(8, depth);
   const h = 26 + Math.min(6, depth);
   const grid = Array.from({ length: h }, () => Array(w).fill(T.WALL));
@@ -193,7 +194,7 @@ export function generateDungeonFloor(depth, player = null) {
       props.push({ type: 'barrel', ...site, hp: 1 });
     }
 
-    if (index > 0 && Math.random() < 0.55) pickups.push({ kind: 'vial', ...pick(sites), bob: rand(0, 6) });
+    if (index > 0 && Math.random() < 0.55) pickups.push({ kind: 'vial', bonusId: pick(MAGIC_BONUSES).id, ...pick(sites), bob: rand(0, 6) });
     const coinCount = randInt(1, 3);
     for (let c = 0; c < coinCount; c++) {
       const gem = Math.random() < 0.16;
@@ -205,6 +206,17 @@ export function generateDungeonFloor(depth, player = null) {
     const room = rooms[randInt(1, rooms.length - 1)];
     const { x, y } = center(room.cx, room.cy);
     cats.push(catAt(x, y, pick(['cat_orange', 'cat_tux']), pick(['Whiskers', 'Sprocket', 'Biscuit', 'Nutmeg', 'Pip'])));
+  }
+
+  if (scrollTargetFloor && depth === scrollTargetFloor) {
+    let chests = props.filter(pr => pr.type === 'chest');
+    if (!chests.length && rooms.length > 1) {
+      const room = rooms[randInt(1, rooms.length - 1)];
+      const fallbackChest = { type: 'chest', ...center(room.cx, room.y + 1), hp: 1 };
+      props.push(fallbackChest);
+      chests = [fallbackChest];
+    }
+    if (chests.length) pick(chests).containsScroll = true;
   }
 
   const freeLootTiles = [];
@@ -347,7 +359,7 @@ export function spawnLootAt(pickups, x, y, depth, playerOrHeadgear = null, force
       pickups.push({ kind: 'shoes', shoeId: pick(Object.keys(SHOES)), ...position });
     }
   } else if (roll < 0.78) {
-    pickups.push({ kind: 'vial', x, y, bob: rand(0, 6) });
+    pickups.push({ kind: 'vial', bonusId: pick(MAGIC_BONUSES).id, x, y, bob: rand(0, 6) });
   } else {
     const count = randInt(3, 6);
     for (let i = 0; i < count; i++) {

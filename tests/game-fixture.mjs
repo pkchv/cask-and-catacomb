@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 let fixtureId = 0;
 
 // A small DOM/canvas host runs the actual game module without an animation loop.
-export async function gameFixture() {
+export async function gameFixture({reducedMotion = false} = {}) {
   const noop = () => {};
   const elements = new Map();
-  const metrics = {canvasCreates:0,imageReads:0,imageWrites:0,images:[],draws:[]};
+  const metrics = {canvasCreates:0,imageReads:0,imageWrites:0,images:[],draws:[],fills:[]};
   const context = () => new Proxy({}, { get(target,key) {
     if (key in target) return target[key];
     if (key === 'createRadialGradient') return () => ({addColorStop:noop});
@@ -19,6 +19,7 @@ export async function gameFixture() {
     };
     if (key === 'putImageData') return img => {metrics.imageWrites++;metrics.images.push(img);};
     if (key === 'drawImage') return (source,...args) => {assert(source, 'Missing sprite');metrics.draws.push({source,args});};
+    if (key === 'fillRect') return (...args) => {if(metrics.captureFills)metrics.fills.push({style:target.fillStyle,args});};
     if (key === 'arc') return (x,y,r) => assert(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(r) && r >= 0);
     return noop;
   }});
@@ -35,7 +36,7 @@ export async function gameFixture() {
   }
   globalThis.document = {activeElement:{blur:noop},hidden:false,addEventListener:noop,createElement:()=>{metrics.canvasCreates++;return element();},
     getElementById(id) {if(!elements.has(id))elements.set(id,element());return elements.get(id);}};
-  globalThis.window = {matchMedia:()=>({matches:false}),addEventListener:noop};
+  globalThis.window = {matchMedia:()=>({matches:reducedMotion}),addEventListener:noop};
   globalThis.requestAnimationFrame = noop;
   const url = new URL('../src/game.js', import.meta.url);
   const source = (await readFile(url,'utf8')).replace(/from '(\.\/[^']+)'/g,

@@ -372,6 +372,30 @@ export function buildAllSprites() {
     '..ggwccwwccwgg..', '.gddgwccccwgddg.', '..gggwccccwggg..', '...gggwwwwggg...',
     '....gggggggg....', '.....gddddg.....', '....gggggggg....', '....oooooooo....'
   ]);
+  sprite('scholar', {
+    o: '#120d1a', h: '#d4dce6', s: '#f0c59e', e: '#1d1626',
+    r: '#2c4c6e', d: '#1a2f47', g: '#e0b34c', p: '#e8d9b5'
+  }, [
+    '.....oooooo.....', '....ohhhhhho....', '...ohssssssho...', '...osesssseso...',
+    '...ohswwwwsho...', '....oohhhhoo....', '..ooorrrrrrooo..', '.orrogrrrrgorro.',
+    '.opoorrrrrrooro.', '.oppooodddooroo.', '..ooorrddrrroo..', '....orr..rro....',
+    '....ooo..ooo....'
+  ]);
+  sprite('scroll_quest', {
+    o: '#1a100c', p: '#f0dfc0', d: '#bfa375', r: '#b8253b', g: '#ffd84d', c: '#6be8ff'
+  }, [
+    '................', '....oooooooo....', '...oppppppppo...', '..opppddddpppo..',
+    '..opppccccpppo..', '..oopprrrrppoo..', '...opprggpppo...', '...opprrrrppo...',
+    '..ooppddddppoo..', '..oppppppppppo..', '...opddddddpo...', '....oooooooo....'
+  ]);
+  sprite('diamond', {
+    o: '#0c1c2e', w: '#ffffff', l: '#b8f4ff', c: '#4be2ff', b: '#1f8fc4'
+  }, [
+    '....oooooooo....', '...owllllllco...', '..owwllclccboo..', '.owwwlcllcccboo.',
+    '..owllcccccbbo..', '...olccccbbbo...', '....occcbbbo....', '.....ocbbbo.....',
+    '......obbo......', '.......oo.......'
+  ], 10);
+
   const icePal = {
     '0': 'rgba(7, 12, 20, 0.78)',
     '1': 'rgba(13, 24, 38, 0.74)',

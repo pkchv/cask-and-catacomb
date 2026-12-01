@@ -1,10 +1,10 @@
-import { SFX } from './audio.js?v=14';
-import { HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, tierName } from './content.js?v=14';
-import { TILE, clamp, dist, rand, randInt } from './util.js?v=14';
+import { SFX } from './audio.js?v=15';
+import { MAGIC_BONUSES, HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, tierName } from './content.js?v=15';
+import { TILE, clamp, dist, rand, randInt } from './util.js?v=15';
 import {
   collidesWorld, findVinePath, freezeFloorArea, getNavigation, hasLineOfSight, isPointOnIce, isPointSolid, makeEnemy, moveWithCollision,
   nearestWalkablePoint, pickFleeHeading, spawnLootAt, tileIndex, tilePoint, updateFloorClearance
-} from './world.js?v=14';
+} from './world.js?v=15';
 
 const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 // Keep oversized boss artwork compatible with the narrowest dungeon corridors.
@@ -49,6 +49,14 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     return true;
   }
 
+  function pushHeartOrDiamond(f, x, y) {
+    if (f.depth >= 5 && Math.random() < 1 / 3) {
+      f.pickups.push({ kind: 'diamond', val: 200, x, y, vx: rand(-60, 60), vy: rand(-60, 60), bob: rand(0, 6) });
+    } else {
+      f.pickups.push({ kind: 'heart', x, y, bob: 0 });
+    }
+  }
+
   function breakProp(prop) {
     prop.hp = 0;
     SFX.smash();
@@ -57,6 +65,10 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     const chest = prop.type === 'chest';
     particles(x, y, chest ? '#ffd452' : '#9c6234', 12, 95);
     if (chest) {
+      if (prop.containsScroll && game.scrollQuest && !game.scrollQuest.found) {
+        f.pickups.push({ kind: 'scroll', name: game.scrollQuest.itemName, x, y: y + 4, bob: 0 });
+        floatText(x, y - 22, game.scrollQuest.itemName.toUpperCase() + '!', '#6be8ff');
+      }
       floatText(x, y - 14, 'TREASURE!', '#ffd452');
       spawnLootAt(f.pickups, x, y, Math.max(1, f.depth), game.player, true);
       for (let i = 0; i < 4; i++) {
@@ -72,9 +84,9 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
         f.pickups.push({ kind: 'coin', val: 5, x, y, vx: rand(-60, 60), vy: rand(-60, 60), bob: 0 });
       }
     } else if (roll < 0.72) {
-      f.pickups.push({ kind: 'heart', x, y, bob: 0 });
+      pushHeartOrDiamond(f, x, y);
     } else if (roll < 0.85) {
-      f.pickups.push({ kind: 'vial', x, y, bob: 0 });
+      f.pickups.push({ kind: 'vial', bonusId: MAGIC_BONUSES[randInt(0, MAGIC_BONUSES.length - 1)].id, x, y, bob: 0 });
     } else if (f.depth > 0) {
       spawnLootAt(f.pickups, x, y, f.depth, game.player, true);
     }
@@ -91,6 +103,11 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
   function enemySlain(enemy) {
     const f = game.curFloor;
     const p = game.player;
+    if (p.grabbedBy === enemy) {
+      p.grabbedBy = null;
+      enemy.grabbing = false;
+      floatText(p.x, p.y - 18, 'FREED!', '#59ff88');
+    }
     game.kills++;
     particles(enemy.x, enemy.y, enemy.type === 'sludge' ? '#52ff42' : '#d63349', 14, 110);
 
@@ -138,8 +155,8 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     }
 
     const roll = Math.random();
-    if (roll < 0.13) f.pickups.push({ kind: 'heart', x, y, bob: 0 });
-    else if (roll < 0.21) f.pickups.push({ kind: 'vial', x, y, bob: 0 });
+    if (roll < 0.13) pushHeartOrDiamond(f, x, y);
+    else if (roll < 0.21) f.pickups.push({ kind: 'vial', bonusId: MAGIC_BONUSES[randInt(0, MAGIC_BONUSES.length - 1)].id, x, y, bob: 0 });
     else if (roll < 0.27 + playerLuck(p) * 0.32) spawnLootAt(f.pickups, x, y, f.depth, p, true);
 
     checkClearance();
@@ -160,7 +177,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     if (!isDot) enemy.hurtFlash = 0.14;
     if (burn > 0) enemy.burnT = Math.max(enemy.burnT, burn);
     // Knockback respects the same walls as movement.
-    moveWithCollision(game.curFloor, enemy, kx * 0.06, ky * 0.06, enemy.size * 0.35);
+    if (!enemy.grabbing) moveWithCollision(game.curFloor, enemy, kx * 0.06, ky * 0.06, enemy.size * 0.35);
     if (!isDot) SFX.hit();
     if (!isDot) game.hitStop = Math.max(game.hitStop, crit ? 0.038 : 0.018);
     floatText(enemy.x + rand(-5, 5), enemy.y - 12, String(Math.ceil(damage)) + (crit ? '!' : ''), crit ? '#ffe14d' : '#ffffff');
@@ -171,9 +188,11 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
 
   function dash(direction) {
     const p = game.player;
-    if (game.mode !== 'play' || p.dashCd > 0 || p.stun > 0 || p.freezeTimer > 0) return;
-    const hasInput = Math.hypot(direction.x, direction.y) > 0.08;
-    const angle = hasInput ? Math.atan2(direction.y, direction.x) : Math.atan2(p.fy, p.fx);
+    if (game.mode !== 'play' || p.dashCd > 0 || p.stun > 0 || p.freezeTimer > 0 || p.grabbedBy) return;
+    const dirX = p.buff?.id === 'drunk' ? -direction.x : direction.x;
+    const dirY = p.buff?.id === 'drunk' ? -direction.y : direction.y;
+    const hasInput = Math.hypot(dirX, dirY) > 0.08;
+    const angle = hasInput ? Math.atan2(dirY, dirX) : Math.atan2(p.fy, p.fx);
     p.fx = Math.cos(angle);
     p.fy = Math.sin(angle);
     const jordans = p.shoes === 'jordans';
@@ -227,7 +246,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     const p = game.player;
     const f = game.curFloor;
     SFX[w.sound || w.id]();
-    if (w.dashStep) moveWithCollision(f, p, p.fx * w.dashStep, p.fy * w.dashStep, 6.2);
+    if (w.dashStep && !p.grabbedBy) moveWithCollision(f, p, p.fx * w.dashStep, p.fy * w.dashStep, 6.2);
     if (w.heatPerSwing) p.heat = Math.min(100, p.heat + w.heatPerSwing);
     game.slashes?.push({ x: p.x, y: p.y, angle, arc: w.arc, range: w.range, color: w.color, weaponId: w.id, life: w.id === 'ghostraffe' ? 0.22 : 0.14, maxLife: w.id === 'ghostraffe' ? 0.22 : 0.14 });
     const tipX = p.x + Math.cos(angle) * w.range;
@@ -649,7 +668,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
               if (v.hitsLeft > 0) {
                 if (v.target.hp > 0) {
                   v.phase = 'coil';
-                  v.coilT = 0.085;
+                  v.coilT = 0.05;
                 } else {
                   const next = findVineTarget({ x: v.tipX, y: v.tipY }, Math.max(82, v.maxRange * 0.8), v.target);
                   if (next && next.kind === 'enemy') {
@@ -681,7 +700,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
         }
       } else {
         // Retract phase: zip smoothly back along the vine trail into the player's hand
-        let remaining = v.speed * 1.55 * dt;
+        let remaining = v.speed * 1.95 * dt;
         while (remaining > 0 && v.points.length > 1) {
           const prevPt = v.points[v.points.length - 1];
           const d = dist(v.tipX, v.tipY, prevPt.x, prevPt.y);
@@ -703,8 +722,8 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
             game.vines.splice(i, 1);
           } else {
             const ang = Math.atan2(p.y - v.tipY, p.x - v.tipX);
-            v.tipX += Math.cos(ang) * v.speed * 1.65 * dt;
-            v.tipY += Math.sin(ang) * v.speed * 1.65 * dt;
+            v.tipX += Math.cos(ang) * v.speed * 2.0 * dt;
+            v.tipY += Math.sin(ang) * v.speed * 2.0 * dt;
           }
         }
       }
@@ -740,6 +759,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       else if (hl >= 4) chance += 0.10;
     }
     if (p.shoes === 'jordans' && itemLevel(p, 'jordans') >= 6) chance += 0.10;
+    if (p.buff?.id === 'luck') chance += 0.12;
     p.atkCd = w.cooldown * speed;
     p.swingAnim = 0.16;
 
@@ -773,7 +793,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       SFX.colt();
       game.shake = Math.max(game.shake, 3.2);
       firePlayerShot(angle + rand(-0.06, 0.06), w.speed, { kind: 'bullet', dmg: damage, critical, pierce: w.pierce || 1, bounces: 0, color: '#ffe073', life: 0.9 });
-      moveWithCollision(game.curFloor, p, -p.fx * w.recoil, -p.fy * w.recoil, 6.2);
+      if (!p.grabbedBy) moveWithCollision(game.curFloor, p, -p.fx * w.recoil, -p.fy * w.recoil, 6.2);
       particles(p.x + p.fx * 12, p.y + p.fy * 12, w.color, 7, 90);
       if (Math.random() < (w.sparkChance || 0.25)) {
         firePlayerShot(angle + rand(-1.3, 1.3), 280, { kind: 'spark', dmg: 2.5 * multiplier, critical: false, pierce: 1, bounces: 2, color: '#ff9640', life: 0.65 });
@@ -1060,6 +1080,46 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
         }
         break;
       case 'knight':
+        if (e.grabbing) {
+          if (p.grabbedBy !== e || p.buff?.id === 'phase') {
+            e.grabbing = false;
+            if (p.grabbedBy === e) p.grabbedBy = null;
+          } else {
+            e.shieldUp = false;
+            speed = 0;
+            e.vx = 0;
+            e.vy = 0;
+            // Hold tightly right next to the player without clipping into walls
+            const holdDist = dist(e.x, e.y, p.x, p.y);
+            if (holdDist > 18) {
+              moveWithCollision(f, e, Math.cos(angle) * (holdDist - 15), Math.sin(angle) * (holdDist - 15), radius);
+            }
+            if (e.atkCd <= 0) {
+              e.atkCd = 1.25;
+              damagePlayer(e.dmg, e.name + ' Grapple');
+              if (game.mode !== 'play') return;
+            }
+          }
+          break;
+        }
+        if (!p.grabbedBy && p.buff?.id !== 'phase' && p.dashTime <= 0 &&
+            visible && d < 22) {
+          e.grabbing = true;
+          e.shieldUp = false;
+          e.vx = 0;
+          e.vy = 0;
+          e.atkCd = 0.85;
+          p.grabbedBy = e;
+          p.vx = 0;
+          p.vy = 0;
+          p.dashTime = 0;
+          SFX.grab();
+          game.shake = Math.max(game.shake, 4.5);
+          floatText(p.x, p.y - 22, 'SEIZED! SLAY HIM!', '#ff6b6b');
+          toast('SEIZED BY ' + e.name.toUpperCase(), 'You cannot move—slay him to break free!');
+          speed = 0;
+          break;
+        }
         if ((e.stateT -= dt) <= 0) {
           e.shieldUp = !e.shieldUp;
           e.stateT = e.shieldUp ? 1.5 : 2.3;
@@ -1192,6 +1252,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       }
     }
 
+    if (e.grabbing) return;
     if (e.ai === 'thief' && e.state === 'flee') return;
     if (p.buff?.id === 'phase' || dist(e.x, e.y, p.x, p.y) >= e.size * 0.45 + 7 ||
         !hasLineOfSight(f, e.x, e.y, p.x, p.y)) return;
@@ -1249,6 +1310,10 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
 
   function updateEnemies(dt) {
     const f = game.curFloor;
+    const p = game.player;
+    if (p?.grabbedBy && (p.grabbedBy.hp <= 0 || !f.enemies.includes(p.grabbedBy))) {
+      p.grabbedBy = null;
+    }
     for (let i = f.enemies.length - 1; i >= 0; i--) {
       const e = f.enemies[i];
       if (e.hp <= 0) {
@@ -1278,6 +1343,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       if (e.freezeT > 0) continue;
       chaseEnemy(e, dt);
       if (game.mode !== 'play') return;
+      if (e.grabbing) continue;
       for (let j = 0; j < i; j++) {
         const other = f.enemies[j];
         if (other.hp <= 0) continue;
@@ -1369,6 +1435,11 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
               particles(p.x, p.y, '#9edff5', 10, 80);
               floatText(p.x, p.y - 22, 'FROZEN!', '#7ef2ff');
             }
+          }
+          if (damaged && shot.kind === 'bolt') {
+            p.glitchTimer = Math.max(p.glitchTimer || 0, 2.2);
+            SFX.glitch();
+            floatText(p.x, p.y - 22, 'VISION GLITCH!', '#ff5ce1');
           }
         }
         particles(x, y, shot.color, 7, 80);

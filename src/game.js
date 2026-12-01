@@ -1,16 +1,16 @@
-import { SFX } from './audio.js?v=14';
-import { createCombat } from './combat.js?v=14';
+import { SFX } from './audio.js?v=15';
+import { createCombat } from './combat.js?v=15';
 import {
   WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL, CROWN_MESSAGES,
-  activeWeapon, dashCooldown, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
-} from './content.js?v=14';
-import { bindInputs } from './input.js?v=14';
-import { createRenderer } from './render.js?v=14';
-import { buildAllSprites } from './sprites.js?v=14';
-import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=14';
+  rollPotionColors, rollScrollQuest, activeWeapon, dashCooldown, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
+} from './content.js?v=15';
+import { bindInputs } from './input.js?v=15';
+import { createRenderer } from './render.js?v=15';
+import { buildAllSprites } from './sprites.js?v=15';
+import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=15';
 import {
   createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth, resolveWallStuck, isPointOnIce, updateFloorIce
-} from './world.js?v=14';
+} from './world.js?v=15';
 
 const ui = Object.fromEntries([
   'gameCanvas', 'hud', 'touchControls', 'titleOverlay', 'endOverlay',
@@ -28,6 +28,7 @@ const game = {
   toastTimer: 0, horrorFlicker: 0, nextInteraction: 0,
   floors: [], curFloor: null, player: null,
   camX: 0, camY: 0,
+  potionColors: rollPotionColors(), scrollQuest: rollScrollQuest(),
   crownTributeLevel: 0,
   floatingTexts: [], particles: [], slashes: [], beams: [], projectiles: [],
   puddles: [], hexes: [], iceBursts: [], vines: [], explosions: [], mines: [], spawners: [], horrorEyes: []
@@ -47,7 +48,7 @@ const BASE_HP = 12;
 const BASE_SPEED = 108;
 const PLAYER_RADIUS = 6.2;
 const TREASURE_BOUNTY = 5000;
-const EQUIPMENT_KINDS = new Set(['weapon', 'gear', 'shoes', 'lamp', 'crown', 'reliquary']);
+const EQUIPMENT_KINDS = new Set(['weapon', 'gear', 'shoes', 'lamp', 'crown', 'scroll', 'reliquary']);
 
 function createPlayer() {
   return {
@@ -56,7 +57,7 @@ function createPlayer() {
     weapons: ['sword', null], activeSlot: 0,
     itemLevels: { sword: 1 },
     atkCd: 0, dashCd: 0, dashTime: 0, dashVx: 0, dashVy: 0,
-    invuln: 0, stun: 0, freezeTimer: 0, slowTimer: 0,
+    invuln: 0, stun: 0, freezeTimer: 0, glitchTimer: 0, grabbedBy: null, slowTimer: 0,
     lampLevel: 1, crownLevel: 0, crownShowTimer: 0, headgear: null, shoes: null, poisonTimer: 0, heat: 0, instability: 0,
     coltAmmo: WEAPONS.colt.maxAmmo, reloadTimer: 0,
     buff: null, catOrbAngle: 0, walkAnim: 0, swingAnim: 0
@@ -118,8 +119,11 @@ function positionPlayer(position) {
 
 function enterFloor(depth, ascending) {
   const p = game.player;
+  if (p.grabbedBy) p.grabbedBy.grabbing = false;
+  p.grabbedBy = null;
+  p.glitchTimer = 0;
   game.maxDepth = Math.max(game.maxDepth, depth);
-  game.floors[depth] ??= depth === 0 ? createTavernFloor() : generateDungeonFloor(depth, p);
+  game.floors[depth] ??= depth === 0 ? createTavernFloor() : generateDungeonFloor(depth, p, game.scrollQuest?.targetFloor);
   const f = game.curFloor = game.floors[depth];
   for (const group of ['projectiles', 'puddles', 'hexes', 'iceBursts', 'vines', 'explosions', 'mines', 'slashes', 'beams', 'spawners', 'particles', 'floatingTexts', 'horrorEyes']) {
     game[group].length = 0;
@@ -169,7 +173,12 @@ function finishRun(victory, killer) {
   const vitality = game.player.hp * 50;
   const crownLv = game.player.crownLevel || 0;
   const crownBonus = crownLv ? (crownLv >= MAX_ITEM_LEVEL ? 2500 : crownLv * 350) : 0;
-  if (victory) game.coins += TREASURE_BOUNTY + vitality + crownBonus;
+  let scrollBonus = 0;
+  if (victory && game.scrollQuest?.found && !game.scrollQuest.delivered) {
+    game.scrollQuest.delivered = true;
+    scrollBonus = game.scrollQuest.reward;
+  }
+  if (victory) game.coins += TREASURE_BOUNTY + vitality + crownBonus + scrollBonus;
   if (game.coins > game.highScore) {
     game.highScore = game.coins;
     saveHighScore(game.highScore);
@@ -193,7 +202,8 @@ function finishRun(victory, killer) {
   ui.endKills.textContent = game.kills;
   ui.endNote.textContent = victory
     ? 'Reliquary bounty +' + TREASURE_BOUNTY.toLocaleString('en') + ' coins • Vitality +' + vitality + ' coins' +
-      (crownBonus ? ' • Crown bonus +' + crownBonus.toLocaleString('en') + ' coins' : '')
+      (crownBonus ? ' • Crown bonus +' + crownBonus.toLocaleString('en') + ' coins' : '') +
+      (scrollBonus ? ' • ' + game.scrollQuest.itemName + ' +' + scrollBonus.toLocaleString('en') + ' coins' : '')
     : 'Your final score is the ' + game.coins + ' coins clutched in your pockets at death.';
   ui.endOverlay.classList.remove('hidden');
   ui.btnPlayAgain.focus({ preventScroll: true });
@@ -205,7 +215,7 @@ function startNewRun() {
   input.reset();
   Object.assign(game, {
     mode: 'play', time: 0, hitStop: 0, shake: 0, maxDepth: 0, escapeMode: false,
-    coins: 0, kills: 0, crownTributeLevel: 0, floors: [], player: createPlayer()
+    coins: 0, kills: 0, crownTributeLevel: 0, potionColors: rollPotionColors(), scrollQuest: rollScrollQuest(), floors: [], player: createPlayer()
   });
   ui.titleOverlay.classList.add('hidden');
   ui.endOverlay.classList.add('hidden');
@@ -259,6 +269,8 @@ function findInteraction() {
       label = p.crownLevel < MAX_ITEM_LEVEL
         ? 'Claim ' + tierName('CROWN', p.crownLevel + 1)
         : 'Salvage ' + tierName('CROWN', MAX_ITEM_LEVEL) + ' +150g';
+    } else if (pickup.kind === 'scroll') {
+      label = 'Take ' + (pickup.name || game.scrollQuest?.itemName || 'Ancient Scroll');
     } else if (pickup.kind === 'reliquary') {
       label = 'Take the Clockwork Astral Reliquary';
     }
@@ -270,6 +282,15 @@ function findInteraction() {
       ? 'Speak with Vampire Merchant'
       : 'Blood Bargain: Pay ' + f.merchant.offer.cost + ' HP for ' + f.merchant.offer.name;
     consider('merchant', f.merchant, 38, mLabel);
+  }
+  if (f.scholar && game.scrollQuest) {
+    const q = game.scrollQuest;
+    const sLabel = q.delivered
+      ? 'Speak with the Archivist'
+      : q.found
+        ? 'Deliver ' + q.itemName + ' (+' + q.reward + 'g)'
+        : 'Talk to the Archivist';
+    consider('scholar', f.scholar, 38, sLabel);
   }
   for (const cat of f.cats) {
     if (cat.petCd <= 0) consider('cat', cat, 26, 'Pet ' + cat.name);
@@ -432,6 +453,16 @@ function usePickup(pickup) {
       floatText(p.x, p.y - 18, title + '!', color);
       toast(title, CROWN_MESSAGES[p.crownLevel - 1]);
     }
+  } else if (pickup.kind === 'scroll') {
+    f.pickups.splice(index, 1);
+    if (game.scrollQuest) game.scrollQuest.found = true;
+    SFX.unlock();
+    spawnParticles(p.x, p.y, '#6be8ff', 18, 110);
+    floatText(p.x, p.y - 18, 'FOUND RELIC!', '#6be8ff');
+    const q = game.scrollQuest;
+    toast((q?.itemName || pickup.name || 'Ancient Scroll').toUpperCase(),
+      q ? 'Bring this back to the Archivist in the Tavern for ' + q.reward + ' coins!' : 'An ancient relic from the catacomb.');
+    game.toastTimer = 4.5;
   } else if (pickup.kind === 'reliquary') {
     f.pickups.splice(index, 1);
     game.escapeMode = true;
@@ -505,24 +536,64 @@ function interact() {
     }
     refreshHud();
     updatePrompt();
+  } else if (interaction.type === 'scholar') {
+    const q = game.scrollQuest;
+    if (!q || q.delivered) {
+      SFX.pickup();
+      toast('ARCHIVIST', '"Ah, the ' + (q?.itemName || 'tome') + '! Fascinating margins. Safe travels below."');
+      game.toastTimer = 4.2;
+    } else if (q.found) {
+      q.delivered = true;
+      game.coins += q.reward;
+      SFX.victory();
+      spawnParticles(p.x, p.y, '#ffd84d', 24, 130);
+      floatText(p.x, p.y - 20, '+' + q.reward + 'g!', '#ffd84d');
+      toast('ARCHIVIST REWARD: +' + q.reward + ' COINS', '"You actually found the ' + q.itemName + '! Take every coin I promised!"');
+      game.toastTimer = 4.8;
+      refreshHud();
+      updatePrompt();
+    } else {
+      SFX.pickup();
+      toast('ARCHIVIST', '"Bring me the ' + q.itemName + '—hidden in a chest between Floor -4 and -8—and I will pay you ' + q.reward + ' coins!"');
+      game.toastTimer = 5.2;
+    }
   } else if (interaction.type === 'cat') {
     petCat(interaction.ref);
     updatePrompt();
   } else if (interaction.type === 'pickup') usePickup(interaction.ref);
 }
 
-function applyMagicBonus() {
-  const bonus = pick(MAGIC_BONUSES);
+function applyMagicBonus(bonusId = null) {
+  const bonus = (bonusId && MAGIC_BONUSES.find(b => b.id === bonusId)) || pick(MAGIC_BONUSES);
   const p = game.player;
+  const color = game.potionColors?.[bonus.id]?.body || bonus.color;
+
+  if (bonus.instant) {
+    const before = p.hp;
+    if (bonus.healFull) p.hp = p.maxHp;
+    else p.hp = Math.min(p.maxHp, p.hp + (bonus.heal || 2));
+    const healed = Math.ceil(p.hp - before);
+    SFX.pickup();
+    spawnParticles(p.x, p.y, color, 16, 110);
+    floatText(p.x, p.y - 16, healed > 0 ? '+' + healed + ' HP' : 'FULL HP!', '#59ff88');
+    toast(bonus.name, bonus.desc);
+    refreshHud();
+    return;
+  }
+
   const durMult = p.headgear === 'hat' && itemLevel(p, 'hat') >= 4 ? 1.35 : 1;
   const dur = bonus.dur * durMult;
   p.buff = { ...bonus, dur, timer: dur };
+  if (bonus.id === 'phase' && p.grabbedBy) {
+    p.grabbedBy.grabbing = false;
+    p.grabbedBy = null;
+  }
   if (bonus.horror) {
     SFX.horror();
     game.horrorFlicker = 0.8;
   } else SFX.pickup();
   toast(bonus.name, bonus.desc);
-  spawnParticles(p.x, p.y, bonus.color, 18, 120);
+  spawnParticles(p.x, p.y, color, 18, 120);
   refreshHud();
 }
 
@@ -538,6 +609,7 @@ function updatePlayer(dt) {
   p.invuln = Math.max(0, p.invuln - dt);
   p.stun = Math.max(0, p.stun - dt);
   p.freezeTimer = Math.max(0, p.freezeTimer - dt);
+  p.glitchTimer = Math.max(0, (p.glitchTimer || 0) - dt);
   p.slowTimer = Math.max(0, p.slowTimer - dt);
   if (p.poisonTimer > 0) {
     p.poisonTimer = Math.max(0, p.poisonTimer - dt);
@@ -578,7 +650,10 @@ function updatePlayer(dt) {
     }
   }
 
-  const { x, y } = input.movement();
+  const rawMove = input.movement();
+  const drunk = p.buff?.id === 'drunk';
+  const x = drunk ? -rawMove.x : rawMove.x;
+  const y = drunk ? -rawMove.y : rawMove.y;
   const moving = Math.hypot(x, y) > 0.08;
   if (moving && p.dashTime <= 0 && p.stun <= 0 && p.freezeTimer <= 0) {
     p.fx = x;
@@ -590,7 +665,7 @@ function updatePlayer(dt) {
   const rollerLv = p.shoes === 'rollers' ? itemLevel(p, 'rollers') : 0;
   const onIce = p.shoes !== 'hazmat' && rollerLv < 5 && isPointOnIce(f, p.x, p.y);
   const hasRollers = p.shoes === 'rollers';
-  if (p.freezeTimer > 0) {
+  if (p.freezeTimer > 0 || p.grabbedBy) {
     p.vx = 0;
     p.vy = 0;
     p.dashTime = 0;
@@ -747,12 +822,18 @@ function updatePickups(dt) {
 
     const d = dist(p.x, p.y, item.x, item.y);
     if (d >= magnet || !hasLineOfSight(f, p.x, p.y, item.x, item.y)) continue;
-    if (item.kind === 'coin' || item.kind === 'gem') {
+    if (item.kind === 'coin' || item.kind === 'gem' || item.kind === 'diamond') {
       if (d < 13) {
-        const gained = Math.max(1, Math.round(item.val * goldMultiplier(p)));
+        const gained = item.kind === 'diamond' ? item.val : Math.max(1, Math.round(item.val * goldMultiplier(p)));
         game.coins += gained;
-        SFX.coin();
-        floatText(item.x, item.y - 8, '+' + gained, '#ffd452');
+        if (item.kind === 'diamond') {
+          SFX.unlock();
+          spawnParticles(item.x, item.y, '#7ef2ff', 14, 95);
+          floatText(item.x, item.y - 12, 'DIAMOND +' + gained + '!', '#7ef2ff');
+        } else {
+          SFX.coin();
+          floatText(item.x, item.y - 8, '+' + gained, '#ffd452');
+        }
         f.pickups.splice(i, 1);
         refreshHud();
       } else {
@@ -768,7 +849,7 @@ function updatePickups(dt) {
       refreshHud();
     } else if (item.kind === 'vial' && d < 15) {
       f.pickups.splice(i, 1);
-      applyMagicBonus();
+      applyMagicBonus(item.bonusId);
     }
   }
 }

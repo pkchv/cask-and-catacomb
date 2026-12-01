@@ -1,13 +1,15 @@
-import { activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL } from './content.js?v=14';
-import { SPRITES } from './sprites.js?v=14';
-import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=14';
-import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=14';
+import { activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL } from './content.js?v=15';
+import { SPRITES } from './sprites.js?v=15';
+import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=15';
+import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=15';
 
 export function createRenderer(canvas) {
   const viewport = canvas.parentElement;
   const ctx = canvas.getContext('2d');
   const lightCanvas = document.createElement('canvas');
   const light = lightCanvas.getContext('2d');
+  const glitchCanvas = document.createElement('canvas');
+  const glitchCtx = glitchCanvas.getContext('2d');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const flashCache = new Map();
   function getFlashSprite(name) {
@@ -23,6 +25,34 @@ export function createRenderer(canvas) {
     g.fillStyle = '#ffffff';
     g.fillRect(0, 0, c.width, c.height);
     flashCache.set(name, c);
+    return c;
+  }
+
+  const vialSpriteCache = new Map();
+  function getVialSprite(pal) {
+    if (!pal) return SPRITES.vial;
+    const key = pal.body;
+    let cached = vialSpriteCache.get(key);
+    if (cached) return cached;
+    const c = document.createElement('canvas');
+    c.width = 16;
+    c.height = 11;
+    const g = c.getContext('2d');
+    const map = { o: '#140e21', b: '#a86e3b', w: '#e6f5ff', p: pal.body, c: pal.hi, d: pal.dark };
+    const rows = [
+      '......oooo......', '.....obbbbo.....', '......owwo......', '.....owppwo.....',
+      '....owppcpwo....', '...owppccppwo...', '...owppppdpwo...', '....owppddwo....',
+      '.....oooooo.....'
+    ];
+    rows.forEach((row, y) => {
+      for (let x = 0; x < 16; x++) {
+        const col = map[row[x]];
+        if (!col) continue;
+        g.fillStyle = col;
+        g.fillRect(x, y, 1, 1);
+      }
+    });
+    vialSpriteCache.set(key, c);
     return c;
   }
 
@@ -140,6 +170,9 @@ export function createRenderer(canvas) {
     ctx.imageSmoothingEnabled = false;
     lightCanvas.width = Math.max(1, Math.round(width * 0.25));
     lightCanvas.height = Math.max(1, Math.round(height * 0.25));
+    glitchCanvas.width = Math.max(1, Math.round(width * 0.5));
+    glitchCanvas.height = Math.max(1, Math.round(height * 0.5));
+    glitchCtx.imageSmoothingEnabled = true;
     zoom = clamp(Math.min(width, height) / 240, 1.35, 2.75);
   }
 
@@ -372,7 +405,7 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawPickups(pickups, time) {
+  function drawPickups(pickups, time, potionColors) {
     for (const item of pickups) {
       const { x, y } = item;
       const bobbedY = y + Math.sin(item.bob || 0) * 2;
@@ -386,8 +419,19 @@ export function createRenderer(canvas) {
           rect('#ff3b5c', x - 2, bobbedY + 2, 4, 2);
           rect('#ff9eb0', x - 3, bobbedY - 2, 2, 2);
           break;
-        case 'vial':
-          drawSprite('vial', x, bobbedY, 16, 11);
+        case 'vial': {
+          const pal = item.bonusId ? potionColors?.[item.bonusId] : null;
+          const vs = getVialSprite(pal);
+          ctx.drawImage(vs, Math.floor(x - 8), Math.floor(bobbedY - 5.5), 16, 11);
+          break;
+        }
+        case 'diamond':
+          circle('rgba(110, 238, 255, 0.28)', x, y + 1, 9 + Math.sin(time * 7 + x) * 1.5);
+          drawSprite('diamond', x, bobbedY, 16, 10);
+          break;
+        case 'scroll':
+          circle('rgba(107, 232, 255, 0.32)', x, y + 1, 11 + Math.sin(time * 5) * 2);
+          drawSprite('scroll_quest', x, bobbedY);
           break;
         case 'lamp':
           drawSprite('item_lamp', x, bobbedY);
@@ -423,6 +467,16 @@ export function createRenderer(canvas) {
       rect('#3b101c', floor.merchant.x - 10, floor.merchant.y + 3, 20, 7);
       outline('#9c243e', floor.merchant.x - 10, floor.merchant.y + 3, 20, 7);
       drawSprite('merchant_vampire', floor.merchant.x, floor.merchant.y);
+    }
+    if (floor.scholar) {
+      rect('#182436', floor.scholar.x - 10, floor.scholar.y + 3, 20, 7);
+      outline('#5282ad', floor.scholar.x - 10, floor.scholar.y + 3, 20, 7);
+      drawSprite('scholar', floor.scholar.x, floor.scholar.y);
+      if (game.scrollQuest && !game.scrollQuest.delivered) {
+        const qy = floor.scholar.y - 13 + Math.sin(time * 5) * 1.2;
+        if (game.scrollQuest.found) drawSprite('scroll_quest', floor.scholar.x, qy, 10, 10);
+        else rect('#ffd84d', floor.scholar.x - 1, qy - 2, 2, 5);
+      }
     }
     for (const cat of floor.cats) {
       const bob = cat.vx || cat.vy ? Math.sin(time * 12) * 1.2 : 0;
@@ -521,6 +575,25 @@ export function createRenderer(canvas) {
       }
     }
 
+    if (p.grabbedBy && p.grabbedBy.hp > 0) {
+      ctx.save();
+      ctx.strokeStyle = '#cad4e6';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(p.grabbedBy.x, p.grabbedBy.y - 2);
+      ctx.lineTo(p.x, p.y - 2);
+      ctx.moveTo(p.grabbedBy.x, p.grabbedBy.y + 3);
+      ctx.lineTo(p.x, p.y + 3);
+      ctx.stroke();
+      outline('#ff4d5a', p.x - 9, p.y - 9, 18, 18);
+      ctx.restore();
+    }
+    if (p.buff?.id === 'drunk') {
+      const bx = p.x + Math.sin(time * 7) * 6;
+      const by = p.y - 14 - ((time * 14) % 8);
+      rect('#ffba52', Math.floor(bx), Math.floor(by), 2, 2);
+      rect('#ffe699', Math.floor(p.x - Math.cos(time * 6) * 5), Math.floor(p.y - 16), 2, 2);
+    }
     if (p.buff?.id === 'berserk') circle('#ff5a1e47', p.x, p.y, 13 + Math.sin(time * 16) * 2);
     if (p.buff?.id === 'catward') {
       const x = p.x + Math.cos(p.catOrbAngle) * 28, y = p.y + Math.sin(p.catOrbAngle) * 28;
@@ -771,6 +844,7 @@ export function createRenderer(canvas) {
     let darkness = floor.depth === 0 ? 0.24 : Math.min(0.88, 0.56 + floor.depth * 0.036);
     if (p.buff?.id === 'eclipse' && !hasFlame) darkness = 0.95;
     if (flicker && !hasFlame) darkness = Math.min(0.95, darkness + 0.16);
+    if (p.buff?.id === 'nightvision') darkness = 0.08;
     const red = 34 + (reducedMotion.matches ? 0 : Math.floor(Math.sin(time * 7) * 18));
 
     light.globalCompositeOperation = 'source-over';
@@ -792,6 +866,7 @@ export function createRenderer(canvas) {
     if (p.buff?.id === 'eclipse') lamp = 46 + p.lampLevel * 5;
     if (flicker) lamp *= 0.62;
     if (hasFlame) lamp = Math.max(lamp, 112 + p.lampLevel * 18 + (activeWeapon(p).lampBonus || 0));
+    if (p.buff?.id === 'nightvision') lamp = Math.max(lamp, 340);
     if (!reducedMotion.matches) lamp += Math.sin(time * 13) * 2.5;
     glow(p.x, p.y, lamp);
     for (const torch of floor.torches) glow(torch.x, torch.y, (floor.depth === 0 ? 110 : 58) + Math.sin(time * 11 + torch.x) * 3, 0.85);
@@ -865,6 +940,53 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
+  function drawGlitchEffect(game) {
+    const t = game.player?.glitchTimer || 0;
+    if (t <= 0) return;
+    const intensity = clamp(t / 2.2, 0, 1);
+
+    if (reducedMotion.matches) {
+      rect('rgba(130, 42, 165, ' + (0.22 * intensity) + ')', 0, 0, width, height);
+      return;
+    }
+
+    const gw = glitchCanvas.width, gh = glitchCanvas.height;
+    glitchCtx.clearRect(0, 0, gw, gh);
+    glitchCtx.drawImage(canvas, 0, 0, gw, gh);
+
+    ctx.save();
+    // Soft half-res offset blur / venom double-vision
+    ctx.imageSmoothingEnabled = true;
+    const dx = Math.sin(game.time * 22) * 5 * intensity;
+    const dy = Math.cos(game.time * 17) * 3 * intensity;
+    ctx.globalAlpha = 0.48 * intensity;
+    ctx.drawImage(glitchCanvas, 0, 0, gw, gh, dx, dy, width, height);
+
+    // Horizontal glitch tear slices
+    const slices = 7;
+    for (let i = 0; i < slices; i++) {
+      const sy = Math.floor(((i + 0.15) / slices) * gh);
+      const sh = Math.max(2, Math.floor((gh / slices) * 0.55));
+      const shift = Math.sin(game.time * 36 + i * 2.9) * 18 * intensity;
+      ctx.globalAlpha = 0.62 * intensity;
+      ctx.drawImage(
+        glitchCanvas,
+        0, sy, gw, sh,
+        shift, (sy / gh) * height, width, (sh / gh) * height
+      );
+    }
+
+    // Venom-chromatic cyan & magenta scan-tint bands
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = 0.14 * intensity;
+    rect('#2df5ff', 0, 0, width, height);
+    ctx.globalAlpha = 0.12 * intensity;
+    const bandY = Math.floor(((Math.sin(game.time * 19) * 0.5 + 0.5) * height));
+    rect('#ff38c7', 0, bandY - 14, width, 28);
+    rect('#9eff4a', 0, height - bandY - 8, width, 16);
+    ctx.restore();
+  }
+
   function draw(game) {
     if (!width || !height) return;
     const f = game.curFloor;
@@ -881,13 +1003,16 @@ export function createRenderer(canvas) {
     ctx.translate(-camX, -camY);
     drawTiles(f, game.time, game.escapeMode, camX, camY);
     drawScenery(game);
-    drawPickups(f.pickups, game.time);
+    drawPickups(f.pickups, game.time, game.potionColors);
     drawActors(game);
     drawEffects(game);
     ctx.restore();
 
     drawLighting(game, wx => x + (wx - camX) * zoom, wy => y + (wy - camY) * zoom);
-    if (game.mode === 'play') drawCompass(game);
+    if (game.mode === 'play') {
+      drawCompass(game);
+      drawGlitchEffect(game);
+    }
   }
 
   resize();
