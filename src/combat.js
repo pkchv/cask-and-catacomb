@@ -1,10 +1,10 @@
-import { SFX } from './audio.js?v=7';
-import { activeWeapon, dashCooldown, dashSpeed, hasSlowImmunity, itemLevel, playerLuck } from './content.js?v=7';
-import { TILE, clamp, dist, rand, randInt } from './util.js?v=7';
+import { SFX } from './audio.js?v=8';
+import { activeWeapon, dashCooldown, dashSpeed, hasSlowImmunity, itemLevel, playerLuck } from './content.js?v=8';
+import { TILE, clamp, dist, rand, randInt } from './util.js?v=8';
 import {
   collidesWorld, getNavigation, hasLineOfSight, isPointSolid, makeEnemy, moveWithCollision,
   nearestWalkablePoint, spawnLootAt, tileIndex, tilePoint, updateFloorClearance
-} from './world.js?v=7';
+} from './world.js?v=8';
 
 const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -108,7 +108,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
     const roll = Math.random();
     if (roll < 0.13) f.pickups.push({ kind: 'heart', x, y, bob: 0 });
     else if (roll < 0.21) f.pickups.push({ kind: 'vial', x, y, bob: 0 });
-    else if (roll < 0.27 + playerLuck(p) * 0.65) spawnLootAt(f.pickups, x, y, f.depth, p, true);
+    else if (roll < 0.27 + playerLuck(p) * 0.32) spawnLootAt(f.pickups, x, y, f.depth, p, true);
 
     checkClearance();
     refreshHud();
@@ -685,11 +685,11 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
         const grip = Math.min(1, dt * 2.2);
         e.vx += (targetVx - e.vx) * grip;
         e.vy += (targetVy - e.vy) * grip;
-        hit = moveWithCollision(f, e, e.vx * dt, e.vy * dt, radius);
-        if (hit) {
-          e.vx *= 0.25;
-          e.vy *= 0.25;
-        }
+        const prevX = e.x, prevY = e.y;
+        const wantDx = e.vx * dt, wantDy = e.vy * dt;
+        hit = moveWithCollision(f, e, wantDx, wantDy, radius);
+        if (Math.abs(wantDx) > 0.01 && Math.abs((e.x - prevX) - wantDx) > 0.05) e.vx = 0;
+        if (Math.abs(wantDy) > 0.01 && Math.abs((e.y - prevY) - wantDy) > 0.05) e.vy = 0;
       } else {
         e.vx = Math.cos(heading) * speed;
         e.vy = Math.sin(heading) * speed;

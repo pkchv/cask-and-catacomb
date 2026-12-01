@@ -1,16 +1,16 @@
-import { SFX } from './audio.js?v=7';
-import { createCombat } from './combat.js?v=7';
+import { SFX } from './audio.js?v=8';
+import { createCombat } from './combat.js?v=8';
 import {
   WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL,
-  activeWeapon, dashCooldown, getWeaponStats, goldMultiplier, itemLevel
-} from './content.js?v=7';
-import { bindInputs } from './input.js?v=7';
-import { createRenderer } from './render.js?v=7';
-import { buildAllSprites } from './sprites.js?v=7';
-import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=7';
+  activeWeapon, dashCooldown, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
+} from './content.js?v=8';
+import { bindInputs } from './input.js?v=8';
+import { createRenderer } from './render.js?v=8';
+import { buildAllSprites } from './sprites.js?v=8';
+import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=8';
 import {
-  createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth
-} from './world.js?v=7';
+  createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth, resolveWallStuck
+} from './world.js?v=8';
 
 const ui = Object.fromEntries([
   'gameCanvas', 'hud', 'touchControls', 'titleOverlay', 'endOverlay',
@@ -225,22 +225,22 @@ function findInteraction() {
       const w = WEAPONS[pickup.weaponId];
       const owned = p.weapons.includes(pickup.weaponId);
       const lvl = itemLevel(p, pickup.weaponId);
-      if (owned) label = lvl < MAX_ITEM_LEVEL ? 'Upgrade ' + w.name + ' to Lv.' + (lvl + 1) : 'Salvage ' + w.name + ' (MAX) +35g';
-      else label = 'Equip ' + w.name + (lvl > 1 ? ' LV.' + lvl : '');
+      if (owned) label = lvl < MAX_ITEM_LEVEL ? 'Upgrade to ' + tierName(w.name, lvl + 1) : 'Salvage ' + tierName(w.name, lvl) + ' +35g';
+      else label = 'Equip ' + tierName(w.name, lvl);
     } else if (pickup.kind === 'gear') {
       const g = HEADGEAR[pickup.gearId];
       const owned = p.headgear === pickup.gearId;
       const lvl = itemLevel(p, pickup.gearId);
-      if (owned) label = lvl < MAX_ITEM_LEVEL ? 'Upgrade ' + g.name + ' to Lv.' + (lvl + 1) : 'Salvage ' + g.name + ' (MAX) +35g';
-      else label = 'Wear ' + g.name + (lvl > 1 ? ' LV.' + lvl : '');
+      if (owned) label = lvl < MAX_ITEM_LEVEL ? 'Upgrade to ' + tierName(g.name, lvl + 1) : 'Salvage ' + tierName(g.name, lvl) + ' +35g';
+      else label = 'Wear ' + tierName(g.name, lvl);
     } else if (pickup.kind === 'shoes') {
       const s = SHOES[pickup.shoeId];
       const owned = p.shoes === pickup.shoeId;
       const lvl = itemLevel(p, pickup.shoeId);
-      if (owned) label = lvl < MAX_ITEM_LEVEL ? 'Upgrade ' + s.name + ' to Lv.' + (lvl + 1) : 'Salvage ' + s.name + ' (MAX) +35g';
-      else label = 'Wear ' + s.name + (lvl > 1 ? ' LV.' + lvl : '');
+      if (owned) label = lvl < MAX_ITEM_LEVEL ? 'Upgrade to ' + tierName(s.name, lvl + 1) : 'Salvage ' + tierName(s.name, lvl) + ' +35g';
+      else label = 'Wear ' + tierName(s.name, lvl);
     } else if (pickup.kind === 'lamp') {
-      label = p.lampLevel < MAX_ITEM_LEVEL ? 'Upgrade Brass Lamp to Lv.' + (p.lampLevel + 1) : 'Salvage Brass Lamp (MAX) +35g';
+      label = p.lampLevel < MAX_ITEM_LEVEL ? 'Upgrade to ' + tierName('BRASS LAMP', p.lampLevel + 1) : 'Salvage ' + tierName('BRASS LAMP', p.lampLevel) + ' +35g';
     } else if (pickup.kind === 'reliquary') {
       label = 'Take the Clockwork Astral Reliquary';
     }
@@ -287,7 +287,8 @@ function swapWeapon() {
   }
   p.activeSlot = 1 - p.activeSlot;
   SFX.pickup();
-  floatText(p.x, p.y - 18, activeWeapon(p).name, '#ffe38f');
+  const w = activeWeapon(p);
+  floatText(p.x, p.y - 18, tierName(w.name, w.level), tierColor(w.level) || '#ffe38f');
   refreshHud();
 }
 
@@ -297,18 +298,20 @@ function upgradeOwnedItem(p, id, def, f, index) {
   if (cur >= MAX_ITEM_LEVEL) {
     game.coins += 35;
     SFX.coin();
-    floatText(p.x, p.y - 16, 'MAX +35g', '#ffd452');
-    toast(def.name + ' MAXED', 'Salvaged duplicate for +35 gold.');
+    floatText(p.x, p.y - 16, 'LEGENDARY +35g', '#ffd452');
+    toast(tierName(def.name, cur), 'Already Legendary! Salvaged duplicate for +35 gold.');
     return;
   }
   const next = cur + 1;
   p.itemLevels[id] = next;
   syncMaxHp(p);
   if (id === 'colt') p.coltAmmo = getWeaponStats(p, 'colt').maxAmmo;
+  const upgradedName = tierName(def.name, next);
+  const color = tierColor(next) || '#ffd859';
   SFX.unlock();
-  spawnParticles(p.x, p.y, '#ffd859', 14, 95);
-  floatText(p.x, p.y - 18, def.name + ' LV.' + next + '!', '#ffd859');
-  toast('UPGRADED: ' + def.name + ' LV.' + next, def.upgrades[next - 2]);
+  spawnParticles(p.x, p.y, color, 16, 100);
+  floatText(p.x, p.y - 18, upgradedName + '!', color);
+  toast(upgradedName, def.upgrades[next - 2]);
 }
 
 function usePickup(pickup) {
@@ -337,7 +340,7 @@ function usePickup(pickup) {
       if (w.id === 'colt') p.coltAmmo = getWeaponStats(p, 'colt').maxAmmo;
       SFX.pickup();
       const lvl = itemLevel(p, w.id);
-      toast('EQUIPPED: ' + w.name + (lvl > 1 ? ' LV.' + lvl : ''), w.desc);
+      toast('EQUIPPED: ' + tierName(w.name, lvl), w.desc);
     }
   } else if (pickup.kind === 'gear') {
     const gear = HEADGEAR[pickup.gearId];
@@ -351,7 +354,7 @@ function usePickup(pickup) {
       else f.pickups.splice(index, 1);
       SFX.pickup();
       const lvl = itemLevel(p, gear.id);
-      toast('WORE: ' + gear.name + (lvl > 1 ? ' LV.' + lvl : ''), gear.desc);
+      toast('WORE: ' + tierName(gear.name, lvl), gear.desc);
     }
   } else if (pickup.kind === 'shoes') {
     const shoe = SHOES[pickup.shoeId];
@@ -366,19 +369,23 @@ function usePickup(pickup) {
       else f.pickups.splice(index, 1);
       SFX.pickup();
       const lvl = itemLevel(p, shoe.id);
-      toast('WORE: ' + shoe.name + (lvl > 1 ? ' LV.' + lvl : ''), shoe.desc);
+      toast('WORE: ' + tierName(shoe.name, lvl), shoe.desc);
     }
   } else if (pickup.kind === 'lamp') {
     f.pickups.splice(index, 1);
     if (p.lampLevel >= MAX_ITEM_LEVEL) {
       game.coins += 35;
       SFX.coin();
-      floatText(p.x, p.y - 16, 'MAX +35g', '#ffd452');
-      toast('BRASS LAMP MAXED', 'Salvaged spare lamp for +35 gold.');
+      floatText(p.x, p.y - 16, 'LEGENDARY +35g', '#ffd452');
+      toast('LEGENDARY BRASS LAMP', 'Already Legendary! Salvaged spare lamp for +35 gold.');
     } else {
       p.lampLevel++;
+      const lampTitle = tierName('BRASS LAMP', p.lampLevel);
+      const color = tierColor(p.lampLevel) || '#ffd859';
       SFX.unlock();
-      toast('BRASS LAMP LV.' + p.lampLevel, 'A wider glow against the abyss.');
+      spawnParticles(p.x, p.y, color, 14, 95);
+      floatText(p.x, p.y - 18, lampTitle + '!', color);
+      toast(lampTitle, 'A wider glow against the abyss.');
     }
   } else if (pickup.kind === 'reliquary') {
     f.pickups.splice(index, 1);
@@ -442,6 +449,11 @@ function applyMagicBonus() {
 
 function updatePlayer(dt) {
   const f = game.curFloor, p = game.player;
+  if (resolveWallStuck(f, p, PLAYER_RADIUS)) {
+    p.vx = 0;
+    p.vy = 0;
+    p.dashTime = 0;
+  }
   p.atkCd = Math.max(0, p.atkCd - dt);
   p.dashCd = Math.max(0, p.dashCd - dt);
   p.invuln = Math.max(0, p.invuln - dt);
@@ -538,11 +550,11 @@ function updatePlayer(dt) {
       const curSpeed = Math.hypot(p.vx, p.vy);
       if (curSpeed > 4) {
         p.walkAnim += dt * curSpeed / 12;
-        const hit = moveWithCollision(f, p, p.vx * dt, p.vy * dt, PLAYER_RADIUS);
-        if (hit) {
-          p.vx *= 0.3;
-          p.vy *= 0.3;
-        }
+        const prevX = p.x, prevY = p.y;
+        const wantDx = p.vx * dt, wantDy = p.vy * dt;
+        moveWithCollision(f, p, wantDx, wantDy, PLAYER_RADIUS);
+        if (Math.abs(wantDx) > 0.01 && Math.abs((p.x - prevX) - wantDx) > 0.05) p.vx = 0;
+        if (Math.abs(wantDy) > 0.01 && Math.abs((p.y - prevY) - wantDy) > 0.05) p.vy = 0;
       }
     } else if (moving) {
       p.vx = targetVx;
@@ -553,6 +565,12 @@ function updatePlayer(dt) {
       p.vx = 0;
       p.vy = 0;
     }
+  }
+
+  if (resolveWallStuck(f, p, PLAYER_RADIUS)) {
+    p.vx = 0;
+    p.vy = 0;
+    p.dashTime = 0;
   }
 
   game.camX += (p.x - game.camX) * Math.min(1, dt * 10);
@@ -687,12 +705,19 @@ function refreshHud() {
   else ui.floorSub.textContent = f.stairsOpen ? 'STAIRS UNSEALED' : 'WARDENS LEFT · ' + f.initialFoes;
 
   const w = activeWeapon(p);
-  ui.weaponNameHud.textContent = w.name + (w.level > 1 ? ' LV.' + w.level : '');
-  ui.lampPill.textContent = 'LAMP ' + p.lampLevel;
+  ui.weaponNameHud.textContent = tierName(w.name, w.level);
+  ui.weaponNameHud.style.color = tierColor(w.level);
+
+  ui.lampPill.textContent = tierName('LAMP', p.lampLevel);
+  ui.lampPill.style.color = tierColor(p.lampLevel);
+
   const hLvl = p.headgear ? itemLevel(p, p.headgear) : 1;
-  ui.headPill.textContent = p.headgear ? HEADGEAR[p.headgear].name.split(' ').at(-1) + (hLvl > 1 ? ' ' + hLvl : '') : 'NO HAT';
+  ui.headPill.textContent = p.headgear ? tierName(HEADGEAR[p.headgear].name.split(' ').at(-1), hLvl) : 'NO HAT';
+  ui.headPill.style.color = p.headgear ? tierColor(hLvl) : '';
+
   const sLvl = p.shoes ? itemLevel(p, p.shoes) : 1;
-  ui.shoePill.textContent = p.shoes ? SHOES[p.shoes].short + (sLvl > 1 ? ' ' + sLvl : '') : 'NO SHOES';
+  ui.shoePill.textContent = p.shoes ? tierName(SHOES[p.shoes].short, sLvl) : 'NO SHOES';
+  ui.shoePill.style.color = p.shoes ? tierColor(sLvl) : '';
   ui.buffBanner.style.display = p.buff ? 'flex' : 'none';
   if (p.buff) ui.buffName.textContent = p.buff.name;
   updateMeters();

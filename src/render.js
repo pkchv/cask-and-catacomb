@@ -1,7 +1,7 @@
-import { activeWeapon, HEADGEAR, SHOES, WEAPONS } from './content.js?v=7';
-import { SPRITES } from './sprites.js?v=7';
-import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=7';
-import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=7';
+import { activeWeapon, HEADGEAR, SHOES, WEAPONS } from './content.js?v=8';
+import { SPRITES } from './sprites.js?v=8';
+import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=8';
+import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=8';
 
 export function createRenderer(canvas) {
   const viewport = canvas.parentElement;

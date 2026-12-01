@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createCombat } from '../src/combat.js?v=7';
+import { createCombat } from '../src/combat.js?v=8';
 import {
   T, collidesWorld, generateDungeonFloor, getNavigation, makeEnemy,
   tileIndex, updateFloorClearance
-} from '../src/world.js?v=7';
+} from '../src/world.js?v=8';
 
 test('every generated defender and exit is reachable', () => {
   const random = Math.random;
@@ -435,8 +435,8 @@ test('organic floor loot has one or two unobstructed drops and no fixed item int
 
 test('item upgrades persist through swapping, cap at Lv.4 and salvage duplicates', async () => {
   const {gameFixture} = await import('./game-fixture.mjs');
-  const {game,createPlayer,usePickup,updatePlayer,updatePickups,applyMagicBonus,renderer,input,elements} = await gameFixture();
-  const content = await import('../src/content.js?v=7');
+  const {game,createPlayer,usePickup,updatePlayer,updatePickups,applyMagicBonus,renderer,input,elements,refreshHud} = await gameFixture();
+  const content = await import('../src/content.js?v=8');
   game.mode = 'play'; game.player = createPlayer();
   const p = game.player;
   function pickup(kind, id) {
@@ -454,7 +454,7 @@ test('item upgrades persist through swapping, cap at Lv.4 and salvage duplicates
       for(let level=2;level<=4;level++) {
         pickup(kind,id);
         assert.equal(p.itemLevels[id],level,id);
-        assert(elements.get('toastDesc').textContent.includes('Lv.'+level));
+        assert(elements.get('toastDesc').textContent.includes(['Mystic:', 'Super:', 'Legendary:'][level-2]));
       }
       const before=game.coins;pickup(kind,id);
       assert.equal(p.itemLevels[id],4);
@@ -484,5 +484,99 @@ test('item upgrades persist through swapping, cap at Lv.4 and salvage duplicates
   assert(Math.abs(p.vx-108*2.25*1.14*8.5/60)<1e-8);
   game.slashes=[{weaponId:'ghostraffe',x:200,y:170,angle:0,range:150,life:0.11,maxLife:0.22}];
   p.weapons=['ghostraffe'];renderer.draw(game);
-  assert(elements.get('weaponNameHud').textContent.includes('LV.4'));
+  assert(elements.get('weaponNameHud').textContent.includes('LEGENDARY'));
+  assert.equal(elements.get('weaponNameHud').style.color,'#ffd84d');
+  p.itemLevels.ghostraffe=1;p.headgear=null;p.shoes=null;p.lampLevel=1;refreshHud();
+  assert.equal(elements.get('weaponNameHud').style.color,'');
+  assert.equal(elements.get('headPill').style.color,'');
+  // Rollers retain their full tangent velocity when their other axis hits a wall.
+  const floor=game.curFloor;
+  for(let y=1;y<floor.h-1;y++)floor.grid[y][7]=T.WALL;
+  p.shoes='rollers';p.x=161;p.y=150;p.vx=p.vy=100;
+  game.iceZones=[];
+  input.movement=()=>({x:Math.SQRT1_2,y:Math.SQRT1_2});
+  const expectedVy=100+(108*2.25*Math.SQRT1_2-100)*8.5/60;
+  updatePlayer(1/60);
+  assert.equal(p.vx,0);
+  assert(Math.abs(p.vy-expectedVy)<1e-8);
+  // Recover a previously embedded player and cancel the dash that caused it.
+  p.x=7.5*24;p.y=150;p.vx=200;p.vy=100;p.dashTime=0.1;
+  input.movement=()=>({x:0,y:0});
+  updatePlayer(1/60);
+  assert.equal(collidesWorld(floor,p.x,p.y,6.2),false);
+  assert.equal(p.vx,0);assert.equal(p.vy,0);assert.equal(p.dashTime,0);
+
+});
+
+test('wall recovery handles shallow clipping, deep embedding, and safe positions', async () => {
+  const {resolveWallStuck} = await import('../src/world.js?v=8');
+  const {game} = meleeFixture('sword');
+  const f = game.curFloor;
+  for(let y=1;y<f.h-1;y++) f.grid[y][7]=T.WALL;
+  const safe = {x:140,y:150};
+  assert.equal(resolveWallStuck(f,safe,6.2),false);
+  assert.deepEqual(safe,{x:140,y:150});
+  const shallow = {x:165,y:150};
+  assert.equal(resolveWallStuck(f,shallow,6.2),true);
+  assert.equal(collidesWorld(f,shallow.x,shallow.y,6.2),false);
+  assert(Math.hypot(shallow.x-165,shallow.y-150)<=16);
+  for(let y=3;y<=8;y++)for(let x=3;x<=9;x++)f.grid[y][x]=T.WALL;
+  const deep = {x:156,y:132};
+  assert.equal(resolveWallStuck(f,deep,6.2),true);
+  assert.equal(collidesWorld(f,deep.x,deep.y,6.2),false);
+});
+
+test('fast diagonal movement and icy enemies retain movement on the open axis', async () => {
+  const {moveWithCollision} = await import('../src/world.js?v=8');
+  const {player,enemy,game,combat} = meleeFixture('sword');
+  const f=game.curFloor;
+  for(let y=1;y<f.h-1;y++)f.grid[y][7]=T.WALL;
+  const mover={x:150,y:100};
+  assert.equal(moveWithCollision(f,mover,180,180,6.2),true);
+  assert.equal(collidesWorld(f,mover.x,mover.y,6.2),false);
+  assert(Math.abs(mover.y-280)<1e-8);
+  enemy.x=161;enemy.y=140;enemy.vx=100;enemy.vy=100;
+  player.x=160;player.y=230;
+  game.iceZones=[{x:160,y:150,r:56}];
+  const before=enemy.y;
+  combat.updateEnemies(1/60);
+  assert.equal(enemy.vx,0);
+  assert(enemy.vy>90);
+  assert(enemy.y-before>1.5);
+  assert.equal(collidesWorld(f,enemy.x,enemy.y,enemy.size*0.38),false);
+});
+
+test('tier labels and colors clamp correctly, and Ghostraffe keeps its nerfed base stats', async () => {
+  const {tierName,tierColor,getWeaponStats}=await import('../src/content.js?v=8');
+  assert.equal(tierName('SWORD',-4),'SWORD');
+  assert.equal(tierColor(1),'');
+  assert.equal(tierName('SWORD',2),'MYSTIC SWORD');
+  assert.equal(tierColor(2),'#7aefff');
+  assert.equal(tierName('SWORD',3),'SUPER SWORD');
+  assert.equal(tierColor(3),'#df8aff');
+  assert.equal(tierName('SWORD',10),'LEGENDARY SWORD');
+  assert.equal(tierColor(10),'#ffd84d');
+  const w=getWeaponStats({},'ghostraffe');
+  assert.equal(w.dmg,3.5);assert.equal(w.cooldown,0.51);assert.equal(w.phasing,true);
+});
+
+test('reduced resonance and luck thresholds do not force excess equipment drops', async () => {
+  const {spawnLootAt}=await import('../src/world.js?v=8');
+  const random=Math.random;
+  const player={weapons:['sword'],headgear:'hat',itemLevels:{hat:2},lampLevel:4};
+  function loot(sequence){
+    Math.random=()=>{assert(sequence.length);return sequence.shift();};
+    const drops=[];spawnLootAt(drops,100,100,2,player,true);return drops[0];
+  }
+  try {
+    assert.equal(loot([0.1,0.3,0.1,0]).weaponId,'sword');
+    assert.equal(loot([0.1,0.3,0.15,0.8,0.5]).kind,'shoes');
+    const drops=[];Math.random=()=>0.59;
+    spawnLootAt(drops,100,100,2,player);
+    assert.equal(drops[0].kind,'vial');
+    const {enemy,game,combat}=meleeFixture('sword');
+    Object.assign(game.player,player);Math.random=()=>0.36;
+    combat.damageEnemy(enemy,999);
+    assert(game.curFloor.pickups.every(p=>p.kind==='coin'||p.kind==='gem'));
+  } finally {Math.random=random;}
 });

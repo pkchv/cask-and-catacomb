@@ -1,5 +1,5 @@
-import { ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=7';
-import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=7';
+import { ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=8';
+import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=8';
 
 export const T = { WALL: 0, FLOOR: 1, PILLAR: 2, BAR: 3, FIRE: 4, DOWN: 5, UP: 6, BOARD: 7 };
 const WALKABLE = new Set([T.FLOOR, T.DOWN, T.UP]);
@@ -244,9 +244,9 @@ export function spawnLootAt(pickups, x, y, depth, playerOrHeadgear = null, force
   const luck = player ? playerLuck(player) : (playerOrHeadgear === 'hat' ? 0.11 : 0);
   const rareChance = 0.13 + luck + depth * 0.018;
   const roll = Math.random();
-  if (forceEquipment || roll < 0.56 + luck * 0.25) {
+  if (forceEquipment || roll < 0.56 + luck * 0.12) {
     const position = { x, y, bob: rand(0, 6) };
-    if (player && Math.random() < 0.22) {
+    if (player && Math.random() < 0.11) {
       const owned = [];
       for (const wid of (player.weapons || [])) {
         if (wid && itemLevel(player, wid) < MAX_ITEM_LEVEL) owned.push({ kind: 'weapon', weaponId: wid });
@@ -324,6 +324,26 @@ export function nearestWalkablePoint(floor, point, radius = 9) {
   return nearest;
 }
 
+export function resolveWallStuck(floor, entity, radius) {
+  if (!collidesWorld(floor, entity.x, entity.y, radius)) return false;
+  for (let r = 2; r <= 16; r += 2) {
+    for (let a = 0; a < 8; a++) {
+      const ang = a * Math.PI / 4;
+      const nx = entity.x + Math.cos(ang) * r;
+      const ny = entity.y + Math.sin(ang) * r;
+      if (!collidesWorld(floor, nx, ny, radius)) {
+        entity.x = nx;
+        entity.y = ny;
+        return true;
+      }
+    }
+  }
+  const safe = nearestWalkablePoint(floor, entity, radius);
+  entity.x = safe.x;
+  entity.y = safe.y;
+  return true;
+}
+
 export function updateFloorClearance(floor) {
   floor.initialFoes = floor.enemies.filter(enemy => enemy.isInitial && enemy.hp > 0).length;
   const opened = floor.depth > 0 && floor.depth < FINAL_DEPTH && !floor.stairsOpen && floor.initialFoes === 0;
@@ -333,7 +353,7 @@ export function updateFloorClearance(floor) {
 
 export function moveWithCollision(floor, entity, dx, dy, radius) {
   let hitWall = false;
-  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / (TILE / 2)));
+  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 4));
   for (let i = 0; i < steps; i++) {
     const x = entity.x + dx / steps;
     if (dx && collidesWorld(floor, x, entity.y, radius)) hitWall = true;

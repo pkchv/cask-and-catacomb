@@ -1,11 +1,29 @@
 export const MAX_ITEM_LEVEL = 4;
 
+export const ITEM_TIERS = [
+  { prefix: '', color: '' },
+  { prefix: 'MYSTIC', color: '#7aefff' },
+  { prefix: 'SUPER', color: '#df8aff' },
+  { prefix: 'LEGENDARY', color: '#ffd84d' }
+];
+
+export function tierName(name, level = 1) {
+  const idx = Math.max(0, Math.min(ITEM_TIERS.length - 1, level - 1));
+  const prefix = ITEM_TIERS[idx].prefix;
+  return prefix ? prefix + ' ' + name : name;
+}
+
+export function tierColor(level = 1) {
+  const idx = Math.max(0, Math.min(ITEM_TIERS.length - 1, level - 1));
+  return ITEM_TIERS[idx].color;
+}
+
 export const WEAPONS = {
   sword: {
     id: 'sword', name: 'IRON SWORD', type: 'melee',
     dmg: 3.5, range: 36, arc: 1.85, cooldown: 0.28, knock: 145,
     color: '#e6edf5', sprite: 'wpn_sword', desc: 'Reliable wide steel slash.',
-    upgrades: ['Lv.2: 15% faster swings.', 'Lv.3: +8 reach and wider cleave arc.', 'Lv.4: +1.5 damage and +12% crit chance.']
+    upgrades: ['Mystic: 15% faster swings.', 'Super: +8 reach and wider cleave arc.', 'Legendary: +1.5 damage and +12% crit chance.']
   },
   icehammer: {
     id: 'icehammer', name: 'ICE HAMMER', type: 'melee', minFloor: 2,
@@ -13,41 +31,41 @@ export const WEAPONS = {
     freeze: 10, freezeRange: 64, iceDuration: 20, iceRadius: 56,
     color: '#7ef2ff', sprite: 'wpn_icehammer', sound: 'iceHammer',
     desc: 'Crushing glacial slam. Freezes nearby foes for 10s and creates an ice rink for 20s.',
-    upgrades: ['Lv.2: +4s freeze duration and +14 freeze range.', 'Lv.3: +16 ice rink radius and +10s rink duration.', 'Lv.4: 16% faster slams and +2 damage.']
+    upgrades: ['Mystic: +4s freeze duration and +14 freeze range.', 'Super: +16 ice rink radius and +10s rink duration.', 'Legendary: 16% faster slams and +2 damage.']
   },
   mudmud: {
     id: 'mudmud', name: 'MUD MUD SAHUR', type: 'melee', minFloor: 1,
     dmg: 7.5, range: 40, arc: 1.9, cooldown: 0.39, knock: 180, mudSlow: 10, mudSlowFactor: 0.5,
     color: '#a8764c', sprite: 'wpn_mudmud', sound: 'hammer',
     desc: 'Heavy earthen club. Surviving foes slow to 50% speed for 10s (does not stack).',
-    upgrades: ['Lv.2: +2 damage and heavier knockback.', 'Lv.3: Slow deepens to 35% speed for 14s.', 'Lv.4: 18% faster swings and +10% move speed while drawn.']
+    upgrades: ['Mystic: +2 damage and heavier knockback.', 'Super: Slow deepens to 35% speed for 14s.', 'Legendary: 18% faster swings and +10% move speed while drawn.']
   },
   vampire: {
     id: 'vampire', name: 'VAMPIRE BLADE', type: 'melee', minFloor: 3,
     dmg: 4.5, range: 40, arc: 1.95, cooldown: 0.27, knock: 125, lifesteal: 1,
     color: '#e63956', sprite: 'wpn_vampire', sound: 'sword',
     desc: 'Crimson serrated blade. Restores 1 HP on every hit.',
-    upgrades: ['Lv.2: Restores 2 HP per hit.', 'Lv.3: +12% move speed and 15% faster dash recovery.', 'Lv.4: +1.5 damage and +15% crit chance.']
+    upgrades: ['Mystic: Restores 2 HP per hit.', 'Super: +12% move speed and 15% faster dash recovery.', 'Legendary: +1.5 damage and +15% crit chance.']
   },
   katana: {
     id: 'katana', name: 'KATANA', type: 'melee',
     dmg: 3.5, range: 40, arc: 2.15, cooldown: 0.14, knock: 100, crit: 0.35, dashStep: 11,
     color: '#c2f0ff', sprite: 'wpn_katana', desc: 'Lightning-fast crescent cut with a dash step.',
-    upgrades: ['Lv.2: 18% faster swings.', 'Lv.3: +14% movement speed while drawn.', 'Lv.4: +1 damage and longer dash-step.']
+    upgrades: ['Mystic: 18% faster swings.', 'Super: +14% movement speed while drawn.', 'Legendary: +1 damage and longer dash-step.']
   },
   flame: {
     id: 'flame', name: 'FLAME SWORD', type: 'melee',
     dmg: 5.5, range: 39, arc: 1.95, cooldown: 0.26, knock: 135, burn: 60,
     heatPerSwing: 26, color: '#ff8829', sprite: 'wpn_flame',
     desc: 'Ignites foes for 60s with rapid burn and always lights the dark. Rapid swings overheat!',
-    upgrades: ['Lv.2: Better heat control (-7 heat per swing).', 'Lv.3: +35 lamp radius and +1 damage.', 'Lv.4: +15% dash speed and +4 overheat nova damage.']
+    upgrades: ['Mystic: Better heat control (-7 heat per swing).', 'Super: +35 lamp radius and +1 damage.', 'Legendary: +15% dash speed and +4 overheat nova damage.']
   },
   ghostraffe: {
     id: 'ghostraffe', name: 'GHOSTRAFFE', type: 'melee', minFloor: 2, rare: true,
-    dmg: 5.5, range: 120, arc: 0.65, cooldown: 0.34, knock: 130, phasing: true,
+    dmg: 3.5, range: 120, arc: 0.65, cooldown: 0.51, knock: 130, phasing: true,
     color: '#e8d882', sprite: 'wpn_ghostraffe', sound: 'ghostraffe',
     desc: 'Rare spectral giraffe neck (3x katana reach) that chomps straight through walls.',
-    upgrades: ['Lv.2: +30 extra reach (150px through walls).', 'Lv.3: 18% faster chomp and +15% crit chance.', 'Lv.4: +2 damage and +15% dash speed.']
+    upgrades: ['Mystic: +30 extra reach (150px through walls).', 'Super: 18% faster chomp and +15% crit chance.', 'Legendary: +2 damage and +15% dash speed.']
   },
   crossbow: {
     id: 'crossbow', name: 'REPEATER', type: 'ranged', minFloor: 2,
@@ -55,7 +73,7 @@ export const WEAPONS = {
     shots: 3, spread: 0.17, projectile: 'bolt', sound: 'crossbow',
     color: '#d9c28e', sprite: 'wpn_crossbow',
     desc: 'Three iron bolts fan across a room. Each shot needs a moment to wind.',
-    upgrades: ['Lv.2: 18% faster winding between volleys.', 'Lv.3: Fires 4 bolts per volley.', 'Lv.4: Bolts pierce +1 foe and deal +1 damage.']
+    upgrades: ['Mystic: 18% faster winding between volleys.', 'Super: Fires 4 bolts per volley.', 'Legendary: Bolts pierce +1 foe and deal +1 damage.']
   },
   frost: {
     id: 'frost', name: 'RIME STAFF', type: 'ranged', minFloor: 3,
@@ -63,62 +81,62 @@ export const WEAPONS = {
     slow: 2.5, projectile: 'frost', sound: 'frost',
     color: '#9bbfc8', sprite: 'wpn_frost',
     desc: 'Piercing shards slow enemies for two and a half seconds.',
-    upgrades: ['Lv.2: Slow lasts 4.5s and +1 pierce.', 'Lv.3: 18% faster casts and swifter shards.', 'Lv.4: Fires twin frost shards per cast.']
+    upgrades: ['Mystic: Slow lasts 4.5s and +1 pierce.', 'Super: 18% faster casts and swifter shards.', 'Legendary: Fires twin frost shards per cast.']
   },
   bow: {
     id: 'bow', name: 'MAGIC ARROW', type: 'ranged',
     dmg: 3.5, speed: 340, cooldown: 0.36, pierce: 2, bounces: 1,
     color: '#5cf2ff', sprite: 'wpn_bow', sound: 'arrow', projectile: 'arrow',
     desc: 'Piercing arcane arrows ricochet off walls.',
-    upgrades: ['Lv.2: Arrows ricochet twice off walls.', 'Lv.3: 18% faster draw and +10% move speed while drawn.', 'Lv.4: +1 pierce and +1.5 damage.']
+    upgrades: ['Mystic: Arrows ricochet twice off walls.', 'Super: 18% faster draw and +10% move speed while drawn.', 'Legendary: +1 pierce and +1.5 damage.']
   },
   colt: {
     id: 'colt', name: 'STEAM COLT', type: 'gun',
     dmg: 6, speed: 440, cooldown: 0.26, maxAmmo: 6, reloadTime: 1.05, recoil: 6.5, sparkChance: 0.25,
     color: '#ffd65c', sprite: 'wpn_colt',
     desc: 'Six-shot brass revolver with heavy kick and wild sparks.',
-    upgrades: ['Lv.2: 8-shot cylinder and 25% faster reload.', 'Lv.3: 65% wild spark chance and half recoil.', 'Lv.4: +2 damage and piercing rounds.']
+    upgrades: ['Mystic: 8-shot cylinder and 25% faster reload.', 'Super: 65% wild spark chance and half recoil.', 'Legendary: +2 damage and piercing rounds.']
   },
   laser: {
     id: 'laser', name: 'STRAY LASER', type: 'laser', rare: true,
     dmg: 8.5, range: 215, cooldown: 0.22, instabilityPerShot: 24,
     color: '#3bf7ff', sprite: 'wpn_laser',
     desc: 'Piercing plasma beam. Keep an eye on its instability!',
-    upgrades: ['Lv.2: Stabilized core (-6 instability per shot).', 'Lv.3: +65 beam range and 15% faster fire rate.', 'Lv.4: +2.5 damage and +15% crit chance.']
+    upgrades: ['Mystic: Stabilized core (-6 instability per shot).', 'Super: +65 beam range and 15% faster fire rate.', 'Legendary: +2.5 damage and +15% crit chance.']
   }
 };
 
 export const HEADGEAR = {
   helmet: {
     id: 'helmet', name: 'IRON HELM', desc: '+4 Max HP and 25% armor.', sprite: 'gear_helmet',
-    upgrades: ['Lv.2: +2 more Max HP (+6 total).', 'Lv.3: Armor improves to 35% reduction.', 'Lv.4: +2 more Max HP (+8 total) and slow-curse immunity.']
+    upgrades: ['Mystic: +2 more Max HP (+6 total).', 'Super: Armor improves to 35% reduction.', 'Legendary: +2 more Max HP (+8 total) and slow-curse immunity.']
   },
   hood: {
     id: 'hood', name: 'ROGUE HOOD', desc: '+22% speed and faster dash recovery.', sprite: 'gear_hood',
-    upgrades: ['Lv.2: +20% dash speed.', 'Lv.3: +12% crit chance with all weapons.', 'Lv.4: 50% faster dash recovery and +30% total move speed.']
+    upgrades: ['Mystic: +20% dash speed.', 'Super: +12% crit chance with all weapons.', 'Legendary: 50% faster dash recovery and +30% total move speed.']
   },
   hat: {
     id: 'hat', name: 'WIZARD HAT', desc: 'Bigger coin magnet, more critical hits and better loot.', sprite: 'gear_hat',
-    upgrades: ['Lv.2: Higher rare loot luck and +20% gold value.', 'Lv.3: Magic buffs last 40% longer and wider magnet.', 'Lv.4: +25% total crit chance and 15% faster attacks.']
+    upgrades: ['Mystic: Higher rare loot luck and +20% gold value.', 'Super: Magic buffs last 40% longer and wider magnet.', 'Legendary: +25% total crit chance and 15% faster attacks.']
   }
 };
 
 export const SHOES = {
   hazmat: {
     id: 'hazmat', name: 'HAZMAT SHOES', short: 'HAZMAT', desc: 'Blocks toxic sludge poison and ice sliding.', sprite: 'shoe_hazmat',
-    upgrades: ['Lv.2: +12% movement speed.', 'Lv.3: +2 Max HP.', 'Lv.4: +20% dash speed and slow-curse immunity.']
+    upgrades: ['Mystic: +12% movement speed.', 'Super: +2 Max HP.', 'Legendary: +20% dash speed and slow-curse immunity.']
   },
   jordans: {
     id: 'jordans', name: 'JORDANS', short: 'JORDANS', desc: '+10% speed and dash distance is doubled.', sprite: 'shoe_jordans',
-    upgrades: ['Lv.2: +20% dash speed.', 'Lv.3: 20% faster dash recovery.', 'Lv.4: +20% total move speed and +10% crit chance.']
+    upgrades: ['Mystic: +20% dash speed.', 'Super: 20% faster dash recovery.', 'Legendary: +20% total move speed and +10% crit chance.']
   },
   rollers: {
     id: 'rollers', name: 'ROLLERS', short: 'ROLLERS', desc: 'Twice as fast with constant slight sliding.', sprite: 'shoe_rollers',
-    upgrades: ['Lv.2: Tighter bearing grip for sharper turns.', 'Lv.3: +20% dash speed and 12% faster attacks.', 'Lv.4: 2.25x speed and keeps roller grip on ice rinks.']
+    upgrades: ['Mystic: Tighter bearing grip for sharper turns.', 'Super: +20% dash speed and 12% faster attacks.', 'Legendary: 2.25x speed and keeps roller grip on ice rinks.']
   },
   nokia3310: {
     id: 'nokia3310', name: '3310s', short: '3310s', desc: 'Indestructible classics. +1 Max HP.', sprite: 'shoe_nokia3310',
-    upgrades: ['Lv.2: +2 more Max HP (+3 total).', 'Lv.3: +1 Max HP (+4 total) and longer invulnerability after hits.', 'Lv.4: +1 Max HP (+5 total), +15% loot luck and +15% gold.']
+    upgrades: ['Mystic: +2 more Max HP (+3 total).', 'Super: +1 Max HP (+4 total) and longer invulnerability after hits.', 'Legendary: +1 Max HP (+5 total), +15% loot luck and +15% gold.']
   }
 };
 
