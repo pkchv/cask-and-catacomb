@@ -1,5 +1,5 @@
-import { ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=9';
-import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=9';
+import { ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=10';
+import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=10';
 
 export const T = { WALL: 0, FLOOR: 1, PILLAR: 2, BAR: 3, FIRE: 4, DOWN: 5, UP: 6, BOARD: 7 };
 const WALKABLE = new Set([T.FLOOR, T.DOWN, T.UP]);
@@ -262,17 +262,32 @@ export function pickEnemyTypeForDepth(depth) {
 export function makeEnemy(type, { x, y }, depth, isInitial = false, isMini = false) {
   const def = ENEMY_TYPES[type];
   const scale = 1 + (depth - 1) * 0.09;
-  const hp = Math.max(2, Math.round(def.hp * scale * (isMini ? 0.45 : 1)));
+  let hp = Math.max(2, Math.round(def.hp * scale * (isMini ? 0.45 : 1)));
+  let spd = def.spd * (isMini ? 1.15 : 1) * (1 + (depth - 1) * 0.015);
+  let dmg = def.dmg;
+  let coins = isMini ? 4 : Math.round(def.coins * (1 + depth * 0.1));
+  let size = isMini ? 11 : def.size;
+  let wardenBuffs = null;
+  let name = isMini ? 'Mini Sludge' : def.name;
+  if (isInitial && !isMini) {
+    const pool = ['hp', 'dmg', 'spd'];
+    pool.splice(randInt(0, 2), 1);
+    wardenBuffs = pool;
+    if (wardenBuffs.includes('hp')) hp = Math.round(hp * 1.5);
+    if (wardenBuffs.includes('dmg')) dmg = Math.max(1, Math.round(dmg * 1.5));
+    if (wardenBuffs.includes('spd')) spd *= 1.5;
+    size = Math.round(size * 1.16);
+    coins = Math.round(coins * 1.35);
+    name = 'Warden ' + def.name;
+  }
   return {
-    type, name: isMini ? 'Mini Sludge' : def.name, sprite: def.sprite, ai: def.ai,
-    x, y, vx: 0, vy: 0, hp, maxHp: hp,
-    spd: def.spd * (isMini ? 1.15 : 1) * (1 + (depth - 1) * 0.015),
-    dmg: def.dmg,
-    coins: isMini ? 4 : Math.round(def.coins * (1 + depth * 0.1)),
-    size: isMini ? 11 : def.size,
-    isMini, isInitial,
+    type, name, sprite: def.sprite, ai: def.ai,
+    x, y, vx: 0, vy: 0, hp, maxHp: hp, spd, dmg, coins, size,
+    isMini, isInitial, wardenBuffs,
     facing: 1, state: 'idle', stateT: rand(0.4, 1.4), atkCd: rand(0.5, 1.3),
-    hurtFlash: 0, burnT: 0, burnTick: 0, slowT: 0, freezeT: 0, mudSlowT: 0, shieldUp: false, stolenCoins: 0,
+    hurtFlash: 0, burnT: 0, burnTick: 0, slowT: 0, freezeT: 0, mudSlowT: 0,
+    shieldUp: false, stolenCoins: 0, stolenItem: null,
+    mineCd: rand(1.4, 2.4), roamAngle: rand(0, Math.PI * 2), roamT: rand(0.8, 2.0),
     telegraphX: 0, telegraphY: 0, animT: rand(0, 10)
   };
 }
@@ -445,4 +460,35 @@ export function tileIndex(floor, point) {
 
 export function tilePoint(floor, index) {
   return center(index % floor.w, Math.floor(index / floor.w));
+}
+
+export function pickFleeHeading(floor, entity, player) {
+  const nav = getNavigation(floor, player);
+  const curIdx = tileIndex(floor, entity);
+  const cx = curIdx % floor.w;
+  const cy = Math.floor(curIdx / floor.w);
+  const curCost = nav.cost[curIdx];
+  let bestIdx = -1;
+  let bestScore = -Infinity;
+  for (const [dx, dy] of CARDINAL_STEPS) {
+    const nx = cx + dx, ny = cy + dy;
+    if (isTileSolid(floor, nx, ny)) continue;
+    const nIdx = nx + ny * floor.w;
+    const cost = nav.cost[nIdx];
+    if (cost < 0) continue;
+    const pt = tilePoint(floor, nIdx);
+    const score = cost * 30 + dist(pt.x, pt.y, player.x, player.y);
+    if (cost > curCost && score > bestScore) {
+      bestScore = score;
+      bestIdx = nIdx;
+    }
+  }
+  if (bestIdx >= 0) {
+    const target = tilePoint(floor, bestIdx);
+    const current = tilePoint(floor, curIdx);
+    if (current.y !== target.y && Math.abs(current.x - entity.x) > 2) target.y = current.y;
+    if (current.x !== target.x && Math.abs(current.y - entity.y) > 2) target.x = current.x;
+    return Math.atan2(target.y - entity.y, target.x - entity.x);
+  }
+  return Math.atan2(entity.y - player.y, entity.x - player.x);
 }

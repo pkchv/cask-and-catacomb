@@ -271,6 +271,15 @@ export function buildAllSprites() {
     'oggggbggggbggggo', 'oogggbbbbbbgggoo', '.ooggg....gggoo.', '..oggg....gggo..',
     '..oooo....oooo..'
   ]);
+  sprite('en_dynamiter', {
+    o: '#120c0a', h: '#4a3525', g: '#63d2ff', s: '#e8b992',
+    c: '#2e2629', r: '#d9322c', y: '#ffd84d', b: '#78502e', w: '#fff7c2'
+  }, [
+    '.....oooooo.....', '....ohhhhhho....', '...ohssssssho...', '...osggssggso...',
+    '...osssssssso...', '....oossssoo....', '..oooccccccooo..', '.oroccbccbcorwo.',
+    '.oroccbbbbccryo.', '..ooccccccccoo..', '...occrccrcco...', '...occ....cco...',
+    '...obb....bbo...', '...ooo....ooo...'
+  ]);
   sprite('en_warlock', { o: '#10081c', p: '#5d268c', d: '#1c0f2e', e: '#10081a', c: '#ff4af6', g: '#ffd147' }, [
     '.......oo.......', '......oppo......', '.....oppppo.....', '....oppppppo....',
     '..ooppppppppoo..', '...oddeeeeddo...', '...oddecceddo...', '....ooppppoo....',

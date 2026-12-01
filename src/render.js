@@ -1,7 +1,7 @@
-import { activeWeapon, HEADGEAR, SHOES, WEAPONS } from './content.js?v=9';
-import { SPRITES } from './sprites.js?v=9';
-import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=9';
-import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=9';
+import { activeWeapon, HEADGEAR, SHOES, WEAPONS } from './content.js?v=10';
+import { SPRITES } from './sprites.js?v=10';
+import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=10';
+import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=10';
 
 export function createRenderer(canvas) {
   const viewport = canvas.parentElement;
@@ -295,6 +295,22 @@ export function createRenderer(canvas) {
       ctx.stroke();
       circle('#ffbb66', hex.x, hex.y, 3 + progress * 9);
     }
+    for (const mine of (game.mines || [])) {
+      const armed = mine.armT <= 0;
+      const blink = Math.floor(time * (armed ? 10 : 4)) % 2 === 0;
+      if (armed) {
+        ctx.strokeStyle = blink ? 'rgba(255, 68, 68, 0.45)' : 'rgba(255, 168, 56, 0.22)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(mine.x, mine.y, mine.r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      circle('#1e1922', mine.x, mine.y, 5.5);
+      rect('#4a4352', mine.x - 4, mine.y - 3, 8, 6);
+      rect('#b8893c', mine.x - 5, mine.y - 1, 2, 2);
+      rect('#b8893c', mine.x + 3, mine.y - 1, 2, 2);
+      rect(armed ? (blink ? '#ff3344' : '#7a1622') : '#ffd84d', mine.x - 1.5, mine.y - 1.5, 3, 3);
+    }
     for (const prop of floor.props) {
       if (prop.hp > 0) drawSprite(prop.type, prop.x, prop.y);
     }
@@ -353,10 +369,30 @@ export function createRenderer(canvas) {
       shadow(cat.x, cat.y + 6, 6, 2.5);
       drawSprite(cat.sprite, cat.x, cat.y + bob);
     }
+    const WARDEN_COLORS = { hp: '#ff3b5c', dmg: '#ffb830', spd: '#3bf7ff' };
     for (const enemy of floor.enemies) {
       if (enemy.hp <= 0) continue;
       const s = enemy.size;
       shadow(enemy.x, enemy.y + s * 0.42, s * 0.45, s * 0.2);
+      if (enemy.isInitial && enemy.wardenBuffs?.length) {
+        const c1 = WARDEN_COLORS[enemy.wardenBuffs[0]] || '#ffb830';
+        const c2 = WARDEN_COLORS[enemy.wardenBuffs[1]] || '#ff3b5c';
+        const pulse = Math.sin(time * 6 + enemy.x * 0.05) * 1.5;
+        ctx.save();
+        ctx.globalAlpha = 0.22;
+        circle(c1, enemy.x, enemy.y + 1, s * 0.62 + pulse);
+        ctx.globalAlpha = 0.78;
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = c1;
+        ctx.beginPath();
+        ctx.arc(enemy.x, enemy.y + 1, s * 0.58 + pulse * 0.5, time * 2, time * 2 + Math.PI);
+        ctx.stroke();
+        ctx.strokeStyle = c2;
+        ctx.beginPath();
+        ctx.arc(enemy.x, enemy.y + 1, s * 0.58 + pulse * 0.5, time * 2 + Math.PI, time * 2 + Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
       if (enemy.type === 'lich') {
         const pulse = Math.sin(time * 7) * 2.5;
         circle('rgba(56, 246, 255, 0.16)', enemy.x, enemy.y, s * 0.72 + pulse);
@@ -442,7 +478,25 @@ export function createRenderer(canvas) {
         rect('#a8764c', enemy.x - 5, enemy.y + s / 2, 4, 2);
         rect('#a8764c', enemy.x + 2, enemy.y + s / 2, 3, 2);
       }
-      if (enemy.isInitial) rect('#b57a58', enemy.x - 1, enemy.y - s / 2 - 9, 2, 2);
+      if (enemy.isInitial) {
+        if (enemy.wardenBuffs?.length) {
+          const c1 = WARDEN_COLORS[enemy.wardenBuffs[0]] || '#ffb830';
+          const c2 = WARDEN_COLORS[enemy.wardenBuffs[1]] || '#ff3b5c';
+          rect('#0e0914', enemy.x - 5, enemy.y - s / 2 - 10, 10, 4);
+          rect(c1, enemy.x - 4, enemy.y - s / 2 - 9, 3, 2);
+          rect(c2, enemy.x + 1, enemy.y - s / 2 - 9, 3, 2);
+        } else rect('#b57a58', enemy.x - 1, enemy.y - s / 2 - 9, 2, 2);
+      }
+      if (enemy.stolenItem) {
+        const st = enemy.stolenItem;
+        const stSprite = st.kind === 'weapon' ? WEAPONS[st.id]?.sprite
+          : st.kind === 'gear' ? HEADGEAR[st.id]?.sprite : SHOES[st.id]?.sprite;
+        if (stSprite) {
+          const by = enemy.y - s / 2 - 15 + Math.sin(time * 9) * 1.5;
+          circle('rgba(255, 216, 77, 0.35)', enemy.x, by, 7);
+          drawSprite(stSprite, enemy.x, by, 11);
+        }
+      }
       if (enemy.state === 'stunned') {
         const spin = Math.cos(time * 8) * 9;
         rect('#ffe152', enemy.x - spin - 1.5, enemy.y - 14, 3, 3);
@@ -641,11 +695,11 @@ export function createRenderer(canvas) {
       light.drawImage(glowSprite, sx - r, sy - r, r * 2, r * 2);
     }
 
-    let lamp = 78 + p.lampLevel * 22;
+    let lamp = 72 + p.lampLevel * 18;
     if (floor.depth === 0) lamp = 180;
     if (p.buff?.id === 'eclipse') lamp = 46 + p.lampLevel * 5;
     if (flicker) lamp *= 0.62;
-    if (hasFlame) lamp = Math.max(lamp, 118 + p.lampLevel * 22 + (activeWeapon(p).lampBonus || 0));
+    if (hasFlame) lamp = Math.max(lamp, 112 + p.lampLevel * 18 + (activeWeapon(p).lampBonus || 0));
     if (!reducedMotion.matches) lamp += Math.sin(time * 13) * 2.5;
     glow(p.x, p.y, lamp);
     for (const torch of floor.torches) glow(torch.x, torch.y, (floor.depth === 0 ? 110 : 58) + Math.sin(time * 11 + torch.x) * 3, 0.85);

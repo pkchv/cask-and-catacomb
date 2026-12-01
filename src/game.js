@@ -1,23 +1,23 @@
-import { SFX } from './audio.js?v=9';
-import { createCombat } from './combat.js?v=9';
+import { SFX } from './audio.js?v=10';
+import { createCombat } from './combat.js?v=10';
 import {
   WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL,
   activeWeapon, dashCooldown, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
-} from './content.js?v=9';
-import { bindInputs } from './input.js?v=9';
-import { createRenderer } from './render.js?v=9';
-import { buildAllSprites } from './sprites.js?v=9';
-import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=9';
+} from './content.js?v=10';
+import { bindInputs } from './input.js?v=10';
+import { createRenderer } from './render.js?v=10';
+import { buildAllSprites } from './sprites.js?v=10';
+import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=10';
 import {
   createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth, resolveWallStuck
-} from './world.js?v=9';
+} from './world.js?v=10';
 
 const ui = Object.fromEntries([
   'gameCanvas', 'hud', 'touchControls', 'titleOverlay', 'endOverlay',
   'hpText', 'hpBarFill', 'floorBadge', 'floorTitle', 'floorSub',
   'coinText', 'bestText', 'titleBestScore', 'weaponNameHud', 'weaponMeterWrap',
   'weaponMeterFill', 'weaponAmmoText', 'lampPill', 'headPill', 'shoePill', 'buffBanner', 'buffName',
-  'buffFill', 'toastBanner', 'toastTitle', 'toastDesc', 'groundPrompt', 'btnInteract',
+  'buffFill', 'toastBanner', 'toastTitle', 'toastDesc', 'groundPrompt', 'btnInteract', 'btnAttack',
   'btnMute', 'dashCooldownOverlay', 'endTitle', 'endSubtitle', 'endScore', 'endBest',
   'endDepth', 'endKills', 'endNote', 'btnStartGame', 'btnPlayAgain'
 ].map(id => [id, document.getElementById(id)]));
@@ -29,11 +29,11 @@ const game = {
   floors: [], curFloor: null, player: null,
   camX: 0, camY: 0,
   floatingTexts: [], particles: [], slashes: [], beams: [], projectiles: [],
-  puddles: [], hexes: [], iceZones: [], explosions: [], spawners: [], horrorEyes: []
+  puddles: [], hexes: [], iceZones: [], explosions: [], mines: [], spawners: [], horrorEyes: []
 };
 
 const combat = createCombat(game, {
-  particles: spawnParticles, floatText, toast, refreshHud, gameOver: killer => finishRun(false, killer)
+  particles: spawnParticles, floatText, toast, refreshHud, syncMaxHp, gameOver: killer => finishRun(false, killer)
 });
 const input = bindInputs({
   playing: () => game.mode === 'play',
@@ -67,13 +67,16 @@ function syncMaxHp(p) {
   let bonus = 0;
   if (p.headgear === 'helmet') {
     const hl = itemLevel(p, 'helmet');
-    bonus += hl >= 4 ? 8 : hl >= 2 ? 6 : 4;
+    bonus += hl >= 6 ? 4 : hl >= 4 ? 3 : hl >= 2 ? 2 : 1;
+  }
+  if (p.shoes === 'hazmat') {
+    const sl = itemLevel(p, 'hazmat');
+    bonus += sl >= 6 ? 2 : sl >= 3 ? 1 : 0;
   }
   if (p.shoes === 'nokia3310') {
     const sl = itemLevel(p, 'nokia3310');
-    bonus += sl === 1 ? 1 : sl === 2 ? 3 : sl === 3 ? 4 : 5;
+    bonus += sl >= 5 ? 3 : sl >= 3 ? 2 : 1;
   }
-  if (p.shoes === 'hazmat' && itemLevel(p, 'hazmat') >= 3) bonus += 2;
   p.maxHp = BASE_HP + bonus;
   if (p.maxHp > prevMax) p.hp += (p.maxHp - prevMax);
   p.hp = Math.min(p.maxHp, p.hp);
@@ -117,7 +120,7 @@ function enterFloor(depth, ascending) {
   game.maxDepth = Math.max(game.maxDepth, depth);
   game.floors[depth] ??= depth === 0 ? createTavernFloor() : generateDungeonFloor(depth, p);
   const f = game.curFloor = game.floors[depth];
-  for (const group of ['projectiles', 'puddles', 'hexes', 'iceZones', 'explosions', 'slashes', 'beams', 'spawners', 'particles', 'floatingTexts', 'horrorEyes']) {
+  for (const group of ['projectiles', 'puddles', 'hexes', 'iceZones', 'explosions', 'mines', 'slashes', 'beams', 'spawners', 'particles', 'floatingTexts', 'horrorEyes']) {
     game[group].length = 0;
   }
   game.hitStop = 0;
@@ -471,7 +474,7 @@ function interact() {
 function applyMagicBonus() {
   const bonus = pick(MAGIC_BONUSES);
   const p = game.player;
-  const durMult = p.headgear === 'hat' && itemLevel(p, 'hat') >= 3 ? 1.4 : 1;
+  const durMult = p.headgear === 'hat' && itemLevel(p, 'hat') >= 4 ? 1.35 : 1;
   const dur = bonus.dur * durMult;
   p.buff = { ...bonus, dur, timer: dur };
   if (bonus.horror) {
@@ -539,11 +542,11 @@ function updatePlayer(dt) {
     p.fx = x;
     p.fy = y;
   }
-  if (input.attacking()) combat.attack();
+  if (input.attacking() && activeWeapon(p).level >= MAX_ITEM_LEVEL) combat.attack();
   if (game.mode !== 'play') return;
 
   const rollerLv = p.shoes === 'rollers' ? itemLevel(p, 'rollers') : 0;
-  const onIce = p.shoes !== 'hazmat' && rollerLv < 4 && game.iceZones.some(z => dist(p.x, p.y, z.x, z.y) < z.r);
+  const onIce = p.shoes !== 'hazmat' && rollerLv < 5 && game.iceZones.some(z => dist(p.x, p.y, z.x, z.y) < z.r);
   const hasRollers = p.shoes === 'rollers';
   if (p.dashTime > 0) {
     p.dashTime -= dt;
@@ -556,10 +559,22 @@ function updatePlayer(dt) {
     }
   } else if (p.stun <= 0) {
     let speed = BASE_SPEED;
-    if (p.headgear === 'hood') speed *= itemLevel(p, 'hood') >= 4 ? 1.3 : 1.22;
-    if (p.shoes === 'hazmat' && itemLevel(p, 'hazmat') >= 2) speed *= 1.12;
-    if (p.shoes === 'jordans') speed *= itemLevel(p, 'jordans') >= 4 ? 1.2 : 1.1;
-    if (p.shoes === 'rollers') speed *= rollerLv >= 4 ? 2.25 : 2.0;
+    if (p.headgear === 'hood') {
+      const hl = itemLevel(p, 'hood');
+      speed *= hl >= 6 ? 1.26 : hl >= 3 ? 1.18 : 1.14;
+    }
+    if (p.shoes === 'hazmat') {
+      const sl = itemLevel(p, 'hazmat');
+      if (sl >= 4) speed *= 1.12;
+      else if (sl >= 2) speed *= 1.06;
+    }
+    if (p.shoes === 'jordans') {
+      const sl = itemLevel(p, 'jordans');
+      speed *= sl >= 6 ? 1.20 : sl >= 5 ? 1.15 : 1.08;
+    }
+    if (p.shoes === 'rollers') {
+      speed *= rollerLv >= 6 ? 2.2 : rollerLv >= 5 ? 2.0 : rollerLv >= 3 ? 1.85 : 1.65;
+    }
     const activeWpn = activeWeapon(p);
     if (activeWpn.moveBonus) speed *= activeWpn.moveBonus;
     if (p.buff?.id === 'fast') speed *= 1.55;
@@ -669,7 +684,7 @@ function updateAmbience(dt) {
 
 function updatePickups(dt) {
   const f = game.curFloor, p = game.player;
-  const hatMagnet = p.headgear === 'hat' ? (itemLevel(p, 'hat') >= 3 ? 125 : 88) : 48;
+  const hatMagnet = p.headgear === 'hat' ? (itemLevel(p, 'hat') >= 4 ? 115 : 72) : 48;
   const magnet = hatMagnet + (p.buff?.id === 'catward' ? 40 : 0);
   for (let i = f.pickups.length - 1; i >= 0; i--) {
     const item = f.pickups[i];
@@ -726,6 +741,16 @@ function updateEffects(dt) {
   game.horrorEyes = game.horrorEyes.filter(eye => dist(p.x, p.y, eye.x, eye.y) >= 58);
 }
 
+const MAX_SKULL_SVG = '<svg class="skull-flame-svg" viewBox="0 0 32 32" aria-hidden="true">' +
+  '<path fill="#ff4d1a" d="M16 1c3 5 9 7 9 14 0 5-4 9-9 9s-9-4-9-9c0-5 4-8 6-11 0 3 2 4 3 4 0-3 0-5 0-7z"/>' +
+  '<path fill="#ffbe2e" d="M16 5c2 4 6 6 6 11 0 4-3 7-6 7s-6-3-6-7c0-4 3-6 4-8 0 2 1 3 2 3 0-2 0-4 0-6z"/>' +
+  '<path fill="#fff4d6" d="M10 15c0-3.5 2.7-6 6-6s6 2.5 6 6c0 2.3-1.2 4-2.5 4.8V23h-7v-3.2C11.2 19 10 17.3 10 15z"/>' +
+  '<rect fill="#14090d" x="12" y="14" width="2.8" height="2.8" rx="0.6"/>' +
+  '<rect fill="#14090d" x="17.2" y="14" width="2.8" height="2.8" rx="0.6"/>' +
+  '<rect fill="#14090d" x="15.2" y="17.5" width="1.6" height="1.8"/>' +
+  '<rect fill="#14090d" x="13.5" y="21" width="1.2" height="2"/><rect fill="#14090d" x="15.4" y="21" width="1.2" height="2"/><rect fill="#14090d" x="17.3" y="21" width="1.2" height="2"/>' +
+  '</svg><span class="auto-tag">AUTO</span>';
+
 function refreshHud() {
   const f = game.curFloor, p = game.player;
   ui.hpText.textContent = Math.ceil(p.hp) + '/' + p.maxHp;
@@ -743,6 +768,16 @@ function refreshHud() {
   const w = activeWeapon(p);
   ui.weaponNameHud.textContent = tierName(w.name, w.level);
   ui.weaponNameHud.style.color = tierColor(w.level);
+  const isMaxWeapon = w.level >= MAX_ITEM_LEVEL;
+  ui.weaponNameHud.parentElement?.classList.toggle('max-overdrive', isMaxWeapon);
+  if (ui.btnAttack) {
+    const wasMax = ui.btnAttack.classList.contains('max-overdrive');
+    if (isMaxWeapon !== wasMax) {
+      ui.btnAttack.classList.toggle('max-overdrive', isMaxWeapon);
+      if (isMaxWeapon) ui.btnAttack.innerHTML = MAX_SKULL_SVG;
+      else ui.btnAttack.textContent = 'STRIKE';
+    }
+  }
 
   ui.lampPill.textContent = tierName('LAMP', p.lampLevel);
   ui.lampPill.style.color = tierColor(p.lampLevel);
@@ -796,6 +831,8 @@ function update(dt) {
   combat.updateProjectiles(dt);
   if (game.mode !== 'play') return;
   combat.updateHexes(dt);
+  if (game.mode !== 'play') return;
+  combat.updateMines(dt);
   if (game.mode !== 'play') return;
 
   const p = game.player;
