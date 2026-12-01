@@ -1,7 +1,7 @@
-import { activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL } from './content.js?v=12';
-import { SPRITES } from './sprites.js?v=12';
-import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=12';
-import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=12';
+import { activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL } from './content.js?v=13';
+import { SPRITES } from './sprites.js?v=13';
+import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=13';
+import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=13';
 
 export function createRenderer(canvas) {
   const viewport = canvas.parentElement;
@@ -209,6 +209,38 @@ export function createRenderer(canvas) {
           if (hash === 0) rect('#5a785f29', x + 4, y + 5, 5, 3);
         }
 
+        if (floor.hasIce) {
+          const idx = ty * floor.w + tx;
+          const iceT = floor.iceTimers[idx];
+          if (iceT > 0) {
+            const style = floor.iceStyle[idx];
+            const melting = iceT < 2.2;
+            const spriteName = (style === 2 && !melting ? 'ice_deep' : 'ice_rime') + ((tx * 7 + ty * 13) & 1);
+            const fade = iceT < 1.5 ? clamp(iceT / 1.5, 0, 1) : 1;
+            if (fade < 1) ctx.globalAlpha = fade;
+            ctx.drawImage(SPRITES[spriteName], x, y);
+
+            // Harsh jagged pixel-art hoarfrost edge where frozen floor meets bare stone
+            const nOff = ty > 0 && floor.iceTimers[idx - floor.w] <= 0;
+            const sOff = ty < floor.h - 1 && floor.iceTimers[idx + floor.w] <= 0;
+            const wOff = tx > 0 && floor.iceTimers[idx - 1] <= 0;
+            const eOff = tx < floor.w - 1 && floor.iceTimers[idx + 1] <= 0;
+            if (nOff || sOff || wOff || eOff) {
+              ctx.fillStyle = '#7bb8cc';
+              if (nOff) { ctx.fillRect(x + 2, y, 6, 1); ctx.fillRect(x + 12, y, 8, 1); ctx.fillRect(x + 6, y + 1, 4, 1); }
+              if (sOff) { ctx.fillRect(x + 3, y + TILE - 1, 7, 1); ctx.fillRect(x + 14, y + TILE - 1, 7, 1); }
+              if (wOff) { ctx.fillRect(x, y + 3, 1, 6); ctx.fillRect(x, y + 13, 1, 7); }
+              if (eOff) { ctx.fillRect(x + TILE - 1, y + 4, 1, 7); ctx.fillRect(x + TILE - 1, y + 15, 1, 6); }
+            }
+            // Subtle dark-ice specular pixel glint
+            if (style === 2 && !melting && ((tx + ty) & 1) === 0 && Math.sin(time * 2.2 + tx * 1.9 + ty * 3.1) > 0.88) {
+              ctx.fillStyle = '#dff8ff';
+              ctx.fillRect(x + ((tx * 5 + 7) % 18) + 2, y + ((ty * 7 + 5) % 18) + 2, 1, 1);
+            }
+            if (fade < 1) ctx.globalAlpha = 1;
+          }
+        }
+
         switch (tile) {
           case T.PILLAR:
             rect(tavern ? '#52321e' : '#3a3447', x + 3, y + 2, TILE - 6, TILE - 4);
@@ -271,77 +303,17 @@ export function createRenderer(canvas) {
       rect('#ff7b24', torch.x - 2.5, torch.y - 4 + Math.sin(time * 16 + torch.x) * 0.5, 5, 5);
       rect('#fff08a', torch.x - 1, torch.y - 3, 2, 3);
     }
-    for (const zone of game.iceZones) {
-      const fade = clamp(zone.life / 2.2, 0, 1);
-      const age = (zone.maxLife || 20) - zone.life;
-      const seed = zone.seed || 1;
-      const pts = 10;
+    for (const burst of (game.iceBursts || [])) {
+      const t = 1 - burst.life / burst.maxLife;
+      const alpha = clamp(burst.life / burst.maxLife, 0, 1);
+      const rad = burst.r * (0.25 + t * 0.78);
       ctx.save();
-      ctx.beginPath();
-      for (let i = 0; i < pts; i++) {
-        const a = (i / pts) * Math.PI * 2 + seed;
-        const rad = zone.r * (0.86 + Math.sin(seed * 3.1 + i * 2.4) * 0.14);
-        const px = zone.x + Math.cos(a) * rad;
-        const py = zone.y + Math.sin(a) * rad * 0.88;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-      ctx.globalAlpha = 0.34 * fade;
-      ctx.fillStyle = '#256c91';
-      ctx.fill();
-      ctx.globalAlpha = 0.38 * fade;
-      ctx.fillStyle = '#73d8f5';
-      ctx.fill();
-      ctx.globalAlpha = 0.72 * fade;
-      ctx.strokeStyle = '#c8f6ff';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      // Glossy diagonal ice sheen bands
-      ctx.globalAlpha = 0.34 * fade;
-      ctx.fillStyle = '#e8fdff';
-      ctx.beginPath();
-      ctx.moveTo(zone.x - zone.r * 0.55, zone.y - zone.r * 0.15);
-      ctx.lineTo(zone.x - zone.r * 0.1, zone.y - zone.r * 0.52);
-      ctx.lineTo(zone.x + zone.r * 0.08, zone.y - zone.r * 0.44);
-      ctx.lineTo(zone.x - zone.r * 0.38, zone.y - zone.r * 0.05);
-      ctx.closePath();
-      ctx.fill();
-
-      // Radiating frost fracture cracks
-      ctx.globalAlpha = 0.55 * fade;
-      ctx.strokeStyle = '#e8fdff';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (let c = 0; c < 4; c++) {
-        const ca = seed + c * 1.57 + 0.3;
-        const mx = zone.x + Math.cos(ca) * zone.r * 0.35;
-        const my = zone.y + Math.sin(ca) * zone.r * 0.3;
-        ctx.moveTo(zone.x, zone.y);
-        ctx.lineTo(mx, my);
-        ctx.lineTo(mx + Math.cos(ca + 0.35) * zone.r * 0.32, my + Math.sin(ca + 0.35) * zone.r * 0.28);
-      }
-      ctx.stroke();
-
-      // Subtle frost crystal sparkles
-      for (let s = 0; s < 4; s++) {
-        const pulse = 0.4 + 0.6 * Math.abs(Math.sin(time * 2.6 + seed + s * 1.7));
-        const sx = zone.x + Math.cos(seed + s * 1.9) * zone.r * 0.52;
-        const sy = zone.y + Math.sin(seed + s * 2.3) * zone.r * 0.42;
-        ctx.globalAlpha = pulse * 0.8 * fade;
-        rect('#ffffff', Math.floor(sx), Math.floor(sy), 2, 2);
-      }
-
-      // Expanding slam frost shockwave during the first 0.32s
-      if (age < 0.32) {
-        const t = age / 0.32;
-        ctx.globalAlpha = (1 - t) * 0.85;
-        ctx.strokeStyle = '#e8fdff';
-        ctx.lineWidth = 2.5 * (1 - t) + 0.5;
-        ctx.beginPath();
-        ctx.arc(zone.x, zone.y, zone.r * (0.25 + t * 0.85), 0, Math.PI * 2);
-        ctx.stroke();
+      ctx.globalAlpha = alpha * 0.8;
+      for (let k = 0; k < 12; k++) {
+        const ang = k * (Math.PI * 2 / 12) + t * 0.4;
+        const bx = Math.floor(burst.x + Math.cos(ang) * rad);
+        const by = Math.floor(burst.y + Math.sin(ang) * rad);
+        rect(k % 2 ? '#e6fbff' : '#6ec2db', bx - 1, by - 1, 2, 2);
       }
       ctx.restore();
     }
@@ -517,35 +489,9 @@ export function createRenderer(canvas) {
       }
       if (enemy.freezeT > 0) {
         const blink = enemy.freezeT < 1.5 && Math.floor(time * 12) % 2 === 0;
-        const hw = s * 0.58, hh = s * 0.62;
         ctx.save();
-        ctx.translate(Math.floor(enemy.x), Math.floor(enemy.y));
-        ctx.beginPath();
-        ctx.moveTo(0, -hh - 3);
-        ctx.lineTo(hw + 1, -hh * 0.35);
-        ctx.lineTo(hw + 2, hh * 0.45);
-        ctx.lineTo(hw * 0.55, hh + 2);
-        ctx.lineTo(-hw * 0.55, hh + 2);
-        ctx.lineTo(-hw - 2, hh * 0.45);
-        ctx.lineTo(-hw - 1, -hh * 0.35);
-        ctx.closePath();
-        ctx.fillStyle = blink ? 'rgba(180, 245, 255, 0.25)' : 'rgba(92, 214, 255, 0.42)';
-        ctx.fill();
-        ctx.strokeStyle = '#d9fbff';
-        ctx.lineWidth = 1.25;
-        ctx.stroke();
-        // Diagonal ice specular highlight
-        ctx.fillStyle = 'rgba(240, 254, 255, 0.62)';
-        ctx.beginPath();
-        ctx.moveTo(-hw * 0.65, -hh * 0.2);
-        ctx.lineTo(-hw * 0.1, -hh * 0.85);
-        ctx.lineTo(hw * 0.2, -hh * 0.65);
-        ctx.lineTo(-hw * 0.35, hh * 0.05);
-        ctx.closePath();
-        ctx.fill();
-        // Base frost shards
-        rect('#9ef3ff', -hw - 2, hh - 1, 3, 3);
-        rect('#e8fdff', hw - 1, hh - 2, 3, 3);
+        ctx.globalAlpha = blink ? 0.45 : 0.92;
+        drawSprite('fx_ice_prison', enemy.x, enemy.y, s + 4, s + 4);
         ctx.restore();
       }
       if (enemy.mudSlowT > 0) {
@@ -611,6 +557,12 @@ export function createRenderer(canvas) {
     ctx.restore();
     if (game.escapeMode) drawSprite('reliquary', 0, -14 + Math.sin(time * 6) * 1.5, 10);
     ctx.restore();
+    if (p.freezeTimer > 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.92;
+      drawSprite('fx_ice_prison', p.x, p.y, 20, 20);
+      ctx.restore();
+    }
   }
 
   function drawEffects(game) {
@@ -778,6 +730,7 @@ export function createRenderer(canvas) {
     for (const torch of floor.torches) glow(torch.x, torch.y, (floor.depth === 0 ? 110 : 58) + Math.sin(time * 11 + torch.x) * 3, 0.85);
     for (const beam of game.beams) glow((beam.x1 + beam.x2) / 2, (beam.y1 + beam.y2) / 2, 95, 0.9);
     for (const exp of game.explosions) glow(exp.x, exp.y, exp.r * 1.8, clamp(exp.life / exp.maxLife, 0, 1));
+    for (const burst of (game.iceBursts || [])) glow(burst.x, burst.y, burst.r * 1.4, clamp(burst.life / burst.maxLife, 0, 1) * 0.7);
     for (const shot of game.projectiles) glow(shot.x, shot.y, shot.kind === 'voidOrb' ? 48 : 28, shot.kind === 'voidOrb' ? 0.85 : 0.65);
     for (const item of floor.pickups) {
       if (item.kind === 'reliquary') glow(item.x, item.y, 88, 0.95);

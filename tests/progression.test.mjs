@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createCombat } from '../src/combat.js?v=12';
+import { createCombat } from '../src/combat.js?v=13';
 import {
   T, collidesWorld, generateDungeonFloor, getNavigation, makeEnemy,
-  tileIndex, updateFloorClearance
-} from '../src/world.js?v=12';
+  tileIndex, updateFloorClearance, freezeFloorArea, isPointOnIce, updateFloorIce
+} from '../src/world.js?v=13';
 
 test('every generated defender and exit is reachable', () => {
   const random = Math.random;
@@ -104,7 +104,7 @@ function meleeFixture(weapon, enemyType = 'zombie') {
   };
   const game = {
     mode: 'play', player, curFloor: floor, coins: 0, kills: 0, shake: 0, hitStop: 0,
-    projectiles: [], slashes: [], beams: [], puddles: [], hexes: [], iceZones: []
+    projectiles: [], slashes: [], beams: [], puddles: [], hexes: [], iceBursts: []
   };
   const combat = createCombat(game, {
     particles() {}, floatText() {}, toast() {}, refreshHud() {}, gameOver() {}
@@ -126,9 +126,11 @@ test('ice hammer breaks shields, extinguishes burn, and freezes enemies solid', 
   assert.equal(enemy.freezeT, 7);
   assert.equal(nearby.freezeT, 7);
   assert.equal(enemy.burnT, 0);
-  assert.equal(game.iceZones.length, 1);
-  assert.equal(game.iceZones[0].life, 16);
-  assert.equal(game.iceZones[0].r, 50);
+  assert.equal(game.iceBursts.length, 1);
+  assert.equal(game.iceBursts[0].life, 0.28);
+  assert.equal(game.iceBursts[0].r, 50);
+  assert(isPointOnIce(game.curFloor, player.x + 18, player.y));
+  assert.equal(Math.max(...game.curFloor.iceTimers), 16);
 
   const frozen = [enemy, nearby].map(e => [e.x, e.y, e.animT]);
   for (let frame = 0; frame < 419; frame++) combat.updateEnemies(1 / 60);
@@ -211,7 +213,7 @@ test('burn damage skips hit flash and hit stop', () => {
   assert.equal(game.hitStop, 0);
 });
 
-test('ice hammer retains at most five seeded ice zones', () => {
+test('repeated ice hammer slams refresh bounded floor arrays without growing persistent zones', () => {
   const { player, game, combat } = meleeFixture('icehammer');
   game.curFloor.enemies.length = 0;
   for (let swing = 0; swing < 12; swing++) {
@@ -219,8 +221,12 @@ test('ice hammer retains at most five seeded ice zones', () => {
     game.hitStop = 0;
     combat.attack();
   }
-  assert.equal(game.iceZones.length, 5);
-  assert(game.iceZones.every(zone => Number.isFinite(zone.seed)));
+  assert.equal(game.curFloor.iceTimers.length, game.curFloor.w * game.curFloor.h);
+  assert.equal(game.curFloor.iceStyle.length, game.curFloor.iceTimers.length);
+  assert.equal(Math.max(...game.curFloor.iceTimers), 16);
+  assert.equal('iceZones' in game, false);
+  updateFloorIce(game.curFloor, 16);
+  assert.equal(game.curFloor.hasIce, false);
 });
 
 test('Jordans double dash duration and extend invulnerability', () => {
@@ -440,7 +446,7 @@ test('organic floor loot has one or two unobstructed drops and no fixed item int
 test('item upgrades persist through swapping, cap at Lv.6 and salvage duplicates', async () => {
   const {gameFixture} = await import('./game-fixture.mjs');
   const {game,createPlayer,usePickup,updatePlayer,updatePickups,applyMagicBonus,renderer,input,elements,refreshHud} = await gameFixture();
-  const content = await import('../src/content.js?v=12');
+  const content = await import('../src/content.js?v=13');
   game.mode = 'play'; game.player = createPlayer();
   const p = game.player;
   function pickup(kind, id) {
@@ -482,7 +488,7 @@ test('item upgrades persist through swapping, cap at Lv.6 and salvage duplicates
   p.shoes='nokia3310';p.x=200;p.y=170;game.curFloor.pickups=[{kind:'coin',val:100,x:p.x,y:p.y}];
   const coins=game.coins;updatePickups(1/60);assert.equal(game.coins,coins+130);
   p.headgear=null;p.shoes='rollers';p.buff=null;p.weapons=['katana'];p.activeSlot=0;
-  p.x=200;p.y=170;p.vx=p.vy=0;game.iceZones=[{x:200,y:170,r:56,life:20,maxLife:20}];
+  p.x=200;p.y=170;p.vx=p.vy=0;freezeFloorArea(game.curFloor,200,170,56,20);
   input.movement=()=>({x:1,y:0});
   updatePlayer(1/60);
   assert(Math.abs(p.vx-108*2.2*1.14*8.5/60)<1e-8);
@@ -497,7 +503,7 @@ test('item upgrades persist through swapping, cap at Lv.6 and salvage duplicates
   const floor=game.curFloor;
   for(let y=1;y<floor.h-1;y++)floor.grid[y][7]=T.WALL;
   p.shoes='rollers';p.x=161;p.y=150;p.vx=p.vy=100;
-  game.iceZones=[];
+  updateFloorIce(game.curFloor,100);
   input.movement=()=>({x:Math.SQRT1_2,y:Math.SQRT1_2});
   const expectedVy=100+(108*2.2*Math.SQRT1_2-100)*8.5/60;
   updatePlayer(1/60);
@@ -513,7 +519,7 @@ test('item upgrades persist through swapping, cap at Lv.6 and salvage duplicates
 });
 
 test('wall recovery handles shallow clipping, deep embedding, and safe positions', async () => {
-  const {resolveWallStuck} = await import('../src/world.js?v=12');
+  const {resolveWallStuck} = await import('../src/world.js?v=13');
   const {game} = meleeFixture('sword');
   const f = game.curFloor;
   for(let y=1;y<f.h-1;y++) f.grid[y][7]=T.WALL;
@@ -531,7 +537,7 @@ test('wall recovery handles shallow clipping, deep embedding, and safe positions
 });
 
 test('fast diagonal movement and icy enemies retain movement on the open axis', async () => {
-  const {moveWithCollision} = await import('../src/world.js?v=12');
+  const {moveWithCollision} = await import('../src/world.js?v=13');
   const {player,enemy,game,combat} = meleeFixture('sword');
   const f=game.curFloor;
   for(let y=1;y<f.h-1;y++)f.grid[y][7]=T.WALL;
@@ -541,7 +547,7 @@ test('fast diagonal movement and icy enemies retain movement on the open axis', 
   assert(Math.abs(mover.y-280)<1e-8);
   enemy.x=161;enemy.y=140;enemy.vx=100;enemy.vy=100;
   player.x=160;player.y=230;
-  game.iceZones=[{x:160,y:150,r:56}];
+  freezeFloorArea(f,160,150,56,20);
   const before=enemy.y;
   combat.updateEnemies(1/60);
   assert.equal(enemy.vx,0);
@@ -551,7 +557,7 @@ test('fast diagonal movement and icy enemies retain movement on the open axis', 
 });
 
 test('tier labels and colors clamp correctly, and Ghostraffe keeps its nerfed base stats', async () => {
-  const {tierName,tierColor,getWeaponStats}=await import('../src/content.js?v=12');
+  const {tierName,tierColor,getWeaponStats}=await import('../src/content.js?v=13');
   assert.equal(tierName('SWORD',-4),'SWORD');
   assert.equal(tierColor(1),'');
   assert.equal(tierName('SWORD',2),'TEMPERED SWORD');
@@ -565,7 +571,7 @@ test('tier labels and colors clamp correctly, and Ghostraffe keeps its nerfed ba
 });
 
 test('reduced resonance and luck thresholds do not force excess equipment drops', async () => {
-  const {spawnLootAt}=await import('../src/world.js?v=12');
+  const {spawnLootAt}=await import('../src/world.js?v=13');
   const random=Math.random;
   const player={weapons:['sword'],headgear:'hat',itemLevels:{hat:2},lampLevel:4};
   function loot(sequence){
@@ -609,7 +615,7 @@ test('Void Warlock orbs take exactly three separate swings while normal shots br
 });
 
 test('Tavern merchant rolls every offer class at its prescribed blood cost', async () => {
-  const {createTavernFloor}=await import('../src/world.js?v=12');
+  const {createTavernFloor}=await import('../src/world.js?v=13');
   const random=Math.random;
   const groups=[[0.1,4,4],[0.6,7,5],[0.85,3,8],[0.95,6,6]];
   const ids=new Set();
@@ -653,7 +659,7 @@ test('merchant refuses lethal pacts, sells once, upgrades duplicates and persist
 test('merchant delivers every reward kind and applies elixirs without leaving vial pickups', async () => {
   const {gameFixture}=await import('./game-fixture.mjs');
   const {game,createPlayer,interact,renderer}=await gameFixture();
-  const {makeEnemy}=await import('../src/world.js?v=12');
+  const {makeEnemy}=await import('../src/world.js?v=13');
   const offers=[['weapon','ghostraffe'],['gear','hood'],['shoes','hazmat'],['lamp','lamp'],['elixir','elixir']];
   for(const [kind,id] of offers) {
     game.mode='play';game.player=createPlayer();
@@ -674,7 +680,7 @@ test('merchant delivers every reward kind and applies elixirs without leaving vi
 });
 
 test('Wardens receive exactly two buffs while summons and mini-sludges remain ordinary', async () => {
-  const {ENEMY_TYPES}=await import('../src/content.js?v=12');
+  const {ENEMY_TYPES}=await import('../src/content.js?v=13');
   const random=Math.random;
   try {
     for(const roll of [0.1,0.5,0.9]) {
@@ -824,7 +830,7 @@ test('every floor has one crowned boss, regular Wardens use 20% buffs and bosses
 });
 
 test('Crowns drop once from stage bosses and never appear in random or resonance loot', async () => {
-  const {spawnLootAt,createTavernFloor}=await import('../src/world.js?v=12');
+  const {spawnLootAt,createTavernFloor}=await import('../src/world.js?v=13');
   const random=Math.random;
   try {
     let state=17;
@@ -903,8 +909,8 @@ test('oversized crowned Liches can traverse the narrowest dungeon corridors', ()
 
 test('collectible Crowns preserve hats, showcase briefly, stay at Legendary and reset per run', async () => {
   const {gameFixture}=await import('./game-fixture.mjs');
-  const {SPRITES}=await import('../src/sprites.js?v=12');
-  const {HEADGEAR,CROWN_MESSAGES}=await import('../src/content.js?v=12');
+  const {SPRITES}=await import('../src/sprites.js?v=13');
+  const {HEADGEAR,CROWN_MESSAGES}=await import('../src/content.js?v=13');
   const {game,createPlayer,usePickup,updatePlayer,refreshHud,renderer,elements,metrics,startNewRun}=await gameFixture();
   assert.equal(HEADGEAR.crown,undefined);assert.equal(CROWN_MESSAGES.length,6);
   game.mode='play';game.player=createPlayer();const p=game.player;
@@ -932,7 +938,7 @@ test('collectible Crowns preserve hats, showcase briefly, stay at Legendary and 
 });
 
 test('the Barkeep shares one of 22 rumors consistently through healing and Tavern revisits', async () => {
-  const {BARKEEP_RUMORS}=await import('../src/content.js?v=12');
+  const {BARKEEP_RUMORS}=await import('../src/content.js?v=13');
   const {gameFixture}=await import('./game-fixture.mjs');
   const {game,createPlayer,interact,enterFloor,startNewRun,elements}=await gameFixture();
   assert.equal(BARKEEP_RUMORS.length,22);assert.equal(new Set(BARKEEP_RUMORS).size,22);
@@ -980,4 +986,171 @@ test('Ash Wraith recolors use luminance ramps rather than its old green-cyan hue
   const reads=metrics.imageReads,canvases=metrics.canvasCreates;
   for(let i=0;i<60;i++)renderer.draw(game);
   assert.equal(metrics.imageReads,reads);assert.equal(metrics.canvasCreates,canvases);
+});
+
+test('floor ice skips solid scenery, covers stairs, refreshes safely and melts completely', async () => {
+  const {createTavernFloor}=await import('../src/world.js?v=13');
+  const floor=createTavernFloor();
+  assert(floor.iceTimers instanceof Float32Array);
+  assert(floor.iceStyle instanceof Uint8Array);
+  assert.equal(floor.hasIce,false);
+  freezeFloorArea(floor,204,156,500,14);
+  let solidCount=0,walkableCount=0;
+  for(let y=0;y<floor.h;y++)for(let x=0;x<floor.w;x++) {
+    const i=y*floor.w+x;
+    if([T.FLOOR,T.UP,T.DOWN].includes(floor.grid[y][x])) {
+      assert(floor.iceTimers[i]>0);assert(isPointOnIce(floor,x*24+12,y*24+12));walkableCount++;
+    } else {
+      assert.equal(floor.iceTimers[i],0);assert.equal(floor.iceStyle[i],0);solidCount++;
+    }
+  }
+  assert(solidCount>0&&walkableCount>0);
+  assert.equal(isPointOnIce(floor,-1,100),false);
+  assert.equal(isPointOnIce(floor,floor.w*24,100),false);
+  assert.equal(isPointOnIce(null,100,100),false);
+  const timers=floor.iceTimers,styles=floor.iceStyle;
+  const before=timers.slice();
+  freezeFloorArea(floor,204,156,500,1);
+  assert.deepEqual(timers,before);
+  updateFloorIce(floor,2);
+  for(let i=0;i<timers.length;i++)if(before[i]>0)assert(Math.abs(timers[i]-(before[i]-2))<1e-5);
+  updateFloorIce(floor,20);
+  assert.equal(floor.hasIce,false);assert(timers.every(v=>v===0));assert(styles.every(v=>v===0));
+  freezeFloorArea(floor,204,156,50,5);
+  assert.equal(floor.iceTimers,timers);assert.equal(floor.iceStyle,styles);
+  for(const depth of [1,9,10]) {
+    const f=generateDungeonFloor(depth);
+    assert.equal(f.iceTimers.length,f.w*f.h);assert.equal(f.hasIce,false);
+  }
+  freezeFloorArea(null,0,0,10,5);updateFloorIce(null,1);
+});
+
+test('Ice King casts timed Permafrost only within sight and range, with optional effects guarded', () => {
+  const {enemy,player,game,combat}=meleeFixture('sword','lich');
+  enemy.x=player.x+120;enemy.atkCd=100;enemy.iceCd=0;
+  combat.updateEnemies(1/60);
+  assert(game.curFloor.hasIce);
+  assert(isPointOnIce(game.curFloor,enemy.x,enemy.y));
+  assert.equal(game.iceBursts.length,1);
+  assert.equal(game.iceBursts[0].r,72);assert.equal(game.iceBursts[0].life,0.32);
+  assert.equal(Math.max(...game.curFloor.iceTimers),14);
+  assert(enemy.iceCd>=4.2&&enemy.iceCd<=5.8);
+  combat.updateEnemies(0.1);assert.equal(game.iceBursts.length,1);
+  updateFloorIce(game.curFloor,100);
+  enemy.iceCd=0;enemy.x=player.x+200;
+  combat.updateEnemies(1/60);assert.equal(game.curFloor.hasIce,false);
+  enemy.x=player.x+120;game.curFloor.grid[10][12]=T.WALL;
+  combat.updateEnemies(1/60);assert.equal(game.curFloor.hasIce,false);
+  game.curFloor.grid[10][12]=T.FLOOR;
+  delete game.iceBursts;
+  enemy.iceCd=0;
+  combat.updateEnemies(1/60);assert.equal(game.curFloor.hasIce,true);
+});
+
+test('Ice King resists hammer freezing, and his skeletons traverse floor ice without sliding', () => {
+  const {enemy,game,combat}=meleeFixture('icehammer','lich');
+  enemy.burnT=10;combat.attack();assert.equal(enemy.freezeT,0);
+  assert.equal(enemy.burnT,10);
+  for(const type of ['lich','skeleton','dreadSkeleton','zombie']) {
+    const {enemy:e,player,game:g,combat:c}=meleeFixture('sword',type);
+    e.x=player.x+160;e.atkCd=100;e.iceCd=100;e.vx=e.vy=0;
+    freezeFloorArea(g.curFloor,e.x,e.y,56,10);
+    const before=e.x;
+    c.updateEnemies(1/60);
+    if(type==='zombie')assert(Math.abs(e.vx+e.spd*2.2/60)<1e-8);
+    else {
+      assert(Math.abs(Math.hypot(e.vx,e.vy)-e.spd)<1e-8);
+      assert(Math.abs(Math.hypot(e.x-before,e.y-player.y)-e.spd/60)<1e-8);
+    }
+  }
+});
+
+test('Lich skulls freeze on landed hits for half a second; Hazmat and invulnerability resist', () => {
+  for(const protection of ['none','hazmat','invulnerable']) {
+    const {player:p,game,combat}=meleeFixture('sword');
+    p.invuln=protection==='invulnerable'?1:0;
+    p.shoes=protection==='hazmat'?'hazmat':null;
+    p.vx=60;p.vy=40;p.dashTime=0; p.dashCd=0;
+    game.projectiles=[{from:'enemy',kind:'skull',ownerName:'Lich',x:p.x,y:p.y,vx:0,vy:0,dmg:3,life:2,color:'#52f7ff'}];
+    combat.updateProjectiles(1/60);
+    assert.equal(game.projectiles.length,0);
+    assert.equal(p.hp,protection==='invulnerable'?8:5);
+    if(protection==='none') {
+      assert.equal(p.freezeTimer,0.5);assert.equal(p.vx,0);assert.equal(p.vy,0);assert.equal(p.dashTime,0);
+      p.atkCd=0;game.hitStop=0;combat.attack();combat.dash({x:1,y:0});
+      assert.equal(p.atkCd,0);assert.equal(game.slashes.length,0);assert.equal(p.dashTime,0);
+    } else assert.equal(p.freezeTimer||0,0);
+  }
+});
+
+test('player freeze stops momentum, facing, dashes and held fire, then movement resumes; Hazmat clears it', async () => {
+  const {gameFixture}=await import('./game-fixture.mjs');
+  const {game,createPlayer,updatePlayer,input,enterFloor,usePickup}=await gameFixture();
+  game.mode='play';game.player=createPlayer();enterFloor(0,false);
+  const p=game.player;p.x=200;p.y=170;p.weapons=['sword',null];p.itemLevels.sword=6;
+  p.freezeTimer=0.5;p.vx=100;p.vy=40;p.dashTime=0.1;p.dashVx=290;
+  input.movement=()=>({x:0,y:1});input.attacking=()=>true;
+  const facing=[p.fx,p.fy];
+  for(let i=0;i<29;i++) {
+    updatePlayer(1/60);
+    assert.equal(p.x,200);assert.equal(p.y,170);assert.equal(p.vx,0);assert.equal(p.vy,0);
+    assert.equal(p.dashTime,0);assert.equal(game.slashes.length,0);
+    assert.deepEqual([p.fx,p.fy],facing);
+  }
+  updatePlayer(0.02);assert(p.y>170);assert.equal(p.freezeTimer,0);assert.equal(game.slashes.length,1);
+  p.freezeTimer=0.5;p.poisonTimer=4;
+  const shoes={kind:'shoes',shoeId:'hazmat',x:p.x,y:p.y};game.curFloor.pickups.push(shoes);usePickup(shoes);
+  assert.equal(p.freezeTimer,0);assert.equal(p.poisonTimer,0);
+});
+
+test('floor ice and impact bursts age in the game loop and remain isolated between floors', async () => {
+  const {gameFixture}=await import('./game-fixture.mjs');
+  const {game,createPlayer,enterFloor,update}=await gameFixture();
+  game.mode='play';game.player=createPlayer();enterFloor(0,false);
+  const tavern=game.curFloor;
+  freezeFloorArea(tavern,200,170,50,1);
+  game.iceBursts.push({x:200,y:170,r:50,life:0.28,maxLife:0.28});
+  const idx=tileIndex(tavern,{x:200,y:170});const duration=tavern.iceTimers[idx];
+  for(let i=0;i<20;i++)update(1/60);
+  assert.equal(game.iceBursts.length,0);
+  assert(Math.abs(tavern.iceTimers[idx]-(duration-20/60))<1e-5);
+  game.iceBursts.push({x:200,y:170,r:50,life:0.28,maxLife:0.28});
+  enterFloor(1,false);
+  assert.equal(game.iceBursts.length,0);assert.equal(game.curFloor.hasIce,false);
+  assert.notEqual(game.curFloor.iceTimers,tavern.iceTimers);
+  assert.equal('iceZones' in game,false);
+});
+
+test('ice renders with cached 24px floor tiles and prison sprites, leaving solid scenery bare', async () => {
+  const {gameFixture}=await import('./game-fixture.mjs');
+  const {SPRITES}=await import('../src/sprites.js?v=13');
+  const {game,renderer,metrics}=await gameFixture();
+  const floor=game.curFloor;game.player.x=game.camX=204;game.player.y=game.camY=156;
+  const frozen=makeEnemy('zombie',{x:220,y:170},1);frozen.freezeT=7;floor.enemies=[frozen];
+  game.player.freezeTimer=0.5;
+  freezeFloorArea(floor,204,156,500,14);
+  game.iceBursts=[{x:200,y:170,r:50,life:0.2,maxLife:0.28}];
+  const tiles=['ice_deep0','ice_deep1','ice_rime0','ice_rime1'].map(id=>SPRITES[id]);
+  assert(tiles.every(s=>s.width===24&&s.height===24));
+  assert.equal(SPRITES.fx_ice_prison.width,16);assert.equal(SPRITES.fx_ice_prison.height,16);
+  const canvases=metrics.canvasCreates,reads=metrics.imageReads;
+  metrics.draws.length=0;renderer.draw(game);
+  const iceDraws=metrics.draws.filter(d=>tiles.includes(d.source));assert(iceDraws.length>0);
+  for(const draw of iceDraws) {
+    assert.equal(draw.args.length,2);
+    const [x,y]=draw.args;assert([T.FLOOR,T.UP,T.DOWN].includes(floor.grid[y/24][x/24]));
+  }
+  const prisonDraws=metrics.draws.filter(d=>d.source===SPRITES.fx_ice_prison);
+  assert.equal(prisonDraws.length,2);
+  assert(prisonDraws.some(d=>d.args[2]===20&&d.args[3]===20));
+  assert(prisonDraws.some(d=>d.args[2]===frozen.size+4));
+  for(let i=0;i<60;i++){game.time=i/60;renderer.draw(game);}
+  assert.equal(metrics.canvasCreates,canvases);assert.equal(metrics.imageReads,reads);
+  // Melting deep ice switches to the sparse rime sprites.
+  floor.iceTimers.fill(0);floor.iceStyle.fill(0);
+  const idx=tileIndex(floor,game.player);floor.iceTimers[idx]=1;floor.iceStyle[idx]=2;
+  game.player.freezeTimer=0;frozen.freezeT=0;metrics.draws.length=0;renderer.draw(game);
+  const melting=metrics.draws.filter(d=>tiles.includes(d.source));
+  assert.equal(melting.length,1);assert([SPRITES.ice_rime0,SPRITES.ice_rime1].includes(melting[0].source));
+  assert.equal(metrics.draws.filter(d=>d.source===SPRITES.fx_ice_prison).length,0);
 });

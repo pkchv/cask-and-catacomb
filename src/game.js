@@ -1,16 +1,16 @@
-import { SFX } from './audio.js?v=12';
-import { createCombat } from './combat.js?v=12';
+import { SFX } from './audio.js?v=13';
+import { createCombat } from './combat.js?v=13';
 import {
   WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL, CROWN_MESSAGES,
   activeWeapon, dashCooldown, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
-} from './content.js?v=12';
-import { bindInputs } from './input.js?v=12';
-import { createRenderer } from './render.js?v=12';
-import { buildAllSprites } from './sprites.js?v=12';
-import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=12';
+} from './content.js?v=13';
+import { bindInputs } from './input.js?v=13';
+import { createRenderer } from './render.js?v=13';
+import { buildAllSprites } from './sprites.js?v=13';
+import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=13';
 import {
-  createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth, resolveWallStuck
-} from './world.js?v=12';
+  createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth, resolveWallStuck, isPointOnIce, updateFloorIce
+} from './world.js?v=13';
 
 const ui = Object.fromEntries([
   'gameCanvas', 'hud', 'touchControls', 'titleOverlay', 'endOverlay',
@@ -30,7 +30,7 @@ const game = {
   camX: 0, camY: 0,
   crownTributeLevel: 0,
   floatingTexts: [], particles: [], slashes: [], beams: [], projectiles: [],
-  puddles: [], hexes: [], iceZones: [], explosions: [], mines: [], spawners: [], horrorEyes: []
+  puddles: [], hexes: [], iceBursts: [], explosions: [], mines: [], spawners: [], horrorEyes: []
 };
 
 const combat = createCombat(game, {
@@ -56,7 +56,7 @@ function createPlayer() {
     weapons: ['sword', null], activeSlot: 0,
     itemLevels: { sword: 1 },
     atkCd: 0, dashCd: 0, dashTime: 0, dashVx: 0, dashVy: 0,
-    invuln: 0, stun: 0, slowTimer: 0,
+    invuln: 0, stun: 0, freezeTimer: 0, slowTimer: 0,
     lampLevel: 1, crownLevel: 0, crownShowTimer: 0, headgear: null, shoes: null, poisonTimer: 0, heat: 0, instability: 0,
     coltAmmo: WEAPONS.colt.maxAmmo, reloadTimer: 0,
     buff: null, catOrbAngle: 0, walkAnim: 0, swingAnim: 0
@@ -121,7 +121,7 @@ function enterFloor(depth, ascending) {
   game.maxDepth = Math.max(game.maxDepth, depth);
   game.floors[depth] ??= depth === 0 ? createTavernFloor() : generateDungeonFloor(depth, p);
   const f = game.curFloor = game.floors[depth];
-  for (const group of ['projectiles', 'puddles', 'hexes', 'iceZones', 'explosions', 'mines', 'slashes', 'beams', 'spawners', 'particles', 'floatingTexts', 'horrorEyes']) {
+  for (const group of ['projectiles', 'puddles', 'hexes', 'iceBursts', 'explosions', 'mines', 'slashes', 'beams', 'spawners', 'particles', 'floatingTexts', 'horrorEyes']) {
     game[group].length = 0;
   }
   game.hitStop = 0;
@@ -388,7 +388,10 @@ function usePickup(pickup) {
       const prev = p.shoes;
       p.shoes = shoe.id;
       syncMaxHp(p);
-      if (shoe.id === 'hazmat') p.poisonTimer = 0;
+      if (shoe.id === 'hazmat') {
+        p.poisonTimer = 0;
+        p.freezeTimer = 0;
+      }
       if (prev) pickup.shoeId = prev;
       else f.pickups.splice(index, 1);
       SFX.pickup();
@@ -534,6 +537,7 @@ function updatePlayer(dt) {
   p.dashCd = Math.max(0, p.dashCd - dt);
   p.invuln = Math.max(0, p.invuln - dt);
   p.stun = Math.max(0, p.stun - dt);
+  p.freezeTimer = Math.max(0, p.freezeTimer - dt);
   p.slowTimer = Math.max(0, p.slowTimer - dt);
   if (p.poisonTimer > 0) {
     p.poisonTimer = Math.max(0, p.poisonTimer - dt);
@@ -576,17 +580,21 @@ function updatePlayer(dt) {
 
   const { x, y } = input.movement();
   const moving = Math.hypot(x, y) > 0.08;
-  if (moving && p.dashTime <= 0 && p.stun <= 0) {
+  if (moving && p.dashTime <= 0 && p.stun <= 0 && p.freezeTimer <= 0) {
     p.fx = x;
     p.fy = y;
   }
-  if (input.attacking() && activeWeapon(p).level >= MAX_ITEM_LEVEL) combat.attack();
+  if (p.freezeTimer <= 0 && input.attacking() && activeWeapon(p).level >= MAX_ITEM_LEVEL) combat.attack();
   if (game.mode !== 'play') return;
 
   const rollerLv = p.shoes === 'rollers' ? itemLevel(p, 'rollers') : 0;
-  const onIce = p.shoes !== 'hazmat' && rollerLv < 5 && game.iceZones.some(z => dist(p.x, p.y, z.x, z.y) < z.r);
+  const onIce = p.shoes !== 'hazmat' && rollerLv < 5 && isPointOnIce(f, p.x, p.y);
   const hasRollers = p.shoes === 'rollers';
-  if (p.dashTime > 0) {
+  if (p.freezeTimer > 0) {
+    p.vx = 0;
+    p.vy = 0;
+    p.dashTime = 0;
+  } else if (p.dashTime > 0) {
     p.dashTime -= dt;
     p.vx = p.dashVx;
     p.vy = p.dashVy;
@@ -773,7 +781,7 @@ function updateEffects(dt) {
     particle.vy *= 0.92;
   }
   for (const item of game.floatingTexts) item.y -= 24 * dt;
-  for (const name of ['particles', 'floatingTexts', 'slashes', 'beams', 'explosions', 'horrorEyes']) {
+  for (const name of ['particles', 'floatingTexts', 'slashes', 'beams', 'explosions', 'iceBursts', 'horrorEyes']) {
     game[name] = game[name].filter(item => (item.life -= dt) > 0);
   }
   const p = game.player;
@@ -885,7 +893,7 @@ function update(dt) {
 
   const p = game.player;
   game.puddles = game.puddles.filter(puddle => (puddle.life -= dt) > 0);
-  game.iceZones = game.iceZones.filter(zone => (zone.life -= dt) > 0);
+  updateFloorIce(game.curFloor, dt);
   for (const puddle of game.puddles) {
     if (p.buff?.id !== 'phase' && p.shoes !== 'hazmat' && p.dashTime <= 0 &&
         dist(p.x, p.y, puddle.x, puddle.y) < puddle.r + 4 &&

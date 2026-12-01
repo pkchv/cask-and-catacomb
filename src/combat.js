@@ -1,10 +1,10 @@
-import { SFX } from './audio.js?v=12';
-import { HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, tierName } from './content.js?v=12';
-import { TILE, clamp, dist, rand, randInt } from './util.js?v=12';
+import { SFX } from './audio.js?v=13';
+import { HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, tierName } from './content.js?v=13';
+import { TILE, clamp, dist, rand, randInt } from './util.js?v=13';
 import {
-  collidesWorld, getNavigation, hasLineOfSight, isPointSolid, makeEnemy, moveWithCollision,
+  collidesWorld, freezeFloorArea, getNavigation, hasLineOfSight, isPointOnIce, isPointSolid, makeEnemy, moveWithCollision,
   nearestWalkablePoint, pickFleeHeading, spawnLootAt, tileIndex, tilePoint, updateFloorClearance
-} from './world.js?v=12';
+} from './world.js?v=13';
 
 const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 // Keep oversized boss artwork compatible with the narrowest dungeon corridors.
@@ -171,7 +171,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
 
   function dash(direction) {
     const p = game.player;
-    if (game.mode !== 'play' || p.dashCd > 0 || p.stun > 0) return;
+    if (game.mode !== 'play' || p.dashCd > 0 || p.stun > 0 || p.freezeTimer > 0) return;
     const hasInput = Math.hypot(direction.x, direction.y) > 0.08;
     const angle = hasInput ? Math.atan2(direction.y, direction.x) : Math.atan2(p.fy, p.fx);
     p.fx = Math.cos(angle);
@@ -310,21 +310,20 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     if (w.freeze) {
       const impactX = p.x + p.fx * 18;
       const impactY = p.y + p.fy * 18;
-      if (game.iceZones) {
-        if (game.iceZones.length >= 5) game.iceZones.shift();
-        game.iceZones.push({
-          x: impactX, y: impactY,
-          r: w.iceRadius || 56, life: w.iceDuration || 20, maxLife: w.iceDuration || 20, seed: Math.random() * 100
-        });
-      }
-      particles(impactX, impactY, '#7ef2ff', 18, 120);
+      freezeFloorArea(f, impactX, impactY, w.iceRadius || 50, w.iceDuration || 16);
+      game.iceBursts?.push({ x: impactX, y: impactY, r: w.iceRadius || 50, life: 0.28, maxLife: 0.28 });
+      particles(impactX, impactY, '#9edff5', 14, 110);
       for (const e of f.enemies) {
-        if (e.hp > 0 && dist(p.x, p.y, e.x, e.y) <= (w.freezeRange || 54) + e.size * 0.5 &&
+        if (e.hp > 0 && dist(p.x, p.y, e.x, e.y) <= (w.freezeRange || 56) + e.size * 0.5 &&
             hasLineOfSight(f, p.x, p.y, e.x, e.y)) {
-          e.freezeT = Math.max(e.freezeT || 0, w.freeze);
-          e.burnT = 0;
-          if (e.ai !== 'thief' || e.state !== 'flee') e.state = 'chase';
-          floatText(e.x, e.y - 18, 'FROZEN!', '#7ef2ff');
+          if (e.type === 'lich') {
+            floatText(e.x, e.y - 18, 'FROST IMMUNE', '#7ef2ff');
+          } else {
+            e.freezeT = Math.max(e.freezeT || 0, w.freeze);
+            e.burnT = 0;
+            if (e.ai !== 'thief' || e.state !== 'flee') e.state = 'chase';
+            floatText(e.x, e.y - 18, 'FROZEN!', '#7ef2ff');
+          }
         }
       }
     }
@@ -411,7 +410,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
 
   function attack() {
     const p = game.player;
-    if (game.mode !== 'play' || p.atkCd > 0 || p.stun > 0 || game.hitStop > 0) return;
+    if (game.mode !== 'play' || p.atkCd > 0 || p.stun > 0 || p.freezeTimer > 0 || game.hitStop > 0) return;
     const w = activeWeapon(p);
     if (w.id === 'colt' && p.reloadTimer > 0) return;
 
@@ -716,6 +715,17 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
             speed = 0;
           }
         }
+        if (lich) {
+          e.iceCd = (e.iceCd ?? 3.0) - dt;
+          if (visible && d < 175 && e.iceCd <= 0) {
+            e.iceCd = rand(4.2, 5.8);
+            freezeFloorArea(f, e.x, e.y, 72, 14);
+            game.iceBursts?.push({ x: e.x, y: e.y, r: 72, life: 0.32, maxLife: 0.32 });
+            SFX.frost();
+            particles(e.x, e.y, '#7ef2ff', 14, 115);
+            floatText(e.x, e.y - 20, 'PERMAFROST!', '#7ef2ff');
+          }
+        }
         if (visible && e.atkCd <= 0 && d < (skeleton ? 165 : lich ? 200 : 180)) {
           e.atkCd = skeleton ? 1.85 : lich ? 2.5 : 2.1;
           if (skeleton) enemyShot(e, angle, 165, 'bone', '#f0ebd8');
@@ -827,7 +837,8 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       }
     }
 
-    const onIce = (game.iceZones || []).some(z => dist(e.x, e.y, z.x, z.y) < z.r);
+    const iceImmune = e.type === 'lich' || e.type === 'skeleton' || e.type === 'dreadSkeleton';
+    const onIce = !iceImmune && isPointOnIce(f, e.x, e.y);
     if (speed > 0) {
       if (followRoute) {
         const nav = getNavigation(f, p);
@@ -1038,6 +1049,19 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
           if (damaged && shot.kind === 'acid' && p.poisonTimer <= 0) {
             p.poisonTimer = 4;
             floatText(p.x, p.y - 24, 'POISONED!', '#6eff54');
+          }
+          if (damaged && shot.kind === 'skull') {
+            if (p.shoes === 'hazmat') {
+              floatText(p.x, p.y - 20, 'HAZMAT RESIST!', '#f5cc2e');
+            } else {
+              p.freezeTimer = Math.max(p.freezeTimer || 0, 0.5);
+              p.vx = 0;
+              p.vy = 0;
+              p.dashTime = 0;
+              SFX.frost();
+              particles(p.x, p.y, '#9edff5', 10, 80);
+              floatText(p.x, p.y - 22, 'FROZEN!', '#7ef2ff');
+            }
           }
         }
         particles(x, y, shot.color, 7, 80);

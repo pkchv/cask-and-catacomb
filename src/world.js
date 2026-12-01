@@ -1,5 +1,5 @@
-import { BARKEEP_RUMORS, ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=12';
-import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=12';
+import { BARKEEP_RUMORS, ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=13';
+import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=13';
 
 export const T = { WALL: 0, FLOOR: 1, PILLAR: 2, BAR: 3, FIRE: 4, DOWN: 5, UP: 6, BOARD: 7 };
 const WALKABLE = new Set([T.FLOOR, T.DOWN, T.UP]);
@@ -61,6 +61,7 @@ export function createTavernFloor() {
 
   return {
     depth: 0, w, h, grid,
+    iceTimers: new Float32Array(w * h), iceStyle: new Uint8Array(w * h), hasIce: false,
     torches: [
       { x: 3.5 * TILE, y: 2.2 * TILE },
       { x: 12.5 * TILE, y: 2.3 * TILE },
@@ -252,6 +253,7 @@ export function generateDungeonFloor(depth, player = null) {
 
   return {
     depth, w, h, grid, rooms, spawnTiles, torches, pipes, cats, props, pickups, enemies,
+    iceTimers: new Float32Array(w * h), iceStyle: new Uint8Array(w * h), hasIce: false,
     spawnUp, spawnDown, stairsUpPos, stairsDownPos, stairsOpen: isVault,
     initialFoes: enemies.length,
     respawnTimer: Math.max(5.5, 11.5 - depth * 0.45)
@@ -297,7 +299,7 @@ export function makeEnemy(type, { x, y }, depth, isInitial = false, isMini = fal
     facing: 1, state: 'idle', stateT: rand(0.4, 1.4), atkCd: rand(0.5, 1.3),
     hurtFlash: 0, burnT: 0, burnTick: 0, slowT: 0, freezeT: 0, mudSlowT: 0,
     shieldUp: false, stolenCoins: 0, stolenItem: null,
-    mineCd: rand(1.4, 2.4), roamAngle: rand(0, Math.PI * 2), roamT: rand(0.8, 2.0),
+    mineCd: rand(1.4, 2.4), iceCd: rand(2.2, 3.8), roamAngle: rand(0, Math.PI * 2), roamT: rand(0.8, 2.0),
     telegraphX: 0, telegraphY: 0, animT: rand(0, 10)
   };
 }
@@ -501,4 +503,60 @@ export function pickFleeHeading(floor, entity, player) {
     return Math.atan2(target.y - entity.y, target.x - entity.x);
   }
   return Math.atan2(entity.y - player.y, entity.x - player.x);
+}
+
+export function freezeFloorArea(floor, cx, cy, radius, duration) {
+  if (!floor?.grid) return;
+  if (!floor.iceTimers) {
+    floor.iceTimers = new Float32Array(floor.w * floor.h);
+    floor.iceStyle = new Uint8Array(floor.w * floor.h);
+  }
+  const minTx = Math.max(0, Math.floor((cx - radius) / TILE));
+  const maxTx = Math.min(floor.w - 1, Math.ceil((cx + radius) / TILE));
+  const minTy = Math.max(0, Math.floor((cy - radius) / TILE));
+  const maxTy = Math.min(floor.h - 1, Math.ceil((cy + radius) / TILE));
+  let frozeAny = false;
+
+  for (let ty = minTy; ty <= maxTy; ty++) {
+    for (let tx = minTx; tx <= maxTx; tx++) {
+      if (isTileSolid(floor, tx, ty)) continue;
+      const pt = center(tx, ty);
+      const d = dist(cx, cy, pt.x, pt.y);
+      // Organic jagged pixel perimeter so frozen patches aren't rigid squares or smooth circles
+      const jitter = Math.sin(tx * 12.7 + ty * 31.3) * 6.5;
+      if (d > radius + jitter) continue;
+      const idx = ty * floor.w + tx;
+      const isDeep = d <= radius * 0.68 + jitter * 0.5;
+      const tileDur = isDeep ? duration : duration * 0.85;
+      if (tileDur > floor.iceTimers[idx]) floor.iceTimers[idx] = tileDur;
+      floor.iceStyle[idx] = isDeep ? 2 : Math.max(floor.iceStyle[idx], 1);
+      frozeAny = true;
+    }
+  }
+  if (frozeAny) floor.hasIce = true;
+}
+
+export function isPointOnIce(floor, x, y) {
+  if (!floor?.hasIce || !floor.iceTimers) return false;
+  const tx = Math.floor(x / TILE);
+  const ty = Math.floor(y / TILE);
+  if (tx < 0 || ty < 0 || tx >= floor.w || ty >= floor.h) return false;
+  return floor.iceTimers[ty * floor.w + tx] > 0;
+}
+
+export function updateFloorIce(floor, dt) {
+  if (!floor?.hasIce || !floor.iceTimers) return;
+  const timers = floor.iceTimers;
+  let any = false;
+  for (let i = 0; i < timers.length; i++) {
+    if (timers[i] > 0) {
+      timers[i] -= dt;
+      if (timers[i] > 0) any = true;
+      else {
+        timers[i] = 0;
+        if (floor.iceStyle) floor.iceStyle[i] = 0;
+      }
+    }
+  }
+  floor.hasIce = any;
 }
