@@ -1,13 +1,13 @@
-import { SFX } from './audio.js?v=5';
-import { createCombat } from './combat.js?v=5';
-import { WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, activeWeapon, dashCooldown } from './content.js?v=5';
-import { bindInputs } from './input.js?v=5';
-import { createRenderer } from './render.js?v=5';
-import { buildAllSprites } from './sprites.js?v=5';
-import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=5';
+import { SFX } from './audio.js?v=6';
+import { createCombat } from './combat.js?v=6';
+import { WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, activeWeapon, dashCooldown } from './content.js?v=6';
+import { bindInputs } from './input.js?v=6';
+import { createRenderer } from './render.js?v=6';
+import { buildAllSprites } from './sprites.js?v=6';
+import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=6';
 import {
   createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth
-} from './world.js?v=5';
+} from './world.js?v=6';
 
 const ui = Object.fromEntries([
   'gameCanvas', 'hud', 'touchControls', 'titleOverlay', 'endOverlay',
@@ -26,7 +26,7 @@ const game = {
   floors: [], curFloor: null, player: null,
   camX: 0, camY: 0,
   floatingTexts: [], particles: [], slashes: [], beams: [], projectiles: [],
-  puddles: [], hexes: [], iceZones: [], spawners: [], horrorEyes: []
+  puddles: [], hexes: [], iceZones: [], explosions: [], spawners: [], horrorEyes: []
 };
 
 const combat = createCombat(game, {
@@ -103,7 +103,7 @@ function enterFloor(depth, ascending) {
   game.maxDepth = Math.max(game.maxDepth, depth);
   game.floors[depth] ??= depth === 0 ? createTavernFloor() : generateDungeonFloor(depth, p.headgear);
   const f = game.curFloor = game.floors[depth];
-  for (const group of ['projectiles', 'puddles', 'hexes', 'iceZones', 'slashes', 'beams', 'spawners', 'particles', 'floatingTexts', 'horrorEyes']) {
+  for (const group of ['projectiles', 'puddles', 'hexes', 'iceZones', 'explosions', 'slashes', 'beams', 'spawners', 'particles', 'floatingTexts', 'horrorEyes']) {
     game[group].length = 0;
   }
   game.hitStop = 0;
@@ -581,7 +581,7 @@ function updateEffects(dt) {
     particle.vy *= 0.92;
   }
   for (const item of game.floatingTexts) item.y -= 24 * dt;
-  for (const name of ['particles', 'floatingTexts', 'slashes', 'beams', 'horrorEyes']) {
+  for (const name of ['particles', 'floatingTexts', 'slashes', 'beams', 'explosions', 'horrorEyes']) {
     game[name] = game[name].filter(item => (item.life -= dt) > 0);
   }
   const p = game.player;

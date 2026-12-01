@@ -1,5 +1,5 @@
-import { ENEMY_TYPES, SHOES, WEAPONS } from './content.js?v=5';
-import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=5';
+import { ENEMY_TYPES, SHOES, WEAPONS } from './content.js?v=6';
+import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=6';
 
 export const T = { WALL: 0, FLOOR: 1, PILLAR: 2, BAR: 3, FIRE: 4, DOWN: 5, UP: 6, BOARD: 7 };
 const WALKABLE = new Set([T.FLOOR, T.DOWN, T.UP]);
@@ -192,7 +192,7 @@ export function generateDungeonFloor(depth, headgear) {
     enemies.push(makeEnemy('lich', center(end.cx - 1, end.cy), depth, true));
     enemies.push(makeEnemy('minotaur', center(end.cx + 1, end.cy), depth, true));
   }
-  const introducedEnemy = { 2: 'crossbowman', 3: 'spitter', 4: 'wraith', 6: 'cultist' }[depth];
+  const introducedEnemy = { 2: 'crossbowman', 3: 'spitter', 4: 'wraith', 6: 'cultist', 8: 'voidWarlock', 9: 'lich' }[depth];
   if (introducedEnemy) enemies.push(makeEnemy(introducedEnemy, enemyTiles[0], depth, true));
   const targetInitial = Math.min(13, 4 + depth);
   const eligible = enemyTiles.filter(site => !enemies.some(enemy => site.x === enemy.x && site.y === enemy.y));

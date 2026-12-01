@@ -1,7 +1,7 @@
-import { activeWeapon, HEADGEAR, SHOES, WEAPONS } from './content.js?v=5';
-import { SPRITES } from './sprites.js?v=5';
-import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=5';
-import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=5';
+import { activeWeapon, HEADGEAR, SHOES, WEAPONS } from './content.js?v=6';
+import { SPRITES } from './sprites.js?v=6';
+import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=6';
+import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=6';
 
 export function createRenderer(canvas) {
   const viewport = canvas.parentElement;
@@ -278,17 +278,22 @@ export function createRenderer(canvas) {
     }
     for (const hex of game.hexes) {
       const progress = 1 - hex.life / hex.maxLife;
-      circle('rgba(141,50,30,' + (0.1 + progress * 0.3) + ')', hex.x, hex.y, hex.r);
-      ctx.strokeStyle = '#bd8060';
-      ctx.lineWidth = 1;
+      circle('rgba(165,48,24,' + (0.12 + progress * 0.34) + ')', hex.x, hex.y, hex.r);
+      ctx.strokeStyle = '#d97a4a';
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(hex.x, hex.y, hex.r, 0, Math.PI * 2);
-      ctx.moveTo(hex.x - 5, hex.y - 5);
-      ctx.lineTo(hex.x + 5, hex.y + 5);
-      ctx.moveTo(hex.x + 5, hex.y - 5);
-      ctx.lineTo(hex.x - 5, hex.y + 5);
+      ctx.moveTo(hex.x - 8, hex.y - 8);
+      ctx.lineTo(hex.x + 8, hex.y + 8);
+      ctx.moveTo(hex.x + 8, hex.y - 8);
+      ctx.lineTo(hex.x - 8, hex.y + 8);
       ctx.stroke();
-      circle('#c79467', hex.x, hex.y, 2 + progress * 6);
+      ctx.strokeStyle = 'rgba(255, 198, 102, 0.75)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(hex.x, hex.y, Math.max(2, hex.r * progress), 0, Math.PI * 2);
+      ctx.stroke();
+      circle('#ffbb66', hex.x, hex.y, 3 + progress * 9);
     }
     for (const prop of floor.props) {
       if (prop.hp > 0) drawSprite(prop.type, prop.x, prop.y);
@@ -347,6 +352,13 @@ export function createRenderer(canvas) {
       if (enemy.hp <= 0) continue;
       const s = enemy.size;
       shadow(enemy.x, enemy.y + s * 0.42, s * 0.45, s * 0.2);
+      if (enemy.type === 'lich') {
+        const pulse = Math.sin(time * 7) * 2.5;
+        circle('rgba(56, 246, 255, 0.16)', enemy.x, enemy.y, s * 0.72 + pulse);
+        circle('rgba(157, 78, 221, 0.18)', enemy.x, enemy.y, s * 0.52 - pulse * 0.6);
+      } else if (enemy.type === 'dreadSkeleton') {
+        circle('rgba(255, 46, 76, 0.18)', enemy.x, enemy.y, s * 0.52);
+      }
 
       if (enemy.state === 'telegraph' || enemy.state === 'aiming') {
         ctx.strokeStyle = '#ff3a4ac7';
@@ -487,6 +499,33 @@ export function createRenderer(canvas) {
     }
     ctx.globalAlpha = 1;
 
+    for (const exp of game.explosions) {
+      const t = 1 - exp.life / exp.maxLife;
+      const alpha = clamp(exp.life / exp.maxLife, 0, 1);
+      const outerR = exp.r * (0.35 + t * 0.75);
+      const midR = exp.r * (0.25 + t * 0.55);
+      const coreR = Math.max(2, exp.r * 0.42 * (1 - t * 0.75));
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.45;
+      circle('#d9381e', exp.x, exp.y, outerR);
+      ctx.globalAlpha = alpha * 0.65;
+      circle('#ff8829', exp.x, exp.y, midR);
+      ctx.globalAlpha = alpha * 0.92;
+      circle('#fff3b0', exp.x, exp.y, coreR);
+      ctx.globalAlpha = alpha * 0.9;
+      ctx.strokeStyle = '#ffbe4f';
+      ctx.lineWidth = Math.max(1, 4.5 * alpha);
+      ctx.beginPath();
+      ctx.arc(exp.x, exp.y, outerR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(0.8, 2 * alpha);
+      ctx.beginPath();
+      ctx.arc(exp.x, exp.y, midR * 0.9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     for (const shot of game.projectiles) {
       ctx.save();
       ctx.translate(shot.x, shot.y);
@@ -501,6 +540,12 @@ export function createRenderer(canvas) {
         rect(shot.color, -4, -1.5, 8, 3);
         rect(shot.color, -5, -2.5, 2, 5);
         rect(shot.color, 3, -2.5, 2, 5);
+      } else if (shot.kind === 'voidOrb') {
+        const pulse = Math.sin(game.time * 16) * 1.1;
+        circle('rgba(168, 61, 255, 0.35)', 0, 0, 7.5 + pulse);
+        circle('#7d2ae8', 0, 0, 5.2);
+        circle('#ff5cf4', 0, 0, 3);
+        rect('#ffffff', -1, -1, 2, 2);
       } else {
         circle(shot.color, 0, 0, shot.kind === 'skull' ? 4 : 3);
         rect('#fff', -1, -1, 2, 2);
@@ -558,7 +603,8 @@ export function createRenderer(canvas) {
     glow(p.x, p.y, lamp);
     for (const torch of floor.torches) glow(torch.x, torch.y, (floor.depth === 0 ? 110 : 58) + Math.sin(time * 11 + torch.x) * 3, 0.85);
     for (const beam of game.beams) glow((beam.x1 + beam.x2) / 2, (beam.y1 + beam.y2) / 2, 95, 0.9);
-    for (const shot of game.projectiles) glow(shot.x, shot.y, 28, 0.65);
+    for (const exp of game.explosions) glow(exp.x, exp.y, exp.r * 1.8, clamp(exp.life / exp.maxLife, 0, 1));
+    for (const shot of game.projectiles) glow(shot.x, shot.y, shot.kind === 'voidOrb' ? 48 : 28, shot.kind === 'voidOrb' ? 0.85 : 0.65);
     for (const item of floor.pickups) {
       if (item.kind === 'reliquary') glow(item.x, item.y, 88, 0.95);
     }

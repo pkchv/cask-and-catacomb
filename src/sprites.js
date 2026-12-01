@@ -264,11 +264,31 @@ export function buildAllSprites() {
     '.obbbbddddbbbbo.', '.obbbbbddbbbbbo.', '..oobbb..bbboo..', '...obbb..bbbo...',
     '...oooo..oooo...'
   ]);
-  sprite('en_lich', { o: '#0a0714', g: '#ffd652', w: '#e6f5ff', c: '#40f5ff', p: '#4a1f6e', d: '#1c0e30' }, [
-    '....g..gg..g....', '....gggggggg....', '....owwwwwwo....', '...owcwwwwcwo...',
-    '...owwwwwwwwo...', '....owowowwo....', '..ooppppppppoo..', '.oppcpddddpcppo.',
-    '.opppddddddpppo.', '..opppddddpppo..', '...opppddpppo...', '....ooppppoo....',
-    '.....o.oo.o.....'
+  sprite('en_lich', {
+    o: '#07040d', g: '#e6b84c', w: '#d9edf7', b: '#7d92a6',
+    c: '#38f6ff', r: '#ff3864', p: '#3d155e', d: '#160926', v: '#9d4edd'
+  }, [
+    '..g..g....g..g..', '..gg.gg..gg.gg..', '...gggggggggg...', '...oowwwwwwoo...',
+    '..owbwwwwwbwwo..', '..owcrwwwwrcwo..', '..owbwwbbwbwwo..', '...oowowowwoo...',
+    '.voooppppppooov.', 'ovppcvddddvcppvo', 'ovpppddddddpppvo', '.opppddvvddpppo.',
+    '..opppddddpppo..', '...oppddddppo...', '...o.op..po.o...'
+  ]);
+  sprite('en_void_warlock', {
+    o: '#090412', d: '#1b0b2e', p: '#4a1775', m: '#7d2ae8',
+    v: '#ff3df0', c: '#a66bff', g: '#d6a449'
+  }, [
+    '......oooo......', '.....oppppo.....', '....opmppmpo....', '...opmppppmp....',
+    '..ooppppppppoo..', '..odddoooodddo..', '..oddvvoovvddo..', '...oopggggpoo...',
+    '.oopppmmmmpppoo.', 'ompppmddddmpppmo', 'oopppmddddmpppoo', '..opppddddpppo..',
+    '..opppddddpppo..', '...o.oppppo.o...'
+  ]);
+  sprite('en_dread_skeleton', {
+    o: '#0d060a', w: '#c9b7b0', d: '#7a6363', r: '#ff2e4c', c: '#48f5ff', k: '#241019'
+  }, [
+    '....oooooooo....', '...owwwwwwwwo...', '..owdwwwwwwdwo..', '..owrrwddwrrwo..',
+    '..owwwddddwwwo..', '...owowwwowwo...', '....oooooooo....', '.rroowwwwwwoorr.',
+    'r.owdowddwodwo.r', '..o..owkkwo..o..', '.....owddwo.....', '....owd..dwo....',
+    '...owd....dwo...', '...oo......oo...'
   ]);
 
   sprite('barrel', { o: '#140d0a', b: '#8f562e', d: '#693c1e', m: '#5d6878' }, [

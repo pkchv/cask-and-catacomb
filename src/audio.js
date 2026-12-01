@@ -143,6 +143,15 @@ export const SFX = {
     this.noise(0.12, 0.16, 250, 2000);
     this.tone('square', 150, 60, 0.1, 0.1);
   },
+  parry() {
+    this.tone('triangle', 1250, 2100, 0.07, 0.11);
+    this.noise(0.06, 0.1, 2200, 7500);
+  },
+  hexBlast() {
+    this.noise(0.32, 0.24, 90, 1400);
+    this.tone('sawtooth', 145, 34, 0.34, 0.2);
+    this.tone('triangle', 90, 28, 0.38, 0.18, 0.03);
+  },
   victory() {
     const notes = [523, 659, 784, 1046, 784, 1046];
     notes.forEach((note, index) => this.tone('square', note, note, index === 5 ? 0.45 : 0.13, 0.11, index * 0.12));

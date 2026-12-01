@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createCombat } from '../src/combat.js?v=5';
+import { createCombat } from '../src/combat.js?v=6';
 import {
   T, collidesWorld, generateDungeonFloor, getNavigation, makeEnemy,
   tileIndex, updateFloorClearance
-} from '../src/world.js?v=5';
+} from '../src/world.js?v=6';
 
 test('every generated defender and exit is reachable', () => {
   const random = Math.random;
@@ -269,4 +269,92 @@ test('large and mini sludge both leave capped puddles and spit acid', () => {
     assert.equal(game.puddles.at(-1).r, mini ? 7.5 : 11);
     assert(game.projectiles.some(shot => shot.kind === 'acid'));
   }
+});
+
+test('melee snaps to enemy shots and cuts multiple shots without removing friendly fire', () => {
+  const { player, game, combat } = meleeFixture('sword');
+  game.curFloor.enemies = [];
+  const shot = (from, x, y) => ({ from, x, y, color: '#a83dff' });
+  const friendly = shot('player', player.x, player.y + 20);
+  const distant = shot('enemy', player.x, player.y + 70);
+  const rear = shot('enemy', player.x, player.y - 30);
+  game.projectiles = [friendly, distant, rear,
+    shot('enemy', player.x, player.y + 20), shot('enemy', player.x + 5, player.y + 25)];
+  combat.attack();
+  assert(player.fy > 0.99);
+  assert.deepEqual(game.projectiles, [friendly, distant, rear]);
+  assert.equal(game.hitStop, 0.02);
+});
+
+test('melee cuts respect walls and prioritize nearby enemies', () => {
+  const { player, enemy, game, combat } = meleeFixture('sword');
+  const rear = { from: 'enemy', x: player.x - 30, y: player.y, color: '#fff' };
+  game.projectiles = [rear];
+  combat.attack();
+  assert(enemy.hp < enemy.maxHp);
+  assert.deepEqual(game.projectiles, [rear]);
+  game.curFloor.enemies = [];
+  game.curFloor.grid[10][11] = T.WALL;
+  const blocked = { from: 'enemy', x: 275, y: 240, color: '#fff' };
+  game.projectiles = [blocked];
+  player.atkCd = game.hitStop = 0;
+  combat.attack();
+  assert.deepEqual(game.projectiles, [blocked]);
+});
+
+test('Void Warlock fires slow six-second homing orbs with a larger hit radius', () => {
+  const { player, enemy, game, combat } = meleeFixture('sword', 'voidWarlock');
+  enemy.x = player.x + 120;
+  enemy.atkCd = 0;
+  combat.updateEnemies(1 / 60);
+  const orb = game.projectiles[0];
+  assert.equal(orb.kind, 'voidOrb');
+  assert.equal(orb.life, 6);
+  assert.equal(orb.dmg, 4);
+  assert(Math.abs(Math.hypot(orb.vx, orb.vy) - 68) < 1e-8);
+  orb.vx = 0; orb.vy = 68;
+  combat.updateProjectiles(0.1);
+  assert(orb.vx < 0);
+  assert(Math.abs(Math.atan2(orb.vy, orb.vx) - Math.PI / 2 - 0.155) < 1e-8);
+  orb.x = player.x + 10; orb.y = player.y; orb.vx = orb.vy = 0;
+  player.invuln = 0;
+  combat.updateProjectiles(0.01);
+  assert.equal(player.hp, 4);
+  assert.equal(game.projectiles.length, 0);
+});
+
+test('Lich summons frail Dread Skeletons while normal floors exclude them', () => {
+  const { enemy, game, combat } = meleeFixture('sword', 'lich');
+  enemy.atkCd = 0;
+  const random = Math.random;
+  try {
+    Math.random = () => 0.25;
+    combat.updateEnemies(1 / 60);
+    const summons = game.curFloor.enemies.filter(e => e.type === 'dreadSkeleton');
+    assert.equal(summons.length, 2);
+    assert(summons.every(e => e.hp === 2 && e.spd === 122 && !e.isInitial));
+    for (let depth = 1; depth <= 10; depth++) {
+      const floor = generateDungeonFloor(depth);
+      assert(!floor.enemies.some(e => e.type === 'dreadSkeleton'));
+      if (depth === 8) assert(floor.enemies.some(e => e.type === 'voidWarlock'));
+      if (depth === 9) assert(floor.enemies.some(e => e.type === 'lich'));
+    }
+  } finally { Math.random = random; }
+});
+
+test('Cinder Acolyte warns over 38 pixels and detonates a larger visible blast', () => {
+  const { player, enemy, game, combat } = meleeFixture('sword', 'cultist');
+  game.explosions = [];
+  enemy.atkCd = 0;
+  combat.updateEnemies(1 / 60);
+  assert.equal(game.hexes[0].r, 38);
+  combat.updateHexes(0.9);
+  assert.equal(game.explosions.length, 0);
+  player.invuln = 0;
+  combat.updateHexes(0.06);
+  assert.equal(game.hexes.length, 0);
+  assert.equal(game.explosions[0].r, 57);
+  assert.equal(game.explosions[0].life, 0.45);
+  assert.equal(game.shake, 7);
+  assert.equal(player.hp, 5);
 });
