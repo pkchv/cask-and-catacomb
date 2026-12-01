@@ -337,6 +337,20 @@ export const HEADGEAR = {
       "Exalted: 10% faster attacks and +15% total crit.",
       "Legendary: +22% total crit, +15% loot luck & 15% faster attacks."
     ]
+  },
+  "crown": {
+    "id": "crown",
+    "name": "CROWN",
+    "bossOnly": true,
+    "desc": "You are cool.",
+    "sprite": "gear_crown",
+    "upgrades": [
+      "You are very cool.",
+      "You are very very cool.",
+      "You are very very very cool.",
+      "You are very very very very cool.",
+      "You are unbelievably cool! +100% speed boost & royal Tavern gold bonus!"
+    ]
   }
 };
 

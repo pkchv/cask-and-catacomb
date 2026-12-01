@@ -1,7 +1,7 @@
-import { activeWeapon, HEADGEAR, SHOES, WEAPONS } from './content.js?v=10';
-import { SPRITES } from './sprites.js?v=10';
-import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=10';
-import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=10';
+import { activeWeapon, HEADGEAR, SHOES, WEAPONS } from './content.js?v=11';
+import { SPRITES } from './sprites.js?v=11';
+import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=11';
+import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=11';
 
 export function createRenderer(canvas) {
   const viewport = canvas.parentElement;
@@ -23,6 +23,78 @@ export function createRenderer(canvas) {
     g.fillStyle = '#ffffff';
     g.fillRect(0, 0, c.width, c.height);
     flashCache.set(name, c);
+    return c;
+  }
+
+  const wardenSpriteCache = new Map();
+  function getWardenSprite(name, buffs, isBoss) {
+    const key = name + '|' + (isBoss ? 'B:' : 'W:') + [...buffs].sort().join('+');
+    let cached = wardenSpriteCache.get(key);
+    if (cached) return cached;
+
+    const src = SPRITES[name];
+    const c = document.createElement('canvas');
+    c.width = src.width;
+    c.height = src.height;
+    const g = c.getContext('2d');
+    g.drawImage(src, 0, 0);
+    const img = g.getImageData(0, 0, c.width, c.height);
+    const d = img.data;
+
+    // Distinct dark-fantasy medieval tints per 2-buff combination:
+    // hp+dmg: blackened crimson iron | hp+spd: obsidian haunted violet | dmg+spd: charred plum-ember
+    const hasHp = buffs.includes('hp');
+    const hasDmg = buffs.includes('dmg');
+    const hasSpd = buffs.includes('spd');
+    let tintR = 128, tintG = 42, tintB = 168;
+    if (hasHp && hasDmg) { tintR = 178; tintG = 34; tintB = 46; }
+    else if (hasHp && hasSpd) { tintR = 122; tintG = 46; tintB = 182; }
+    else if (hasDmg && hasSpd) { tintR = 172; tintG = 66; tintB = 112; }
+
+    const mix = isBoss ? 0.62 : 0.50;
+    const darkFloor = isBoss ? 0.66 : 0.76;
+
+    for (let y = 0; y < c.height; y++) {
+      for (let x = 0; x < c.width; x++) {
+        const i = (y * c.width + x) * 4;
+        if (d[i + 3] < 20) continue;
+        const r = d[i], gr = d[i + 1], b = d[i + 2];
+        const maxC = Math.max(r, gr, b);
+        const minC = Math.min(r, gr, b);
+        const lum = (0.299 * r + 0.587 * gr + 0.114 * b) / 255;
+        const sat = (maxC - minC) / 255;
+
+        // Blood-red haunted eyes in the upper face region
+        const inFace = y >= 2 && y <= 7 && x >= 3 && x <= 12;
+        const isEye = inFace && ((sat > 0.36 && lum > 0.22) || (lum > 0.80 && (x === 5 || x === 6 || x === 9 || x === 10)));
+        if (isEye) {
+          d[i] = isBoss ? 255 : 235;
+          d[i + 1] = isBoss ? 26 : 22;
+          d[i + 2] = isBoss ? 48 : 42;
+          continue;
+        }
+
+        // Deep obsidian-black outlines & heavy dark shadows
+        if (lum < 0.18) {
+          d[i] = 9;
+          d[i + 1] = 4;
+          d[i + 2] = 13;
+          continue;
+        }
+
+        // Darkened medieval body palette blended with buff-pair hue
+        const shade = Math.min(1.15, (0.28 + lum * 0.95) * darkFloor);
+        const tr = tintR * shade;
+        const tg = tintG * shade;
+        const tb = tintB * shade;
+        d[i] = Math.min(255, Math.round(r * darkFloor * (1 - mix) + tr * mix));
+        d[i + 1] = Math.min(255, Math.round(gr * darkFloor * (1 - mix) + tg * mix));
+        d[i + 2] = Math.min(255, Math.round(b * darkFloor * (1 - mix) + tb * mix));
+      }
+    }
+
+    g.putImageData(img, 0, 0);
+    wardenSpriteCache.set(key, c);
     return c;
   }
 
@@ -369,30 +441,10 @@ export function createRenderer(canvas) {
       shadow(cat.x, cat.y + 6, 6, 2.5);
       drawSprite(cat.sprite, cat.x, cat.y + bob);
     }
-    const WARDEN_COLORS = { hp: '#ff3b5c', dmg: '#ffb830', spd: '#3bf7ff' };
     for (const enemy of floor.enemies) {
       if (enemy.hp <= 0) continue;
       const s = enemy.size;
       shadow(enemy.x, enemy.y + s * 0.42, s * 0.45, s * 0.2);
-      if (enemy.isInitial && enemy.wardenBuffs?.length) {
-        const c1 = WARDEN_COLORS[enemy.wardenBuffs[0]] || '#ffb830';
-        const c2 = WARDEN_COLORS[enemy.wardenBuffs[1]] || '#ff3b5c';
-        const pulse = Math.sin(time * 6 + enemy.x * 0.05) * 1.5;
-        ctx.save();
-        ctx.globalAlpha = 0.22;
-        circle(c1, enemy.x, enemy.y + 1, s * 0.62 + pulse);
-        ctx.globalAlpha = 0.78;
-        ctx.lineWidth = 1.5;
-        ctx.strokeStyle = c1;
-        ctx.beginPath();
-        ctx.arc(enemy.x, enemy.y + 1, s * 0.58 + pulse * 0.5, time * 2, time * 2 + Math.PI);
-        ctx.stroke();
-        ctx.strokeStyle = c2;
-        ctx.beginPath();
-        ctx.arc(enemy.x, enemy.y + 1, s * 0.58 + pulse * 0.5, time * 2 + Math.PI, time * 2 + Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
       if (enemy.type === 'lich') {
         const pulse = Math.sin(time * 7) * 2.5;
         circle('rgba(56, 246, 255, 0.16)', enemy.x, enemy.y, s * 0.72 + pulse);
@@ -430,10 +482,17 @@ export function createRenderer(canvas) {
       if (enemy.state === 'materializing') ctx.globalAlpha = 0.45;
       if (enemy.hurtFlash > 0) {
         ctx.drawImage(getFlashSprite(sprite), Math.floor(-s / 2), Math.floor(-s / 2), s, s);
+      } else if (enemy.isInitial && enemy.wardenBuffs?.length) {
+        ctx.drawImage(getWardenSprite(sprite, enemy.wardenBuffs, !!enemy.isFloorBoss), Math.floor(-s / 2), Math.floor(-s / 2), s, s);
       } else {
         drawSprite(sprite, 0, 0, s);
       }
       ctx.restore();
+
+      if (enemy.isFloorBoss) {
+        const crownY = enemy.y - s * 0.5 - 6 + bob + Math.sin(time * 5) * 1.2;
+        drawSprite('gear_crown', enemy.x, crownY, 14, 14);
+      }
 
       if (enemy.shieldUp) outline('#9cd2ff', enemy.x - 9, enemy.y - 9, 18, 18);
       if (enemy.slowT > 0) {
@@ -478,15 +537,6 @@ export function createRenderer(canvas) {
         rect('#a8764c', enemy.x - 5, enemy.y + s / 2, 4, 2);
         rect('#a8764c', enemy.x + 2, enemy.y + s / 2, 3, 2);
       }
-      if (enemy.isInitial) {
-        if (enemy.wardenBuffs?.length) {
-          const c1 = WARDEN_COLORS[enemy.wardenBuffs[0]] || '#ffb830';
-          const c2 = WARDEN_COLORS[enemy.wardenBuffs[1]] || '#ff3b5c';
-          rect('#0e0914', enemy.x - 5, enemy.y - s / 2 - 10, 10, 4);
-          rect(c1, enemy.x - 4, enemy.y - s / 2 - 9, 3, 2);
-          rect(c2, enemy.x + 1, enemy.y - s / 2 - 9, 3, 2);
-        } else rect('#b57a58', enemy.x - 1, enemy.y - s / 2 - 9, 2, 2);
-      }
       if (enemy.stolenItem) {
         const st = enemy.stolenItem;
         const stSprite = st.kind === 'weapon' ? WEAPONS[st.id]?.sprite
@@ -530,7 +580,7 @@ export function createRenderer(canvas) {
     else if (p.shoes === 'jordans') { rect('#e62e3d', -5, 5, 4, 2); rect('#ffffff', -5, 7, 4, 1); rect('#e62e3d', 1, 5, 4, 2); rect('#ffffff', 1, 7, 4, 1); }
     else if (p.shoes === 'rollers') { rect('#48f5ff', -5, 5, 4, 2); rect('#ffd84d', -5, 7, 4, 1); rect('#48f5ff', 1, 5, 4, 2); rect('#ffd84d', 1, 7, 4, 1); }
     else if (p.shoes === 'nokia3310') { rect('#24344d', -5, 4, 4, 4); rect('#8fd175', -4, 5, 2, 1); rect('#24344d', 1, 4, 4, 4); rect('#8fd175', 2, 5, 2, 1); }
-    if (p.headgear) drawSprite(HEADGEAR[p.headgear].sprite, 0, -3);
+    if (p.headgear) drawSprite(HEADGEAR[p.headgear].sprite, 0, p.headgear === 'crown' ? -6 : -3);
     ctx.save();
     ctx.translate(5, 1);
     if (p.swingAnim > 0) ctx.rotate(0.9);

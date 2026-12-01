@@ -47,6 +47,13 @@ export function buildAllSprites() {
     '.......oo.......', '......oppo......', '.....oppppo.....', '.....oppppo.....',
     '....opggggpo....', '..ooppppppppoo..', '.oppppppppppppo.', '..oooooooooooo..'
   ]);
+  sprite('gear_crown', {
+    o: '#140c0a', g: '#e8b838', l: '#fff2a6', d: '#9c6818', r: '#d9263e', c: '#6be8ff'
+  }, [
+    '................', '..oo...oo...oo..', '.olgo.olgo.olgo.', '.oggo.oggo.oggo.',
+    '.ogggoogggooggo.', '.oggggrrrrggggo.', '.ogcgggrrgggcgo.', '.odggggggggggdo.',
+    '.oddddddddddddo.', '..oooooooooooo..'
+  ]);
   sprite('shoe_hazmat', { o: '#14120e', y: '#f5cc2e', d: '#b58d14', k: '#222026', s: '#47454f' }, [
     '................', '................', '..oooo....oooo..', '.oyyyyo..oyyyyo.',
     '.oykkyo..oykkyo.', '.oyyyyo..oyyyyo.', '.oyddyo..oyddyo.', '.oyyyyo..oyyyyo.',

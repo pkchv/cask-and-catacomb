@@ -1,12 +1,14 @@
-import { SFX } from './audio.js?v=10';
-import { HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, tierName } from './content.js?v=10';
-import { TILE, clamp, dist, rand, randInt } from './util.js?v=10';
+import { SFX } from './audio.js?v=11';
+import { HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, tierName } from './content.js?v=11';
+import { TILE, clamp, dist, rand, randInt } from './util.js?v=11';
 import {
   collidesWorld, getNavigation, hasLineOfSight, isPointSolid, makeEnemy, moveWithCollision,
   nearestWalkablePoint, pickFleeHeading, spawnLootAt, tileIndex, tilePoint, updateFloorClearance
-} from './world.js?v=10';
+} from './world.js?v=11';
 
 const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
+// Keep oversized boss artwork compatible with the narrowest dungeon corridors.
+const enemyRadius = enemy => Math.min(enemy.size * 0.38, TILE / 2 - 1);
 const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 function pointToSegment(px, py, x1, y1, x2, y2) {
@@ -125,6 +127,14 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       floatText(x, y - 20, 'RECOVERED ' + label + '!', '#ffd84d');
       toast(returnedDirect ? 'RECOVERED: ' + label : 'DROPPED: ' + label,
         returnedDirect ? 'Snatched back from the thief!' : 'Pick it back up from the floor.');
+    }
+
+    if (enemy.isFloorBoss) {
+      f.pickups.push({ kind: 'gear', gearId: 'crown', x, y, bob: 0 });
+      SFX.unlock();
+      particles(x, y, '#ffd84d', 18, 120);
+      floatText(x, y - 22, 'BOSS CROWN!', '#ffd84d');
+      toast('STAGE BOSS SLAIN', 'Claim the fallen Boss Crown!');
     }
 
     const roll = Math.random();
@@ -562,7 +572,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     const d = dist(e.x, e.y, p.x, p.y);
     if (d > TILE * 13 && e.state === 'idle') return;
     const angle = angleTo(e, p);
-    const radius = e.size * 0.38;
+    const radius = enemyRadius(e);
     const visible = hasLineOfSight(f, e.x, e.y, p.x, p.y);
     const route = !hasLineOfSight(f, e.x, e.y, p.x, p.y, radius);
     if (Math.abs(p.x - e.x) > 3) e.facing = p.x >= e.x ? 1 : -1;
@@ -932,8 +942,8 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       e.freezeT = Math.max(0, (e.freezeT || 0) - dt);
       e.mudSlowT = Math.max(0, (e.mudSlowT || 0) - dt);
       if (e.freezeT <= 0) e.animT += dt;
-      if (collidesWorld(f, e.x, e.y, e.size * 0.38)) {
-        Object.assign(e, nearestWalkablePoint(f, e, e.size * 0.38));
+      if (collidesWorld(f, e.x, e.y, enemyRadius(e))) {
+        Object.assign(e, nearestWalkablePoint(f, e, enemyRadius(e)));
       }
       e.hurtFlash -= dt;
       e.atkCd -= dt;
@@ -956,7 +966,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
         const d = dist(e.x, e.y, other.x, other.y);
         if (d > 0.1 && d < 14) {
           const push = (14 - d) * 0.25 / d;
-          moveWithCollision(f, e, (e.x - other.x) * push, (e.y - other.y) * push, e.size * 0.38);
+          moveWithCollision(f, e, (e.x - other.x) * push, (e.y - other.y) * push, enemyRadius(e));
         }
       }
     }

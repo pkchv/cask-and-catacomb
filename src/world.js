@@ -1,5 +1,5 @@
-import { ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=10';
-import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=10';
+import { ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=11';
+import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=11';
 
 export const T = { WALL: 0, FLOOR: 1, PILLAR: 2, BAR: 3, FIRE: 4, DOWN: 5, UP: 6, BOARD: 7 };
 const WALKABLE = new Set([T.FLOOR, T.DOWN, T.UP]);
@@ -23,7 +23,7 @@ function rollVampireMerchantOffer() {
   }
   if (roll < 0.80) {
     const pool = [
-      ...Object.values(HEADGEAR).map(g => ({ kind: 'gear', id: g.id, name: g.name })),
+      ...Object.values(HEADGEAR).filter(g => !g.bossOnly).map(g => ({ kind: 'gear', id: g.id, name: g.name })),
       ...Object.values(SHOES).map(s => ({ kind: 'shoes', id: s.id, name: s.name }))
     ];
     return { ...pick(pool), cost: 5 };
@@ -230,7 +230,7 @@ export function generateDungeonFloor(depth, player = null) {
     enemies.push(makeEnemy('lich', center(end.cx - 1, end.cy), depth, true));
     enemies.push(makeEnemy('minotaur', center(end.cx + 1, end.cy), depth, true));
   }
-  const introducedEnemy = { 2: 'crossbowman', 3: 'spitter', 4: 'wraith', 6: 'cultist', 8: 'voidWarlock', 9: 'lich' }[depth];
+  const introducedEnemy = { 2: 'crossbowman', 3: 'spitter', 4: 'wraith', 6: 'cultist', 7: 'dynamiter', 8: 'voidWarlock', 9: 'lich' }[depth];
   if (introducedEnemy) enemies.push(makeEnemy(introducedEnemy, enemyTiles[0], depth, true));
   const targetInitial = Math.min(13, 4 + depth);
   const eligible = enemyTiles.filter(site => !enemies.some(enemy => site.x === enemy.x && site.y === enemy.y));
@@ -239,6 +239,15 @@ export function generateDungeonFloor(depth, player = null) {
   while (enemies.length < targetInitial && spawnPool.length) {
     const [point] = spawnPool.splice(randInt(0, spawnPool.length - 1), 1);
     enemies.push(makeEnemy(pickEnemyTypeForDepth(depth), point, depth, true));
+  }
+
+  if (enemies.length > 0) {
+    let bossIdx = 0;
+    for (let i = 1; i < enemies.length; i++) {
+      if (enemies[i].maxHp > enemies[bossIdx].maxHp) bossIdx = i;
+    }
+    const chosen = enemies[bossIdx];
+    enemies[bossIdx] = makeEnemy(chosen.type, { x: chosen.x, y: chosen.y }, depth, true, false, true);
   }
 
   return {
@@ -259,7 +268,7 @@ export function pickEnemyTypeForDepth(depth) {
   return pick(weighted);
 }
 
-export function makeEnemy(type, { x, y }, depth, isInitial = false, isMini = false) {
+export function makeEnemy(type, { x, y }, depth, isInitial = false, isMini = false, isFloorBoss = false) {
   const def = ENEMY_TYPES[type];
   const scale = 1 + (depth - 1) * 0.09;
   let hp = Math.max(2, Math.round(def.hp * scale * (isMini ? 0.45 : 1)));
@@ -273,17 +282,18 @@ export function makeEnemy(type, { x, y }, depth, isInitial = false, isMini = fal
     const pool = ['hp', 'dmg', 'spd'];
     pool.splice(randInt(0, 2), 1);
     wardenBuffs = pool;
-    if (wardenBuffs.includes('hp')) hp = Math.round(hp * 1.5);
-    if (wardenBuffs.includes('dmg')) dmg = Math.max(1, Math.round(dmg * 1.5));
-    if (wardenBuffs.includes('spd')) spd *= 1.5;
-    size = Math.round(size * 1.16);
-    coins = Math.round(coins * 1.35);
-    name = 'Warden ' + def.name;
+    const mult = isFloorBoss ? 1.5 : 1.2;
+    if (wardenBuffs.includes('hp')) hp = Math.round(hp * mult);
+    if (wardenBuffs.includes('dmg')) dmg = Math.max(1, Math.round(dmg * mult * 10) / 10);
+    if (wardenBuffs.includes('spd')) spd *= mult;
+    size = Math.round(size * (isFloorBoss ? 1.28 : 1.16));
+    coins = Math.round(coins * (isFloorBoss ? 1.8 : 1.25));
+    name = (isFloorBoss ? 'Crowned ' : 'Warden ') + def.name;
   }
   return {
     type, name, sprite: def.sprite, ai: def.ai,
     x, y, vx: 0, vy: 0, hp, maxHp: hp, spd, dmg, coins, size,
-    isMini, isInitial, wardenBuffs,
+    isMini, isInitial, isFloorBoss: Boolean(isFloorBoss && isInitial && !isMini), wardenBuffs,
     facing: 1, state: 'idle', stateT: rand(0.4, 1.4), atkCd: rand(0.5, 1.3),
     hurtFlash: 0, burnT: 0, burnTick: 0, slowT: 0, freezeT: 0, mudSlowT: 0,
     shieldUp: false, stolenCoins: 0, stolenItem: null,
@@ -304,7 +314,7 @@ export function spawnLootAt(pickups, x, y, depth, playerOrHeadgear = null, force
       for (const wid of (player.weapons || [])) {
         if (wid && itemLevel(player, wid) < MAX_ITEM_LEVEL) owned.push({ kind: 'weapon', weaponId: wid });
       }
-      if (player.headgear && itemLevel(player, player.headgear) < MAX_ITEM_LEVEL) {
+      if (player.headgear && !HEADGEAR[player.headgear]?.bossOnly && itemLevel(player, player.headgear) < MAX_ITEM_LEVEL) {
         owned.push({ kind: 'gear', gearId: player.headgear });
       }
       if (player.shoes && itemLevel(player, player.shoes) < MAX_ITEM_LEVEL) {
@@ -326,7 +336,7 @@ export function spawnLootAt(pickups, x, y, depth, playerOrHeadgear = null, force
         .filter(id => !WEAPONS[id].rare && (WEAPONS[id].minFloor || 1) <= depth);
       pickups.push({ kind: 'weapon', weaponId: pick(commonPool), ...position });
     } else if (equipment < 0.73) {
-      pickups.push({ kind: 'gear', gearId: pick(Object.keys(HEADGEAR)), ...position });
+      pickups.push({ kind: 'gear', gearId: pick(Object.keys(HEADGEAR).filter(id => !HEADGEAR[id].bossOnly)), ...position });
     } else if (equipment < 0.90) {
       pickups.push({ kind: 'shoes', shoeId: pick(Object.keys(SHOES)), ...position });
     } else if (!player || (player.lampLevel || 1) < MAX_ITEM_LEVEL) {

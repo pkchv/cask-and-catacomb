@@ -1,16 +1,16 @@
-import { SFX } from './audio.js?v=10';
-import { createCombat } from './combat.js?v=10';
+import { SFX } from './audio.js?v=11';
+import { createCombat } from './combat.js?v=11';
 import {
   WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL,
   activeWeapon, dashCooldown, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
-} from './content.js?v=10';
-import { bindInputs } from './input.js?v=10';
-import { createRenderer } from './render.js?v=10';
-import { buildAllSprites } from './sprites.js?v=10';
-import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=10';
+} from './content.js?v=11';
+import { bindInputs } from './input.js?v=11';
+import { createRenderer } from './render.js?v=11';
+import { buildAllSprites } from './sprites.js?v=11';
+import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=11';
 import {
   createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth, resolveWallStuck
-} from './world.js?v=10';
+} from './world.js?v=11';
 
 const ui = Object.fromEntries([
   'gameCanvas', 'hud', 'touchControls', 'titleOverlay', 'endOverlay',
@@ -28,6 +28,7 @@ const game = {
   toastTimer: 0, horrorFlicker: 0, nextInteraction: 0,
   floors: [], curFloor: null, player: null,
   camX: 0, camY: 0,
+  crownTributeLevel: 0,
   floatingTexts: [], particles: [], slashes: [], beams: [], projectiles: [],
   puddles: [], hexes: [], iceZones: [], explosions: [], mines: [], spawners: [], horrorEyes: []
 };
@@ -134,6 +135,16 @@ function enterFloor(depth, ascending) {
   }
   if (depth === 0) {
     if (game.maxDepth > 0) {
+      if (p.headgear === 'crown') {
+        const cLvl = itemLevel(p, 'crown');
+        if (cLvl > game.crownTributeLevel) {
+          const tribute = (cLvl - game.crownTributeLevel) * 150;
+          game.crownTributeLevel = cLvl;
+          game.coins += tribute;
+          SFX.coin();
+          floatText(p.x, p.y - 26, 'ROYAL TRIBUTE +' + tribute + 'g!', '#ffd84d');
+        }
+      }
       const healed = Math.min(4, p.maxHp - p.hp);
       p.hp += healed;
       if (healed > 0) floatText(p.x, p.y - 14, '+' + healed + ' HP', '#59ff88');
@@ -159,7 +170,9 @@ function finishRun(victory, killer) {
   if (game.mode !== 'play') return;
   game.mode = victory ? 'victory' : 'gameover';
   const vitality = game.player.hp * 50;
-  if (victory) game.coins += TREASURE_BOUNTY + vitality;
+  const crownLv = game.player.headgear === 'crown' ? itemLevel(game.player, 'crown') : 0;
+  const crownBonus = crownLv ? (crownLv >= MAX_ITEM_LEVEL ? 2500 : crownLv * 350) : 0;
+  if (victory) game.coins += TREASURE_BOUNTY + vitality + crownBonus;
   if (game.coins > game.highScore) {
     game.highScore = game.coins;
     saveHighScore(game.highScore);
@@ -182,7 +195,8 @@ function finishRun(victory, killer) {
   ui.endDepth.textContent = game.maxDepth ? 'FLOOR -' + game.maxDepth : 'TAVERN';
   ui.endKills.textContent = game.kills;
   ui.endNote.textContent = victory
-    ? 'Reliquary bounty +' + TREASURE_BOUNTY.toLocaleString('en') + ' coins • Vitality bonus +' + vitality + ' coins'
+    ? 'Reliquary bounty +' + TREASURE_BOUNTY.toLocaleString('en') + ' coins • Vitality +' + vitality + ' coins' +
+      (crownBonus ? ' • Crown bonus +' + crownBonus.toLocaleString('en') + ' coins' : '')
     : 'Your final score is the ' + game.coins + ' coins clutched in your pockets at death.';
   ui.endOverlay.classList.remove('hidden');
   ui.btnPlayAgain.focus({ preventScroll: true });
@@ -194,7 +208,7 @@ function startNewRun() {
   input.reset();
   Object.assign(game, {
     mode: 'play', time: 0, hitStop: 0, shake: 0, maxDepth: 0, escapeMode: false,
-    coins: 0, kills: 0, floors: [], player: createPlayer()
+    coins: 0, kills: 0, crownTributeLevel: 0, floors: [], player: createPlayer()
   });
   ui.titleOverlay.classList.add('hidden');
   ui.endOverlay.classList.add('hidden');
@@ -234,7 +248,8 @@ function findInteraction() {
       const g = HEADGEAR[pickup.gearId];
       const owned = p.headgear === pickup.gearId;
       const lvl = itemLevel(p, pickup.gearId);
-      if (owned) label = lvl < MAX_ITEM_LEVEL ? 'Upgrade to ' + tierName(g.name, lvl + 1) : 'Salvage ' + tierName(g.name, lvl) + ' +35g';
+      const salvageVal = pickup.gearId === 'crown' ? 150 : 35;
+      if (owned) label = lvl < MAX_ITEM_LEVEL ? 'Upgrade to ' + tierName(g.name, lvl + 1) : 'Salvage ' + tierName(g.name, lvl) + ' +' + salvageVal + 'g';
       else label = 'Wear ' + tierName(g.name, lvl);
     } else if (pickup.kind === 'shoes') {
       const s = SHOES[pickup.shoeId];
@@ -305,10 +320,11 @@ function upgradeOwnedItem(p, id, def, f, index) {
   const cur = itemLevel(p, id);
   f.pickups.splice(index, 1);
   if (cur >= MAX_ITEM_LEVEL) {
-    game.coins += 35;
+    const salvage = id === 'crown' ? 150 : 35;
+    game.coins += salvage;
     SFX.coin();
-    floatText(p.x, p.y - 16, 'LEGENDARY +35g', '#ffd452');
-    toast(tierName(def.name, cur), 'Already Legendary! Salvaged duplicate for +35 gold.');
+    floatText(p.x, p.y - 16, 'LEGENDARY +' + salvage + 'g', '#ffd452');
+    toast(tierName(def.name, cur), 'Already Legendary! Salvaged duplicate for +' + salvage + ' gold.');
     return;
   }
   const next = cur + 1;
@@ -563,6 +579,7 @@ function updatePlayer(dt) {
       const hl = itemLevel(p, 'hood');
       speed *= hl >= 6 ? 1.26 : hl >= 3 ? 1.18 : 1.14;
     }
+    if (p.headgear === 'crown' && itemLevel(p, 'crown') >= MAX_ITEM_LEVEL) speed *= 2.0;
     if (p.shoes === 'hazmat') {
       const sl = itemLevel(p, 'hazmat');
       if (sl >= 4) speed *= 1.12;

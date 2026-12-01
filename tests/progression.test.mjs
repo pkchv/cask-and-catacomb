@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createCombat } from '../src/combat.js?v=10';
+import { createCombat } from '../src/combat.js?v=11';
 import {
   T, collidesWorld, generateDungeonFloor, getNavigation, makeEnemy,
   tileIndex, updateFloorClearance
-} from '../src/world.js?v=10';
+} from '../src/world.js?v=11';
 
 test('every generated defender and exit is reachable', () => {
   const random = Math.random;
@@ -440,7 +440,7 @@ test('organic floor loot has one or two unobstructed drops and no fixed item int
 test('item upgrades persist through swapping, cap at Lv.6 and salvage duplicates', async () => {
   const {gameFixture} = await import('./game-fixture.mjs');
   const {game,createPlayer,usePickup,updatePlayer,updatePickups,applyMagicBonus,renderer,input,elements,refreshHud} = await gameFixture();
-  const content = await import('../src/content.js?v=10');
+  const content = await import('../src/content.js?v=11');
   game.mode = 'play'; game.player = createPlayer();
   const p = game.player;
   function pickup(kind, id) {
@@ -458,11 +458,11 @@ test('item upgrades persist through swapping, cap at Lv.6 and salvage duplicates
       for(let level=2;level<=6;level++) {
         pickup(kind,id);
         assert.equal(p.itemLevels[id],level,id);
-        assert(elements.get('toastDesc').textContent.includes(['Tempered:', 'Mystic:', 'Super:', 'Exalted:', 'Legendary:'][level-2]));
+        assert.equal(elements.get('toastDesc').textContent,defs[id].upgrades[level-2]);
       }
       const before=game.coins;pickup(kind,id);
       assert.equal(p.itemLevels[id],6);
-      assert.equal(game.coins,before+35);
+      assert.equal(game.coins,before+(id==='crown'?150:35));
     }
   }
   p.headgear='helmet';p.shoes='nokia3310';pickup('gear','helmet');
@@ -513,7 +513,7 @@ test('item upgrades persist through swapping, cap at Lv.6 and salvage duplicates
 });
 
 test('wall recovery handles shallow clipping, deep embedding, and safe positions', async () => {
-  const {resolveWallStuck} = await import('../src/world.js?v=10');
+  const {resolveWallStuck} = await import('../src/world.js?v=11');
   const {game} = meleeFixture('sword');
   const f = game.curFloor;
   for(let y=1;y<f.h-1;y++) f.grid[y][7]=T.WALL;
@@ -531,7 +531,7 @@ test('wall recovery handles shallow clipping, deep embedding, and safe positions
 });
 
 test('fast diagonal movement and icy enemies retain movement on the open axis', async () => {
-  const {moveWithCollision} = await import('../src/world.js?v=10');
+  const {moveWithCollision} = await import('../src/world.js?v=11');
   const {player,enemy,game,combat} = meleeFixture('sword');
   const f=game.curFloor;
   for(let y=1;y<f.h-1;y++)f.grid[y][7]=T.WALL;
@@ -551,7 +551,7 @@ test('fast diagonal movement and icy enemies retain movement on the open axis', 
 });
 
 test('tier labels and colors clamp correctly, and Ghostraffe keeps its nerfed base stats', async () => {
-  const {tierName,tierColor,getWeaponStats}=await import('../src/content.js?v=10');
+  const {tierName,tierColor,getWeaponStats}=await import('../src/content.js?v=11');
   assert.equal(tierName('SWORD',-4),'SWORD');
   assert.equal(tierColor(1),'');
   assert.equal(tierName('SWORD',2),'TEMPERED SWORD');
@@ -565,7 +565,7 @@ test('tier labels and colors clamp correctly, and Ghostraffe keeps its nerfed ba
 });
 
 test('reduced resonance and luck thresholds do not force excess equipment drops', async () => {
-  const {spawnLootAt}=await import('../src/world.js?v=10');
+  const {spawnLootAt}=await import('../src/world.js?v=11');
   const random=Math.random;
   const player={weapons:['sword'],headgear:'hat',itemLevels:{hat:2},lampLevel:4};
   function loot(sequence){
@@ -609,7 +609,7 @@ test('Void Warlock orbs take exactly three separate swings while normal shots br
 });
 
 test('Tavern merchant rolls every offer class at its prescribed blood cost', async () => {
-  const {createTavernFloor}=await import('../src/world.js?v=10');
+  const {createTavernFloor}=await import('../src/world.js?v=11');
   const random=Math.random;
   const groups=[[0.1,4,4],[0.6,7,5],[0.85,3,8],[0.95,6,6]];
   const ids=new Set();
@@ -653,7 +653,7 @@ test('merchant refuses lethal pacts, sells once, upgrades duplicates and persist
 test('merchant delivers every reward kind and applies elixirs without leaving vial pickups', async () => {
   const {gameFixture}=await import('./game-fixture.mjs');
   const {game,createPlayer,interact,renderer}=await gameFixture();
-  const {makeEnemy}=await import('../src/world.js?v=10');
+  const {makeEnemy}=await import('../src/world.js?v=11');
   const offers=[['weapon','ghostraffe'],['gear','hood'],['shoes','hazmat'],['lamp','lamp'],['elixir','elixir']];
   for(const [kind,id] of offers) {
     game.mode='play';game.player=createPlayer();
@@ -674,7 +674,7 @@ test('merchant delivers every reward kind and applies elixirs without leaving vi
 });
 
 test('Wardens receive exactly two buffs while summons and mini-sludges remain ordinary', async () => {
-  const {ENEMY_TYPES}=await import('../src/content.js?v=10');
+  const {ENEMY_TYPES}=await import('../src/content.js?v=11');
   const random=Math.random;
   try {
     for(const roll of [0.1,0.5,0.9]) {
@@ -683,11 +683,11 @@ test('Wardens receive exactly two buffs while summons and mini-sludges remain or
         const normal=makeEnemy(type,{x:100,y:100},6);
         const boss=makeEnemy(type,{x:100,y:100},6,true);
         assert.equal(new Set(boss.wardenBuffs).size,2);
-        assert.equal(boss.hp, boss.wardenBuffs.includes('hp')?Math.round(normal.hp*1.5):normal.hp);
-        assert.equal(boss.dmg,boss.wardenBuffs.includes('dmg')?Math.max(1,Math.round(normal.dmg*1.5)):normal.dmg);
-        assert.equal(boss.spd,boss.wardenBuffs.includes('spd')?normal.spd*1.5:normal.spd);
+        assert.equal(boss.hp, boss.wardenBuffs.includes('hp')?Math.round(normal.hp*1.2):normal.hp);
+        assert.equal(boss.dmg,boss.wardenBuffs.includes('dmg')?Math.max(1,Math.round(normal.dmg*1.2*10)/10):normal.dmg);
+        assert.equal(boss.spd,boss.wardenBuffs.includes('spd')?normal.spd*1.2:normal.spd);
         assert.equal(boss.size,Math.round(normal.size*1.16));
-        assert.equal(boss.coins,Math.round(normal.coins*1.35));
+        assert.equal(boss.coins,Math.round(normal.coins*1.25));
         assert(boss.name.startsWith('Warden '));assert.equal(normal.wardenBuffs,null);
       }
       assert.equal(makeEnemy('sludge',{x:100,y:100},6,true,true).wardenBuffs,null);
@@ -795,4 +795,108 @@ test('Dynamiters flee and plant capped mines, and effects clear on floor transit
   host.renderer.draw(host.game);
   host.enterFloor(1,false);assert.equal(host.game.mines.length,0);
   assert(host.game.curFloor.enemies.every(e=>e.wardenBuffs.length===2));
+});
+
+test('every floor has one crowned boss, regular Wardens use 20% buffs and bosses use 50%', async () => {
+  const random=Math.random;
+  try {
+    for(const roll of [0.1,0.5,0.9]) {
+      Math.random=()=>roll;
+      const normal=makeEnemy('lich',{x:120,y:120},9);
+      for(const crowned of [false,true]) {
+        const e=makeEnemy('lich',{x:120,y:120},9,true,false,crowned);
+        const mult=crowned?1.5:1.2;
+        assert.equal(e.isFloorBoss,crowned);
+        assert.equal(e.hp,e.wardenBuffs.includes('hp')?Math.round(normal.hp*mult):normal.hp);
+        assert.equal(e.dmg,e.wardenBuffs.includes('dmg')?Math.max(1,Math.round(normal.dmg*mult*10)/10):normal.dmg);
+        assert.equal(e.spd,e.wardenBuffs.includes('spd')?normal.spd*mult:normal.spd);
+        assert.equal(e.size,Math.round(normal.size*(crowned?1.28:1.16)));
+        assert.equal(e.coins,Math.round(normal.coins*(crowned?1.8:1.25)));
+      }
+    }
+  } finally {Math.random=random;}
+  for(let depth=1;depth<=10;depth++) {
+    const floor=generateDungeonFloor(depth);
+    assert.equal(floor.enemies.filter(e=>e.isFloorBoss).length,1);
+    assert(floor.enemies.every(e=>e.wardenBuffs.length===2));
+    if(depth===7)assert(floor.enemies.some(e=>e.type==='dynamiter'));
+  }
+});
+
+test('Crowns drop once from stage bosses and never appear in random or resonance loot', async () => {
+  const {spawnLootAt,createTavernFloor}=await import('../src/world.js?v=11');
+  const random=Math.random;
+  try {
+    let state=17;
+    Math.random=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
+    for(let i=0;i<500;i++) {
+      const pickups=[];
+      spawnLootAt(pickups,100,100,10,{weapons:['sword'],headgear:'crown',itemLevels:{crown:1},lampLevel:6},true);
+      assert(!pickups.some(p=>p.gearId==='crown'));
+      assert.notEqual(createTavernFloor().merchant.offer.id,'crown');
+    }
+    for(const crowned of [false,true]) {
+      const {enemy,game,combat}=meleeFixture('sword');enemy.isFloorBoss=crowned;
+      combat.damageEnemy(enemy,999);combat.damageEnemy(enemy,999);
+      assert.equal(game.curFloor.pickups.filter(p=>p.gearId==='crown').length,crowned?1:0);
+    }
+  } finally {Math.random=random;}
+});
+
+test('Crown tributes pay only new tiers, Legendary Crown doubles speed and salvages for 150g', async () => {
+  const {gameFixture}=await import('./game-fixture.mjs');
+  const {game,createPlayer,usePickup,enterFloor,updatePlayer,input,findInteraction,startNewRun}=await gameFixture();
+  game.mode='play';game.player=createPlayer();const p=game.player;
+  p.headgear='crown';game.maxDepth=1;
+  enterFloor(0,true);assert.equal(game.coins,150);
+  enterFloor(0,true);assert.equal(game.coins,150);
+  p.itemLevels.crown=3;enterFloor(0,true);assert.equal(game.coins,450);
+  p.itemLevels.crown=6;enterFloor(0,true);assert.equal(game.coins,900);
+  p.x=200;p.y=170;input.movement=()=>({x:1,y:0});
+  updatePlayer(1/60);assert.equal(p.vx,216);
+  const pk={kind:'gear',gearId:'crown',x:p.x,y:p.y};game.curFloor.pickups=[pk];
+  assert(findInteraction().label.includes('+150g'));
+  usePickup(pk);assert.equal(game.coins,1050);
+  assert.equal(p.itemLevels.crown,6);
+  game.mode='gameover';startNewRun();assert.equal(game.crownTributeLevel,0);
+});
+
+test('victory pays the tier-scaled Crown bonus without an extra non-escape tribute', async () => {
+  const {gameFixture}=await import('./game-fixture.mjs');
+  for(const [level,bonus] of [[0,0],[1,350],[3,1050],[6,2500]]) {
+    const {game,createPlayer,enterFloor,elements}=await gameFixture();
+    game.mode='play';game.player=createPlayer();const p=game.player;
+    p.headgear=level?'crown':null;p.itemLevels.crown=level;game.escapeMode=true;game.coins=20;
+    enterFloor(0,true);
+    assert.equal(game.mode,'victory');assert.equal(game.coins,20+5000+600+bonus);
+    assert.equal(elements.get('endNote').textContent.includes('Crown bonus'),level>0);
+  }
+});
+
+test('Warden recoloring caches each buff pair and boss variant and adds blood-red eyes', async () => {
+  const {gameFixture}=await import('./game-fixture.mjs');
+  const {game,renderer,metrics}=await gameFixture();
+  game.curFloor.enemies=[makeEnemy('zombie',{x:200,y:170},1,true)];
+  const e=game.curFloor.enemies[0];e.wardenBuffs=['hp','dmg'];e.hurtFlash=0;
+  renderer.draw(game);assert.equal(metrics.imageReads,1);
+  const eye=(3*16+5)*4;
+  assert.deepEqual([...metrics.images[0].data.slice(eye,eye+3)],[235,22,42]);
+  assert.deepEqual([...metrics.images[0].data.slice(0,3)],[9,4,13]);
+  const canvases=metrics.canvasCreates;
+  for(let i=0;i<60;i++){game.time=i/60;e.wardenBuffs.reverse();renderer.draw(game);}
+  assert.equal(metrics.imageReads,1);assert.equal(metrics.canvasCreates,canvases);
+  e.isFloorBoss=true;renderer.draw(game);assert.equal(metrics.imageReads,2);
+  assert.deepEqual([...metrics.images[1].data.slice(eye,eye+3)],[255,26,48]);
+  e.wardenBuffs=['hp','spd'];renderer.draw(game);assert.equal(metrics.imageReads,3);
+});
+
+test('oversized crowned Liches can traverse the narrowest dungeon corridors', () => {
+  const {game,combat}=meleeFixture('sword');const f=game.curFloor;
+  f.grid=Array.from({length:f.h},()=>Array(f.w).fill(T.WALL));
+  for(let y=1;y<f.h-1;y++)f.grid[y][7]=T.FLOOR;
+  const boss=makeEnemy('lich',{x:7.5*24,y:3.5*24},9,true,false,true);
+  game.curFloor.enemies=[boss];game.player.x=7.5*24;game.player.y=11.5*24;
+  for(let i=0;i<120;i++)combat.updateEnemies(1/60);
+  assert(boss.y>3.5*24+25);
+  assert.equal(collidesWorld(f,boss.x,boss.y,11),false);
 });
