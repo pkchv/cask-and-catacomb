@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createCombat } from '../src/combat.js?v=9';
+import { createCombat } from '../src/combat.js?v=10';
 import {
   T, collidesWorld, generateDungeonFloor, getNavigation, makeEnemy,
   tileIndex, updateFloorClearance
-} from '../src/world.js?v=9';
+} from '../src/world.js?v=10';
 
 test('every generated defender and exit is reachable', () => {
   const random = Math.random;
@@ -123,15 +123,15 @@ test('ice hammer breaks shields, extinguishes burn, and freezes enemies solid', 
 
   assert.equal(enemy.shieldUp, false);
   assert(enemy.hp < enemy.maxHp);
-  assert.equal(enemy.freezeT, 10);
-  assert.equal(nearby.freezeT, 10);
+  assert.equal(enemy.freezeT, 7);
+  assert.equal(nearby.freezeT, 7);
   assert.equal(enemy.burnT, 0);
   assert.equal(game.iceZones.length, 1);
-  assert.equal(game.iceZones[0].life, 20);
-  assert.equal(game.iceZones[0].r, 56);
+  assert.equal(game.iceZones[0].life, 16);
+  assert.equal(game.iceZones[0].r, 50);
 
   const frozen = [enemy, nearby].map(e => [e.x, e.y, e.animT]);
-  for (let frame = 0; frame < 599; frame++) combat.updateEnemies(1 / 60);
+  for (let frame = 0; frame < 419; frame++) combat.updateEnemies(1 / 60);
   assert.deepEqual([enemy, nearby].map(e => [e.x, e.y, e.animT]), frozen);
   assert.equal(game.hexes.length, 0);
   assert.equal(game.projectiles.length, 0);
@@ -140,22 +140,22 @@ test('ice hammer breaks shields, extinguishes burn, and freezes enemies solid', 
   assert(enemy.animT > frozen[0][2]);
 });
 
-test('mud slow halves movement and repeated hits do not stack or refresh it', () => {
+test('mud slow reduces movement to 55% and repeated hits do not stack or refresh it', () => {
   const { player, enemy, game, combat } = meleeFixture('mudmud');
   combat.attack();
-  assert.equal(enemy.mudSlowT, 10);
+  assert.equal(enemy.mudSlowT, 8);
 
   enemy.x = player.x + 80;
   const before = enemy.x;
   combat.updateEnemies(1);
-  assert.equal(enemy.mudSlowT, 9);
-  assert(Math.abs(before - enemy.x - enemy.spd * 0.5) < 0.001);
+  assert.equal(enemy.mudSlowT, 7);
+  assert(Math.abs(before - enemy.x - enemy.spd * 0.55) < 0.001);
 
   player.atkCd = 0;
   game.hitStop = 0;
   enemy.x = player.x + 22;
   combat.attack();
-  assert.equal(enemy.mudSlowT, 9);
+  assert.equal(enemy.mudSlowT, 7);
 });
 
 test('vampire blade heals only when damage lands and caps healing at maximum HP', () => {
@@ -231,8 +231,10 @@ test('Jordans double dash duration and extend invulnerability', () => {
   player.dashCd = 0;
   player.shoes = 'jordans';
   combat.dash({ x: 1, y: 0 });
-  assert.equal(player.dashTime, 0.34);
-  assert.equal(player.invuln, 0.4);
+  assert.equal(player.dashTime, 0.17 * 1.75);
+  assert.equal(player.invuln, 0.24 * 1.75);
+  player.dashCd=0;player.itemLevels={jordans:2};combat.dash({x:1,y:0});
+  assert.equal(player.dashTime,0.34);assert.equal(player.invuln,0.48);
 });
 
 test('Hazmat shoes block acid and venom while unprotected acid starts poison', () => {
@@ -383,7 +385,7 @@ test('Ghostraffe chomps enemies, projectiles and props through walls with bounde
 
 test('upgraded mud, frost, repeater and Colt apply their combat perks', () => {
   const { player, enemy, game, combat } = meleeFixture('mudmud');
-  player.itemLevels = { mudmud: 3, frost: 4, crossbow: 4, colt: 4 };
+  player.itemLevels = { mudmud: 5, frost: 6, crossbow: 5, colt: 5 };
   combat.attack();
   assert.equal(enemy.mudSlowT, 14);
   assert.equal(enemy.mudSlowFactor, 0.35);
@@ -404,16 +406,16 @@ test('upgraded mud, frost, repeater and Colt apply their combat perks', () => {
 
 test('upgraded armor, shoes and immunity alter damage, dashes and venom', () => {
   const { player, game, combat } = meleeFixture('vampire');
-  player.itemLevels = { helmet: 3, nokia3310: 3, hood: 4, jordans: 4, vampire: 3 };
+  player.itemLevels = { helmet: 6, nokia3310: 5, hood: 6, jordans: 6, vampire: 5 };
   player.headgear = 'helmet'; player.shoes = 'nokia3310'; player.invuln = 0;
   combat.damagePlayer(10, 'test');
   assert.equal(player.hp, 1);
   assert.equal(player.invuln, 0.97);
   player.headgear = 'hood'; player.shoes = 'jordans'; player.dashCd = 0;
   combat.dash({x:1,y:0});
-  assert(Math.abs(player.dashVx - 290 * 1.2 * 1.2) < 1e-8);
-  assert(Math.abs(player.dashCd - 1.05 * 0.5 * 0.8 * 0.85) < 1e-8);
-  player.itemLevels.helmet = 4; player.headgear = 'helmet';
+  assert(Math.abs(player.dashVx - 290 * 1.2 * 1.25) < 1e-8);
+  assert(Math.abs(player.dashCd - 1.05 * 0.55 * 0.82 * 0.85) < 1e-8);
+  player.itemLevels.helmet = 5; player.headgear = 'helmet';
   player.shoes = null; player.invuln = player.dashTime = 0; player.hp = 12;
   game.projectiles = [{from:'enemy',kind:'venom',x:player.x,y:player.y,vx:0,vy:0,life:1,dmg:1}];
   combat.updateProjectiles(1/60);
@@ -435,10 +437,10 @@ test('organic floor loot has one or two unobstructed drops and no fixed item int
   assert(found.size > 3);
 });
 
-test('item upgrades persist through swapping, cap at Lv.4 and salvage duplicates', async () => {
+test('item upgrades persist through swapping, cap at Lv.6 and salvage duplicates', async () => {
   const {gameFixture} = await import('./game-fixture.mjs');
   const {game,createPlayer,usePickup,updatePlayer,updatePickups,applyMagicBonus,renderer,input,elements,refreshHud} = await gameFixture();
-  const content = await import('../src/content.js?v=9');
+  const content = await import('../src/content.js?v=10');
   game.mode = 'play'; game.player = createPlayer();
   const p = game.player;
   function pickup(kind, id) {
@@ -453,37 +455,37 @@ test('item upgrades persist through swapping, cap at Lv.4 and salvage duplicates
       if(kind==='weapon')p.weapons=[id,null];
       if(kind==='gear')p.headgear=id;
       if(kind==='shoes')p.shoes=id;
-      for(let level=2;level<=4;level++) {
+      for(let level=2;level<=6;level++) {
         pickup(kind,id);
         assert.equal(p.itemLevels[id],level,id);
-        assert(elements.get('toastDesc').textContent.includes(['Mystic:', 'Super:', 'Legendary:'][level-2]));
+        assert(elements.get('toastDesc').textContent.includes(['Tempered:', 'Mystic:', 'Super:', 'Exalted:', 'Legendary:'][level-2]));
       }
       const before=game.coins;pickup(kind,id);
-      assert.equal(p.itemLevels[id],4);
+      assert.equal(p.itemLevels[id],6);
       assert.equal(game.coins,before+35);
     }
   }
   p.headgear='helmet';p.shoes='nokia3310';pickup('gear','helmet');
-  // Re-equipping gear recomputes the combined level-four HP bonuses.
+  // Re-equipping gear recomputes the combined level-six HP bonuses.
   pickup('gear','hood');pickup('gear','helmet');
-  assert.equal(p.maxHp,25);
-  pickup('shoes','hazmat');assert.equal(p.maxHp,22);
+  assert.equal(p.maxHp,19);
+  pickup('shoes','hazmat');assert.equal(p.maxHp,18);
   pickup('gear','hood');assert.equal(p.maxHp,14);
   p.weapons=['sword','bow'];p.activeSlot=0;p.coltAmmo=1;pickup('weapon','colt');
   assert.equal(p.coltAmmo,8);
   pickup('weapon','ghostraffe');pickup('weapon','colt');
-  assert.equal(content.activeWeapon(p).level,4);
+  assert.equal(content.activeWeapon(p).level,6);
   assert.equal(p.coltAmmo,8);
   p.reloadTimer=0.01;p.coltAmmo=0;updatePlayer(0.02);assert.equal(p.coltAmmo,8);
   p.headgear='hat';applyMagicBonus();assert.equal(p.buff.timer,p.buff.dur);
-  assert.equal(p.buff.dur,content.MAGIC_BONUSES.find(b=>b.id===p.buff.id).dur*1.4);
+  assert.equal(p.buff.dur,content.MAGIC_BONUSES.find(b=>b.id===p.buff.id).dur*1.35);
   p.shoes='nokia3310';p.x=200;p.y=170;game.curFloor.pickups=[{kind:'coin',val:100,x:p.x,y:p.y}];
-  const coins=game.coins;updatePickups(1/60);assert.equal(game.coins,coins+135);
+  const coins=game.coins;updatePickups(1/60);assert.equal(game.coins,coins+130);
   p.headgear=null;p.shoes='rollers';p.buff=null;p.weapons=['katana'];p.activeSlot=0;
   p.x=200;p.y=170;p.vx=p.vy=0;game.iceZones=[{x:200,y:170,r:56,life:20,maxLife:20}];
   input.movement=()=>({x:1,y:0});
   updatePlayer(1/60);
-  assert(Math.abs(p.vx-108*2.25*1.14*8.5/60)<1e-8);
+  assert(Math.abs(p.vx-108*2.2*1.14*8.5/60)<1e-8);
   game.slashes=[{weaponId:'ghostraffe',x:200,y:170,angle:0,range:150,life:0.11,maxLife:0.22}];
   p.weapons=['ghostraffe'];renderer.draw(game);
   assert(elements.get('weaponNameHud').textContent.includes('LEGENDARY'));
@@ -497,7 +499,7 @@ test('item upgrades persist through swapping, cap at Lv.4 and salvage duplicates
   p.shoes='rollers';p.x=161;p.y=150;p.vx=p.vy=100;
   game.iceZones=[];
   input.movement=()=>({x:Math.SQRT1_2,y:Math.SQRT1_2});
-  const expectedVy=100+(108*2.25*Math.SQRT1_2-100)*8.5/60;
+  const expectedVy=100+(108*2.2*Math.SQRT1_2-100)*8.5/60;
   updatePlayer(1/60);
   assert.equal(p.vx,0);
   assert(Math.abs(p.vy-expectedVy)<1e-8);
@@ -511,7 +513,7 @@ test('item upgrades persist through swapping, cap at Lv.4 and salvage duplicates
 });
 
 test('wall recovery handles shallow clipping, deep embedding, and safe positions', async () => {
-  const {resolveWallStuck} = await import('../src/world.js?v=9');
+  const {resolveWallStuck} = await import('../src/world.js?v=10');
   const {game} = meleeFixture('sword');
   const f = game.curFloor;
   for(let y=1;y<f.h-1;y++) f.grid[y][7]=T.WALL;
@@ -529,7 +531,7 @@ test('wall recovery handles shallow clipping, deep embedding, and safe positions
 });
 
 test('fast diagonal movement and icy enemies retain movement on the open axis', async () => {
-  const {moveWithCollision} = await import('../src/world.js?v=9');
+  const {moveWithCollision} = await import('../src/world.js?v=10');
   const {player,enemy,game,combat} = meleeFixture('sword');
   const f=game.curFloor;
   for(let y=1;y<f.h-1;y++)f.grid[y][7]=T.WALL;
@@ -549,21 +551,21 @@ test('fast diagonal movement and icy enemies retain movement on the open axis', 
 });
 
 test('tier labels and colors clamp correctly, and Ghostraffe keeps its nerfed base stats', async () => {
-  const {tierName,tierColor,getWeaponStats}=await import('../src/content.js?v=9');
+  const {tierName,tierColor,getWeaponStats}=await import('../src/content.js?v=10');
   assert.equal(tierName('SWORD',-4),'SWORD');
   assert.equal(tierColor(1),'');
-  assert.equal(tierName('SWORD',2),'MYSTIC SWORD');
-  assert.equal(tierColor(2),'#7aefff');
-  assert.equal(tierName('SWORD',3),'SUPER SWORD');
-  assert.equal(tierColor(3),'#df8aff');
+  assert.equal(tierName('SWORD',2),'TEMPERED SWORD');
+  assert.equal(tierColor(2),'#9cd8ff');
+  assert.equal(tierName('SWORD',3),'MYSTIC SWORD');
+  assert.equal(tierColor(3),'#7aefff');
   assert.equal(tierName('SWORD',10),'LEGENDARY SWORD');
   assert.equal(tierColor(10),'#ffd84d');
   const w=getWeaponStats({},'ghostraffe');
-  assert.equal(w.dmg,3.5);assert.equal(w.cooldown,0.51);assert.equal(w.phasing,true);
+  assert.equal(w.dmg,3.5);assert.equal(w.cooldown,0.52);assert.equal(w.phasing,true);
 });
 
 test('reduced resonance and luck thresholds do not force excess equipment drops', async () => {
-  const {spawnLootAt}=await import('../src/world.js?v=9');
+  const {spawnLootAt}=await import('../src/world.js?v=10');
   const random=Math.random;
   const player={weapons:['sword'],headgear:'hat',itemLevels:{hat:2},lampLevel:4};
   function loot(sequence){
@@ -607,7 +609,7 @@ test('Void Warlock orbs take exactly three separate swings while normal shots br
 });
 
 test('Tavern merchant rolls every offer class at its prescribed blood cost', async () => {
-  const {createTavernFloor}=await import('../src/world.js?v=9');
+  const {createTavernFloor}=await import('../src/world.js?v=10');
   const random=Math.random;
   const groups=[[0.1,4,4],[0.6,7,5],[0.85,3,8],[0.95,6,6]];
   const ids=new Set();
@@ -651,7 +653,7 @@ test('merchant refuses lethal pacts, sells once, upgrades duplicates and persist
 test('merchant delivers every reward kind and applies elixirs without leaving vial pickups', async () => {
   const {gameFixture}=await import('./game-fixture.mjs');
   const {game,createPlayer,interact,renderer}=await gameFixture();
-  const {makeEnemy}=await import('../src/world.js?v=9');
+  const {makeEnemy}=await import('../src/world.js?v=10');
   const offers=[['weapon','ghostraffe'],['gear','hood'],['shoes','hazmat'],['lamp','lamp'],['elixir','elixir']];
   for(const [kind,id] of offers) {
     game.mode='play';game.player=createPlayer();
@@ -669,4 +671,128 @@ test('merchant delivers every reward kind and applies elixirs without leaving vi
   game.curFloor.enemies=[makeEnemy('lich',{x:200,y:160},9)];
   game.projectiles=[{kind:'voidOrb',hp:3,hitFlash:0.14,x:200,y:180,vx:68,vy:0}];
   for(const hp of [3,2,1]){game.projectiles[0].hp=hp;renderer.draw(game);}
+});
+
+test('Wardens receive exactly two buffs while summons and mini-sludges remain ordinary', async () => {
+  const {ENEMY_TYPES}=await import('../src/content.js?v=10');
+  const random=Math.random;
+  try {
+    for(const roll of [0.1,0.5,0.9]) {
+      Math.random=()=>roll;
+      for(const type of Object.keys(ENEMY_TYPES)) {
+        const normal=makeEnemy(type,{x:100,y:100},6);
+        const boss=makeEnemy(type,{x:100,y:100},6,true);
+        assert.equal(new Set(boss.wardenBuffs).size,2);
+        assert.equal(boss.hp, boss.wardenBuffs.includes('hp')?Math.round(normal.hp*1.5):normal.hp);
+        assert.equal(boss.dmg,boss.wardenBuffs.includes('dmg')?Math.max(1,Math.round(normal.dmg*1.5)):normal.dmg);
+        assert.equal(boss.spd,boss.wardenBuffs.includes('spd')?normal.spd*1.5:normal.spd);
+        assert.equal(boss.size,Math.round(normal.size*1.16));
+        assert.equal(boss.coins,Math.round(normal.coins*1.35));
+        assert(boss.name.startsWith('Warden '));assert.equal(normal.wardenBuffs,null);
+      }
+      assert.equal(makeEnemy('sludge',{x:100,y:100},6,true,true).wardenBuffs,null);
+    }
+  } finally {Math.random=random;}
+  for(let depth=1;depth<=5;depth++)assert(!generateDungeonFloor(depth).enemies.some(e=>e.type==='dynamiter'));
+});
+
+test('Legendary alone repeats held attacks and toggles the flaming skull button', async () => {
+  const {gameFixture}=await import('./game-fixture.mjs');
+  const {game,createPlayer,input,combat,updatePlayer,refreshHud,elements}=await gameFixture();
+  game.mode='play';game.player=createPlayer();const p=game.player;
+  input.attacking=()=>true;
+  for(let level=1;level<=6;level++) {
+    p.itemLevels.sword=level;p.atkCd=0;game.hitStop=0;game.slashes=[];
+    refreshHud();updatePlayer(1/60);
+    assert.equal(game.slashes.length,level===6?1:0);
+    assert.equal(elements.get('btnAttack').classList.contains('max-overdrive'),level===6);
+    if(level<6)combat.attack();
+    assert.equal(game.slashes.length,1);
+  }
+  assert(elements.get('btnAttack').innerHTML.includes('skull-flame-svg'));
+  p.itemLevels.sword=5;refreshHud();assert.equal(elements.get('btnAttack').textContent,'STRIKE');
+  assert(!elements.get('weaponNameHud').parentElement.classList.contains('max-overdrive'));
+});
+
+test('thieves steal equipment, permanently flee without contact attacks, and return gear on death', async () => {
+  const {gameFixture}=await import('./game-fixture.mjs');
+  const {game,createPlayer,usePickup,combat}=await gameFixture();
+  game.mode='play';
+  const random=Math.random;
+  try {
+    for(const [kind,id] of [['weapon','flame'],['gear','helmet'],['shoes','nokia3310']]) {
+      game.player=createPlayer();const p=game.player;p.x=200;p.y=170;
+      if(kind==='weapon'){p.weapons=['sword',id];p.activeSlot=1;p.heat=80;}
+      else {
+        const pk={kind,x:200,y:170,...(kind==='gear'?{gearId:id}:{shoeId:id})};
+        game.curFloor.pickups=[pk];usePickup(pk);
+      }
+      p.itemLevels[id]=5;
+      const thief=makeEnemy('thief',{x:p.x+1,y:p.y},1);
+      game.curFloor.enemies=[thief];Math.random=()=>0;
+      combat.updateEnemies(1/60);
+      assert.equal(thief.stolenItem.id,id);assert.equal(thief.state,'flee');
+      if(kind==='weapon'){assert.deepEqual(p.weapons,['sword',null]);assert.equal(p.heat,0);}
+      if(kind==='gear')assert.equal(p.headgear,null);
+      if(kind==='shoes')assert.equal(p.shoes,null);
+      p.invuln=0;const hp=p.hp;
+      for(let i=0;i<180;i++)combat.updateEnemies(1/60);
+      assert.equal(thief.state,'flee');assert.equal(p.hp,hp);
+      p.weapons=['icehammer',null];p.activeSlot=0;p.atkCd=0;game.hitStop=0;
+      thief.x=p.x+20;thief.y=p.y;thief.hp=200;
+      combat.attack();assert.equal(thief.state,'flee');assert(thief.freezeT>0);
+      combat.damageEnemy(thief,999);
+      if(kind==='weapon')assert(p.weapons.includes(id));
+      if(kind==='gear')assert.equal(p.headgear,id);
+      if(kind==='shoes')assert.equal(p.shoes,id);
+      assert.equal(p.itemLevels[id],5);
+    }
+  } finally {Math.random=random;}
+});
+
+test('mines arm, trigger universally, respect phase and walls, chain, expire and tolerate optional hosts', () => {
+  function setup() {
+    const fixture=meleeFixture('sword');fixture.game.mines=[];fixture.game.explosions=[];
+    fixture.enemy.x=400;fixture.enemy.y=400;fixture.player.invuln=0;
+    return fixture;
+  }
+  const mine=(x,y,armT=0)=>({x,y,r:12,blastR:44,armT,life:28,ownerName:'Dynamiter Mine'});
+  {
+    const {player,game,combat}=setup();
+    game.mines=[mine(player.x,player.y,0.75)];
+    combat.updateMines(0.75);assert.equal(player.hp,8);assert.equal(game.mines.length,1);
+    combat.updateMines(1/60);assert.equal(player.hp,5);assert.equal(game.mines.length,0);
+  }
+  {
+    const {player,enemy,game,combat}=setup();player.buff={id:'phase'};
+    game.mines=[mine(player.x,player.y),mine(player.x+30,player.y),mine(player.x+60,player.y)];
+    combat.updateMines(1/60);assert.equal(game.mines.length,3);
+    enemy.x=player.x+5;enemy.y=player.y;
+    combat.updateMines(1/60);assert.equal(game.mines.length,0);assert(enemy.hp<200);
+    assert.equal(player.hp,8);assert.equal(game.explosions.length,3);
+  }
+  {
+    const {player,enemy,game,combat}=setup();
+    game.curFloor.grid[10][11]=T.WALL;
+    enemy.x=291;enemy.y=240;player.x=250;player.y=240;
+    game.mines=[mine(enemy.x,enemy.y)];combat.updateMines(1/60);
+    assert.equal(player.hp,8);assert.equal(enemy.hp,190);
+    game.mines=[{...mine(350,350),life:0.01}];combat.updateMines(0.02);assert.equal(game.mines.length,0);
+    delete game.mines;delete game.explosions;assert.doesNotThrow(()=>combat.updateMines(1));
+    const minimal=createCombat(game);assert.doesNotThrow(()=>minimal.updateMines(1));
+  }
+});
+
+test('Dynamiters flee and plant capped mines, and effects clear on floor transitions', async () => {
+  const {enemy,game,combat}=meleeFixture('sword','dynamiter');
+  game.mines=[];enemy.mineCd=0;combat.updateEnemies(1/60);assert.equal(game.mines.length,1);
+  for(let i=0;i<20;i++){enemy.mineCd=0;combat.updateEnemies(1/60);}
+  assert.equal(game.mines.length,14);
+  const {gameFixture}=await import('./game-fixture.mjs');
+  const host=await gameFixture();host.game.mode='play';host.game.mines=[game.mines[0]];
+  host.game.curFloor.enemies=[makeEnemy('dynamiter',{x:200,y:170},6,true)];
+  host.game.curFloor.enemies[0].stolenItem={kind:'weapon',id:'sword'};
+  host.renderer.draw(host.game);
+  host.enterFloor(1,false);assert.equal(host.game.mines.length,0);
+  assert(host.game.curFloor.enemies.every(e=>e.wardenBuffs.length===2));
 });

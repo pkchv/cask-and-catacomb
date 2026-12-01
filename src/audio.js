@@ -157,6 +157,14 @@ export const SFX = {
     this.tone('sawtooth', 145, 34, 0.34, 0.2);
     this.tone('triangle', 90, 28, 0.38, 0.18, 0.03);
   },
+  mineDrop() {
+    this.tone('square', 340, 210, 0.06, 0.08);
+    this.tone('sine', 780, 780, 0.04, 0.06, 0.05);
+  },
+  steal() {
+    this.tone('triangle', 760, 280, 0.12, 0.13);
+    this.tone('square', 520, 920, 0.08, 0.09, 0.06);
+  },
   victory() {
     const notes = [523, 659, 784, 1046, 784, 1046];
     notes.forEach((note, index) => this.tone('square', note, note, index === 5 ? 0.45 : 0.13, 0.11, index * 0.12));

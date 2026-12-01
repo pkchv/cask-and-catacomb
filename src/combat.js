@@ -1,10 +1,10 @@
-import { SFX } from './audio.js?v=9';
-import { activeWeapon, dashCooldown, dashSpeed, hasSlowImmunity, itemLevel, playerLuck } from './content.js?v=9';
-import { TILE, clamp, dist, rand, randInt } from './util.js?v=9';
+import { SFX } from './audio.js?v=10';
+import { HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, tierName } from './content.js?v=10';
+import { TILE, clamp, dist, rand, randInt } from './util.js?v=10';
 import {
   collidesWorld, getNavigation, hasLineOfSight, isPointSolid, makeEnemy, moveWithCollision,
-  nearestWalkablePoint, spawnLootAt, tileIndex, tilePoint, updateFloorClearance
-} from './world.js?v=9';
+  nearestWalkablePoint, pickFleeHeading, spawnLootAt, tileIndex, tilePoint, updateFloorClearance
+} from './world.js?v=10';
 
 const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -16,7 +16,7 @@ function pointToSegment(px, py, x1, y1, x2, y2) {
   return dist(px, py, x1 + t * (x2 - x1), y1 + t * (y2 - y1));
 }
 
-export function createCombat(game, { particles, floatText, toast, refreshHud, gameOver }) {
+export function createCombat(game, { particles = () => {}, floatText = () => {}, toast = () => {}, refreshHud = () => {}, gameOver = () => {}, syncMaxHp = () => {} } = {}) {
   function checkClearance() {
     const floor = game.curFloor;
     const previous = floor.initialFoes;
@@ -31,10 +31,12 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
   function damagePlayer(amount, source, backfire = false) {
     const p = game.player;
     if (game.mode !== 'play' || (!backfire && (p.invuln > 0 || p.dashTime > 0))) return false;
-    const armorMult = p.headgear === 'helmet' ? (itemLevel(p, 'helmet') >= 3 ? 0.65 : 0.75) : 1;
-    const damage = Math.max(1, Math.round(amount * armorMult));
+    const armor = helmetArmor(p);
+    const raw = amount * (1 - armor);
+    const damage = Math.max(1, Math.floor(raw) + (Math.random() < (raw - Math.floor(raw)) ? 1 : 0));
     p.hp = Math.max(0, p.hp - damage);
-    const baseInvuln = p.shoes === 'nokia3310' && itemLevel(p, 'nokia3310') >= 3 ? 0.97 : 0.72;
+    const nokiaLv = p.shoes === 'nokia3310' ? itemLevel(p, 'nokia3310') : 0;
+    const baseInvuln = 0.72 + (nokiaLv >= 5 ? 0.25 : nokiaLv >= 2 ? 0.10 : 0);
     p.invuln = backfire ? 0.35 : baseInvuln;
     game.shake = Math.max(game.shake, 6);
     SFX.hurt();
@@ -105,6 +107,26 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
       f.pickups.push({ kind: val >= 18 ? 'gem' : 'coin', val, x, y, vx: rand(-75, 75), vy: rand(-75, 75), bob: rand(0, 6) });
     }
 
+    if (enemy.stolenItem) {
+      const st = enemy.stolenItem;
+      let returnedDirect = false;
+      if (st.kind === 'weapon') {
+        if (!p.weapons[1]) { p.weapons[1] = st.id; returnedDirect = true; }
+        else f.pickups.push({ kind: 'weapon', weaponId: st.id, x, y, bob: 0 });
+      } else if (st.kind === 'gear') {
+        if (!p.headgear) { p.headgear = st.id; syncMaxHp(p); returnedDirect = true; }
+        else f.pickups.push({ kind: 'gear', gearId: st.id, x, y, bob: 0 });
+      } else if (st.kind === 'shoes') {
+        if (!p.shoes) { p.shoes = st.id; syncMaxHp(p); returnedDirect = true; }
+        else f.pickups.push({ kind: 'shoes', shoeId: st.id, x, y, bob: 0 });
+      }
+      SFX.unlock();
+      const label = tierName(st.name, itemLevel(p, st.id));
+      floatText(x, y - 20, 'RECOVERED ' + label + '!', '#ffd84d');
+      toast(returnedDirect ? 'RECOVERED: ' + label : 'DROPPED: ' + label,
+        returnedDirect ? 'Snatched back from the thief!' : 'Pick it back up from the floor.');
+    }
+
     const roll = Math.random();
     if (roll < 0.13) f.pickups.push({ kind: 'heart', x, y, bob: 0 });
     else if (roll < 0.21) f.pickups.push({ kind: 'vial', x, y, bob: 0 });
@@ -145,9 +167,10 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
     p.fx = Math.cos(angle);
     p.fy = Math.sin(angle);
     const jordans = p.shoes === 'jordans';
+    const jordanMult = jordans ? (itemLevel(p, 'jordans') >= 2 ? 2.0 : 1.75) : 1.0;
     p.dashCd = dashCooldown(p);
-    p.dashTime = jordans ? 0.34 : 0.17;
-    p.invuln = Math.max(p.invuln, jordans ? 0.40 : 0.24);
+    p.dashTime = 0.17 * jordanMult;
+    p.invuln = Math.max(p.invuln, 0.24 * jordanMult);
     const spd = dashSpeed(p);
     p.dashVx = p.fx * spd;
     p.dashVy = p.fy * spd;
@@ -176,7 +199,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
     if (allowProjectiles) {
       let bestShot = null;
       let bestShotDist = phasing ? range : 66;
-      for (const shot of game.projectiles) {
+      for (const shot of (game.projectiles || [])) {
         if (shot.from !== 'enemy') continue;
         const d = dist(p.x, p.y, shot.x, shot.y);
         if (d < bestShotDist && (phasing || hasLineOfSight(f, p.x, p.y, shot.x, shot.y))) {
@@ -186,7 +209,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
       }
       if (bestShot) return angleTo(p, bestShot);
     }
-    const prop = f.props.find(e => e.hp > 0 && dist(p.x, p.y, e.x, e.y) < (phasing ? range : 50) && (phasing || hasLineOfSight(f, p.x, p.y, e.x, e.y)));
+    const prop = (f.props || []).find(e => e.hp > 0 && dist(p.x, p.y, e.x, e.y) < (phasing ? range : 50) && (phasing || hasLineOfSight(f, p.x, p.y, e.x, e.y)));
     return prop ? angleTo(p, prop) : facing;
   }
 
@@ -196,14 +219,14 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
     SFX[w.sound || w.id]();
     if (w.dashStep) moveWithCollision(f, p, p.fx * w.dashStep, p.fy * w.dashStep, 6.2);
     if (w.heatPerSwing) p.heat = Math.min(100, p.heat + w.heatPerSwing);
-    game.slashes.push({ x: p.x, y: p.y, angle, arc: w.arc, range: w.range, color: w.color, weaponId: w.id, life: w.id === 'ghostraffe' ? 0.22 : 0.14, maxLife: w.id === 'ghostraffe' ? 0.22 : 0.14 });
+    game.slashes?.push({ x: p.x, y: p.y, angle, arc: w.arc, range: w.range, color: w.color, weaponId: w.id, life: w.id === 'ghostraffe' ? 0.22 : 0.14, maxLife: w.id === 'ghostraffe' ? 0.22 : 0.14 });
     const tipX = p.x + Math.cos(angle) * w.range;
     const tipY = p.y + Math.sin(angle) * w.range;
 
     let cutCount = 0;
     let cracked = false;
     let lastCutX = p.x, lastCutY = p.y;
-    for (let i = game.projectiles.length - 1; i >= 0; i--) {
+    for (let i = (game.projectiles || []).length - 1; i >= 0; i--) {
       const shot = game.projectiles[i];
       if (shot.from !== 'enemy') continue;
       let inRange = false;
@@ -290,13 +313,13 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
             hasLineOfSight(f, p.x, p.y, e.x, e.y)) {
           e.freezeT = Math.max(e.freezeT || 0, w.freeze);
           e.burnT = 0;
-          e.state = 'chase';
+          if (e.ai !== 'thief' || e.state !== 'flee') e.state = 'chase';
           floatText(e.x, e.y - 18, 'FROZEN!', '#7ef2ff');
         }
       }
     }
 
-    for (const prop of f.props) {
+    for (const prop of (f.props || [])) {
       if (prop.hp <= 0) continue;
       if (w.phasing) {
         if (pointToSegment(prop.x, prop.y, p.x, p.y, tipX, tipY) <= 16) breakProp(prop);
@@ -331,7 +354,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
     const vx = Math.cos(angle), vy = Math.sin(angle);
     const muzzleX = p.x + vx * 10, muzzleY = p.y + vy * 10;
     const clear = hasLineOfSight(f, p.x, p.y, muzzleX, muzzleY);
-    game.projectiles.push({
+    game.projectiles?.push({
       from: 'player', x: clear ? muzzleX : p.x, y: clear ? muzzleY : p.y,
       vx: vx * speed, vy: vy * speed, hit: new Set(), ...props
     });
@@ -350,7 +373,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
       x = nextX;
       y = nextY;
     }
-    game.beams.push({ x1: p.x, y1: p.y, x2: x, y2: y, life: 0.17, maxLife: 0.17, color: w.color });
+    game.beams?.push({ x1: p.x, y1: p.y, x2: x, y2: y, life: 0.17, maxLife: 0.17, color: w.color });
     particles(x, y, '#48f5ff', 10, 100);
 
     for (const e of [...f.enemies]) {
@@ -359,7 +382,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
         damageEnemy(e, w.dmg * multiplier * (critical ? 1.5 : 1), p.fx * 110, p.fy * 110, critical);
       }
     }
-    for (const prop of f.props) {
+    for (const prop of (f.props || [])) {
       if (prop.hp > 0 && pointToSegment(prop.x, prop.y, p.x, p.y, x, y) <= 14 &&
           hasLineOfSight(f, p.x, p.y, prop.x, prop.y)) breakProp(prop);
     }
@@ -383,13 +406,28 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
     if (w.id === 'colt' && p.reloadTimer > 0) return;
 
     let speed = p.buff?.id === 'fast' ? 0.58 : 1;
-    if (p.headgear === 'hat' && itemLevel(p, 'hat') >= 4) speed *= 0.85;
-    if (p.shoes === 'rollers' && itemLevel(p, 'rollers') >= 3) speed *= 0.88;
+    if (p.headgear === 'hat') {
+      const hl = itemLevel(p, 'hat');
+      if (hl >= 6) speed *= 0.85;
+      else if (hl >= 5) speed *= 0.90;
+    }
+    if (p.shoes === 'rollers') {
+      const rl = itemLevel(p, 'rollers');
+      if (rl >= 6) speed *= 0.86;
+      else if (rl >= 4) speed *= 0.92;
+    }
     const multiplier = p.buff?.id === 'berserk' ? 2 : 1;
     let chance = (w.crit || 0.08);
-    if (p.headgear === 'hat') chance += itemLevel(p, 'hat') >= 4 ? 0.25 : 0.15;
-    if (p.headgear === 'hood' && itemLevel(p, 'hood') >= 3) chance += 0.12;
-    if (p.shoes === 'jordans' && itemLevel(p, 'jordans') >= 4) chance += 0.1;
+    if (p.headgear === 'hat') {
+      const hl = itemLevel(p, 'hat');
+      chance += hl >= 6 ? 0.22 : hl >= 5 ? 0.15 : 0.08;
+    }
+    if (p.headgear === 'hood') {
+      const hl = itemLevel(p, 'hood');
+      if (hl >= 6) chance += 0.15;
+      else if (hl >= 4) chance += 0.10;
+    }
+    if (p.shoes === 'jordans' && itemLevel(p, 'jordans') >= 6) chance += 0.10;
     p.atkCd = w.cooldown * speed;
     p.swingAnim = 0.16;
 
@@ -435,11 +473,87 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
   }
 
   function enemyShot(enemy, angle, speed, kind, color, life = 2.6, hp = 1) {
-    game.projectiles.push({
+    game.projectiles?.push({
       from: 'enemy', kind, ownerName: enemy.name,
       x: enemy.x, y: enemy.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
       dmg: enemy.dmg, color, life, rot: 0, hp, maxHp: hp, hitFlash: 0
     });
+  }
+
+  function dropMine(x, y) {
+    if (!game.mines) return;
+    if (game.mines.length >= 14) game.mines.shift();
+    game.mines.push({ x, y, r: 12, blastR: 44, armT: 0.75, life: 28, ownerName: 'Dynamiter Mine' });
+    SFX.mineDrop();
+    particles(x, y, '#ffd84d', 4, 45);
+  }
+
+  function detonateMine(index) {
+    if (!game.mines || index < 0 || index >= game.mines.length) return;
+    const f = game.curFloor;
+    const p = game.player;
+    const [mine] = game.mines.splice(index, 1);
+    game.explosions?.push({ x: mine.x, y: mine.y, r: mine.blastR * 1.15, life: 0.4, maxLife: 0.4 });
+    game.shake = Math.max(game.shake, 6.5);
+    particles(mine.x, mine.y, '#ff6b2b', 18, 150);
+    particles(mine.x, mine.y, '#ffe169', 10, 110);
+    SFX.hexBlast();
+    if (p.buff?.id !== 'phase' && dist(p.x, p.y, mine.x, mine.y) < mine.blastR &&
+        hasLineOfSight(f, mine.x, mine.y, p.x, p.y)) {
+      damagePlayer(3, mine.ownerName);
+      if (game.mode !== 'play') return;
+    }
+    for (const e of [...f.enemies]) {
+      if (e.hp <= 0) continue;
+      const ed = dist(e.x, e.y, mine.x, mine.y);
+      if (ed < mine.blastR + e.size * 0.4 && hasLineOfSight(f, mine.x, mine.y, e.x, e.y)) {
+        const ang = Math.atan2(e.y - mine.y, e.x - mine.x);
+        damageEnemy(e, 10, Math.cos(ang) * 190, Math.sin(ang) * 190, true);
+      }
+    }
+    // Chain-detonate nearby armed mines.
+    for (let j = game.mines.length - 1; j >= 0; j--) {
+      const other = game.mines[j];
+      if (other && other.armT <= 0 && dist(other.x, other.y, mine.x, mine.y) < mine.blastR + 6) {
+        detonateMine(j);
+        if (game.mode !== 'play') return;
+        j = Math.min(j, game.mines.length);
+      }
+    }
+  }
+
+  function updateMines(dt) {
+    if (!game.mines?.length) return;
+    const f = game.curFloor;
+    const p = game.player;
+    for (let i = game.mines.length - 1; i >= 0; i--) {
+      const mine = game.mines[i];
+      if (!mine) continue;
+      mine.life -= dt;
+      if (mine.life <= 0) {
+        game.mines.splice(i, 1);
+        continue;
+      }
+      if (mine.armT > 0) {
+        mine.armT = Math.max(0, mine.armT - dt);
+        continue;
+      }
+      let triggered = false;
+      if (p.buff?.id !== 'phase' && dist(p.x, p.y, mine.x, mine.y) < mine.r + 3) triggered = true;
+      else {
+        for (const e of f.enemies) {
+          if (e.hp > 0 && dist(e.x, e.y, mine.x, mine.y) < mine.r + e.size * 0.42) {
+            triggered = true;
+            break;
+          }
+        }
+      }
+      if (triggered) {
+        detonateMine(i);
+        if (game.mode !== 'play') return;
+        i = Math.min(i, game.mines.length);
+      }
+    }
   }
 
   function chaseEnemy(e, dt) {
@@ -469,10 +583,36 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
         break;
       case 'thief':
         if (e.state === 'flee') {
-          heading += Math.PI;
-          speed *= 1.15;
+          if (d < TILE * 12) {
+            heading = pickFleeHeading(f, e, p);
+            speed *= 1.18;
+            followRoute = false;
+          } else speed = 0;
+        }
+        break;
+      case 'dynamiter':
+        e.mineCd -= dt;
+        if (d < 135) {
+          heading = pickFleeHeading(f, e, p);
+          speed *= 1.18;
           followRoute = false;
-          if ((e.stateT -= dt) <= 0) e.state = 'chase';
+          if (e.mineCd <= 0) {
+            e.mineCd = rand(1.6, 2.3);
+            dropMine(e.x, e.y);
+          }
+        } else {
+          e.roamT -= dt;
+          if (e.roamT <= 0) {
+            e.roamT = rand(1.0, 2.2);
+            e.roamAngle = rand(0, Math.PI * 2);
+          }
+          heading = e.roamAngle;
+          speed *= 0.65;
+          followRoute = false;
+          if (e.mineCd <= 0 && d < TILE * 11) {
+            e.mineCd = rand(2.5, 3.6);
+            dropMine(e.x, e.y);
+          }
         }
         break;
       case 'dreadSkeleton':
@@ -531,7 +671,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
         if (visible && d < 145) speed = 0;
         if (visible && d < 195 && e.atkCd <= 0) {
           e.atkCd = 3.2;
-          game.hexes.push({ x: p.x, y: p.y, r: 38, life: 0.95, maxLife: 0.95, dmg: e.dmg, ownerName: e.name });
+          game.hexes?.push({ x: p.x, y: p.y, r: 38, life: 0.95, maxLife: 0.95, dmg: e.dmg, ownerName: e.name });
           e.state = 'invoking';
           e.stateT = 0.95;
         }
@@ -584,8 +724,8 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
       case 'sludge':
         if ((e.stateT -= dt) <= 0) {
           e.stateT = e.isMini ? 1.6 : 1.35;
-          if (game.puddles.length >= 18) game.puddles.shift();
-          game.puddles.push({ x: e.x, y: e.y + 4, r: e.isMini ? 7.5 : 11, life: e.isMini ? 4.5 : 5.5 });
+          if (game.puddles?.length >= 18) game.puddles.shift();
+          game.puddles?.push({ x: e.x, y: e.y + 4, r: e.isMini ? 7.5 : 11, life: e.isMini ? 4.5 : 5.5 });
         }
         if (visible && d < 145 && e.atkCd <= 0) {
           e.atkCd = e.isMini ? 2.1 : 1.55;
@@ -724,17 +864,49 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
       }
     }
 
+    if (e.ai === 'thief' && e.state === 'flee') return;
     if (p.buff?.id === 'phase' || dist(e.x, e.y, p.x, p.y) >= e.size * 0.45 + 7 ||
         !hasLineOfSight(f, e.x, e.y, p.x, p.y)) return;
     if (!damagePlayer(e.dmg, e.name) || game.mode !== 'play') return;
 
     if (e.ai === 'thief' && e.state !== 'flee') {
-      const stolen = Math.min(game.coins, randInt(10, 25));
-      game.coins -= stolen;
-      e.stolenCoins += stolen;
-      if (stolen > 0) floatText(p.x, p.y - 18, 'STOLEN -' + stolen + 'g!', '#ffba42');
+      const stealable = [];
+      if (p.weapons[0] && p.weapons[1]) {
+        const wid = p.weapons[p.activeSlot];
+        stealable.push({ kind: 'weapon', id: wid, name: WEAPONS[wid].name });
+      }
+      if (p.headgear) stealable.push({ kind: 'gear', id: p.headgear, name: HEADGEAR[p.headgear].name });
+      if (p.shoes) stealable.push({ kind: 'shoes', id: p.shoes, name: SHOES[p.shoes].name });
+      if (stealable.length && Math.random() < 0.45) {
+        const chosen = stealable[0].kind === 'weapon' && Math.random() < 0.5
+          ? stealable[0] : stealable[randInt(0, stealable.length - 1)];
+        e.stolenItem = chosen;
+        if (chosen.kind === 'weapon') {
+          const otherSlot = 1 - p.activeSlot;
+          p.weapons[0] = p.weapons[otherSlot];
+          p.weapons[1] = null;
+          p.activeSlot = 0;
+          if (chosen.id === 'flame') p.heat = 0;
+          if (chosen.id === 'laser') p.instability = 0;
+          if (chosen.id === 'colt') p.reloadTimer = 0;
+          if (p.weapons[0] === 'colt') p.coltAmmo = getWeaponStats(p, 'colt').maxAmmo;
+        } else if (chosen.kind === 'gear') {
+          p.headgear = null;
+          syncMaxHp(p);
+        } else if (chosen.kind === 'shoes') {
+          p.shoes = null;
+          syncMaxHp(p);
+        }
+        SFX.steal();
+        floatText(p.x, p.y - 22, 'SNATCHED ' + chosen.name + '!', '#ff9c52');
+        toast('THIEF STOLE YOUR ' + chosen.name + '!', 'Hunt down the fleeing thief to get it back!');
+      } else {
+        const stolen = Math.min(game.coins, randInt(10, 25));
+        game.coins -= stolen;
+        e.stolenCoins += stolen;
+        if (stolen > 0) floatText(p.x, p.y - 18, 'STOLEN -' + stolen + 'g!', '#ffba42');
+      }
       e.state = 'flee';
-      e.stateT = 2;
       refreshHud();
     } else if (e.ai === 'mummy' && !hasSlowImmunity(p)) {
       p.slowTimer = 3;
@@ -794,7 +966,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
   function updateProjectiles(dt) {
     const f = game.curFloor;
     const p = game.player;
-    const shots = game.projectiles;
+    const shots = game.projectiles || [];
     for (let i = shots.length - 1; i >= 0; i--) {
       const shot = shots[i];
       shot.life -= dt;
@@ -830,7 +1002,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
       shot.y = y;
 
       if (shot.from === 'player') {
-        for (const prop of f.props) {
+        for (const prop of (f.props || [])) {
           if (prop.hp > 0 && dist(x, y, prop.x, prop.y) < 12 && hasLineOfSight(f, x, y, prop.x, prop.y)) breakProp(prop);
         }
         for (const e of [...f.enemies]) {
@@ -868,7 +1040,7 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
   function updateHexes(dt) {
     const f = game.curFloor;
     const p = game.player;
-    for (let i = game.hexes.length - 1; i >= 0; i--) {
+    for (let i = (game.hexes || []).length - 1; i >= 0; i--) {
       const hex = game.hexes[i];
       hex.life -= dt;
       if (hex.life > 0) continue;
@@ -884,5 +1056,5 @@ export function createCombat(game, { particles, floatText, toast, refreshHud, ga
     }
   }
 
-  return { attack, dash, damageEnemy, damagePlayer, updateEnemies, updateProjectiles, updateHexes };
+  return { attack, dash, damageEnemy, damagePlayer, updateEnemies, updateProjectiles, updateHexes, updateMines };
 }
