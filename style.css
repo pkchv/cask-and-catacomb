@@ -390,3 +390,6 @@ ul.feature-box { list-style: none; text-align: left; }
 .game-paused * { animation-play-state: paused !important; }
 .equipment-row { max-width: 100%; }
 .gear-badges { min-width: 0; flex-wrap: wrap; }
+
+#shrine-confirm .primary-btn { min-height: 48px; margin-top: 12px; touch-action: manipulation; }
+#toastDesc { white-space: pre-line; }

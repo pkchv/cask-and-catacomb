@@ -1,5 +1,5 @@
 // Pointer capture keeps the joystick and attack hold independent during multitouch.
-export function bindInputs({ playing, attack, dash, interact, swap, enableSound, paused = () => false, togglePause = () => {}, resume = () => {} }) {
+export function bindInputs({ playing, attack, dash, interact, swap, enableSound, paused = () => false, togglePause = () => {}, resume = () => {}, confirming = () => false, cancelConfirmation = () => {} }) {
   if (typeof document === 'undefined' || typeof window === 'undefined') {
     return { reset() {}, attacking: () => false, movement: () => ({ x: 0, y: 0 }) };
   }
@@ -22,6 +22,15 @@ export function bindInputs({ playing, attack, dash, interact, swap, enableSound,
     const { code } = event;
     const pauseKey = code === 'KeyP' || code === 'Escape';
     const resumeKey = pauseKey || code === 'Enter' || code === 'Space';
+    if (paused() && confirming()) {
+      if (pauseKey) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) cancelConfirmation();
+      }
+      // Enter/Space activate the focused confirmation button through native button behavior.
+      return;
+    }
     if ((paused() && resumeKey) || (playing() && pauseKey)) {
       event.preventDefault();
       event.stopPropagation();

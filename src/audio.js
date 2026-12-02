@@ -179,6 +179,20 @@ export const SFX = {
     this.noise(0.12, 0.16, 200, 1600);
     this.tone('square', 170, 90, 0.15, 0.13);
   },
+  gravelordChime() {
+    this.tone('sine', 55, 41.2, 1.4, 0.17);
+    this.tone('triangle', 65.4, 49, 1.2, 0.10, 0.06);
+    this.tone('sine', 82.4, 61.7, 1.4, 0.09, 0.12);
+    this.tone('sine', 1568, 784, 0.7, 0.06, 0.15);
+  },
+  gravelordRoar() {
+    this.noise(0.7, 0.23, 45, 1000);
+    this.tone('sawtooth', 82, 28, 0.8, 0.17);
+  },
+  diamond() {
+    this.tone('sine', 1760, 2640, 0.13, 0.11);
+    this.tone('triangle', 2640, 3520, 0.16, 0.07, 0.04);
+  },
   victory() {
     const notes = [523, 659, 784, 1046, 784, 1046];
     notes.forEach((note, index) => this.tone('square', note, note, index === 5 ? 0.45 : 0.13, 0.11, index * 0.12));

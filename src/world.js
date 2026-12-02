@@ -1,5 +1,5 @@
-import { BARKEEP_RUMORS, MAGIC_BONUSES, ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=21';
-import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=21';
+import { BARKEEP_RUMORS, MAGIC_BONUSES, ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=22';
+import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=22';
 
 export const T = { WALL: 0, FLOOR: 1, PILLAR: 2, BAR: 3, FIRE: 4, DOWN: 5, UP: 6, BOARD: 7 };
 const WALKABLE = new Set([T.FLOOR, T.DOWN, T.UP]);
@@ -60,7 +60,7 @@ export function createTavernFloor() {
   grid[10][8] = T.DOWN;
 
   return {
-    depth: 0, w, h, grid,
+    depth: 0, w, h, grid, poisonPools: [], treasureFountains: [],
     iceTimers: new Float32Array(w * h), iceStyle: new Uint8Array(w * h), hasIce: false,
     torches: [
       { x: 3.5 * TILE, y: 2.2 * TILE },
@@ -90,7 +90,7 @@ export function createTavernFloor() {
   };
 }
 
-export function generateDungeonFloor(depth, player = null, scrollTargetFloor = null, snailTargetFloor = null) {
+export function generateDungeonFloor(depth, player = null, scrollTargetFloor = null, snailTargetFloor = null, gravelordTargetFloor = null) {
   const w = 34 + Math.min(8, depth);
   const h = 26 + Math.min(6, depth);
   const grid = Array.from({ length: h }, () => Array(w).fill(T.WALL));
@@ -287,19 +287,21 @@ export function generateDungeonFloor(depth, player = null, scrollTargetFloor = n
     enemies[bossIdx] = makeEnemy(chosen.type, { x: chosen.x, y: chosen.y }, depth, true, false, true);
   }
 
-  return {
-    depth, w, h, grid, rooms, spawnTiles, torches, pipes, cats, props, pickups, enemies,
+  const floor = {
+    depth, w, h, grid, rooms, poisonPools: [], treasureFountains: [], spawnTiles, torches, pipes, cats, props, pickups, enemies,
     iceTimers: new Float32Array(w * h), iceStyle: new Uint8Array(w * h), hasIce: false,
     spawnUp, spawnDown, stairsUpPos, stairsDownPos, stairsOpen: isVault,
     initialFoes: enemies.length,
     respawnTimer: Math.max(5.5, 11.5 - depth * 0.45)
   };
+  if (depth === gravelordTargetFloor && depth >= 2 && depth <= 9) placeGravelordShrine(floor);
+  return floor;
 }
 
 export function pickEnemyTypeForDepth(depth) {
   const weighted = [];
   for (const [id, def] of Object.entries(ENEMY_TYPES)) {
-    if (def.minFloor > depth) continue;
+    if (def.specialOnly || def.minFloor > depth) continue;
     weighted.push(id);
     if (def.minFloor >= depth - 2) weighted.push(id, id);
   }
@@ -308,9 +310,10 @@ export function pickEnemyTypeForDepth(depth) {
 
 export function makeEnemy(type, { x, y }, depth, isInitial = false, isMini = false, isFloorBoss = false) {
   const def = ENEMY_TYPES[type];
-  const scale = 1 + (depth - 1) * 0.09;
+  if (def.specialOnly) { isInitial = false; isMini = false; isFloorBoss = false; }
+  const scale = def.specialOnly ? 1 : 1 + (depth - 1) * 0.09;
   let hp = Math.max(2, Math.round(def.hp * scale * (isMini ? 0.45 : 1)));
-  let spd = def.spd * (isMini ? 1.15 : 1) * (1 + (depth - 1) * 0.015);
+  let spd = def.spd * (isMini ? 1.15 : 1) * (def.specialOnly ? 1 : 1 + (depth - 1) * 0.015);
   let dmg = def.dmg;
   let coins = isMini ? 4 : Math.round(def.coins * (1 + depth * 0.1));
   let size = isMini ? 11 : def.size;
@@ -331,6 +334,8 @@ export function makeEnemy(type, { x, y }, depth, isInitial = false, isMini = fal
   return {
     type, name, sprite: def.sprite, ai: def.ai,
     x, y, vx: 0, vy: 0, hp, maxHp: hp, spd, dmg, coins, size,
+    specialOnly: Boolean(def.specialOnly), isGravelord: Boolean(def.isGravelord), knockResist: def.knockResist || 0,
+    poisonCd: 2.2, summonCd: 6,
     isMini, isInitial, isFloorBoss: Boolean(isFloorBoss && isInitial && !isMini), wardenBuffs,
     facing: 1, state: 'idle', stateT: rand(0.4, 1.4), atkCd: rand(0.5, 1.3),
     hurtFlash: 0, burnT: 0, burnTick: 0, slowT: 0, freezeT: 0, mudSlowT: 0,
@@ -658,4 +663,40 @@ export function findVinePath(floor, fromPt, toPt, maxTiles = 10) {
   if (path.length) path[path.length - 1] = { x: toPt.x, y: toPt.y };
   else path.push({ x: toPt.x, y: toPt.y });
   return path;
+}
+
+
+export function placeGravelordShrine(floor) {
+  if (!floor?.rooms?.length || floor.depth < 2 || floor.depth > 9) return null;
+  const distanceSq = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+  const candidates = [...floor.rooms].sort((a,b) =>
+    Number(b.w >= 7 && b.h >= 7) - Number(a.w >= 7 && a.h >= 7) || b.w * b.h - a.w * a.h);
+  for (const room of candidates) {
+    const points = [];
+    for (let ty = room.y + 1; ty < room.y + room.h - 1; ty++) {
+      for (let tx = room.x + 1; tx < room.x + room.w - 1; tx++) {
+        if (floor.grid[ty][tx] !== T.FLOOR) continue;
+        const pt = center(tx,ty);
+        if (collidesWorld(floor, pt.x, pt.y, 26)) continue;
+        if ([...(floor.props || []), ...(floor.pickups || [])].some(o => distanceSq(pt, o) < 24 ** 2)) continue;
+        if ([floor.stairsUpPos, floor.stairsDownPos, floor.spawnUp, floor.spawnDown].filter(Boolean).some(o => distanceSq(pt, o) < 48 ** 2)) continue;
+        points.push(pt);
+      }
+    }
+    points.sort((a,b) => distanceSq(a,center(room.cx,room.cy)) - distanceSq(b,center(room.cx,room.cy)));
+    if (points.length) {
+      floor.gravelordShrine = { ...points[0], state: 'idle', animT: 0, promptShown: false };
+      return floor.gravelordShrine;
+    }
+  }
+  // Dense fallback layouts still get a clear central altar, without moving stairs or quest chests.
+  for (const room of [...floor.rooms].sort((a,b)=>b.w*b.h-a.w*a.h)) {
+    const pt = center(room.cx,room.cy);
+    if (floor.grid[room.cy][room.cx] !== T.FLOOR || collidesWorld(floor,pt.x,pt.y,9)) continue;
+    if ((floor.props || []).some(o=>distanceSq(pt,o)<24**2)) continue;
+    if ((floor.pickups || []).some(o=>distanceSq(pt,o)<24**2)) continue;
+    floor.gravelordShrine = { ...pt, state: 'idle', animT: 0, promptShown: false };
+    return floor.gravelordShrine;
+  }
+  return null;
 }

@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=VT323&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./style.css?v=21">
-  <script type="module" src="./src/game.js?v=21"></script>
+  <link rel="stylesheet" href="./style.css?v=22">
+  <script type="module" src="./src/game.js?v=22"></script>
 </head>
 <body>
   <main id="game-root">
@@ -96,7 +96,12 @@
     <div id="pause-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
       <section class="overlay-card pause-card">
         <h1 id="pause-title">PAUSED</h1>
-        <p>Press P or Esc to resume</p>
+        <p id="pause-hint">Press P or Esc to resume</p>
+        <div id="shrine-confirm" class="hidden">
+          <p>Snail wants to go in. Let him?</p>
+          <button id="btn-shrine-accept" class="primary-btn" type="button">LET HIM IN</button>
+          <button id="btn-shrine-cancel" class="primary-btn" type="button">NOT YET</button>
+        </div>
         <button id="btn-resume" class="primary-btn" type="button">RESUME</button>
       </section>
     </div>

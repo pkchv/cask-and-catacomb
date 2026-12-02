@@ -750,6 +750,32 @@ export const ENEMY_TYPES = {
   }
 };
 
+// Encounter-only variants use the game's Grave Arbalist (crossbowman) definition.
+Object.assign(ENEMY_TYPES, {
+  gravelord: { name: 'THE GRAVELORD', sprite: 'en_gravelord0', hp: ENEMY_TYPES.lich.hp * 10,
+    spd: 15, dmg: 4, size: 64, knockResist: 0.9, coins: 0, ai: 'gravelord', minFloor: 99, specialOnly: true, isGravelord: true },
+  glArbalist: { name: 'Gravelord Arbalist', sprite: 'en_gl_arbalist', hp: Math.round(ENEMY_TYPES.crossbowman.hp * 2),
+    spd: Math.round(ENEMY_TYPES.crossbowman.spd * 1.5), dmg: ENEMY_TYPES.crossbowman.dmg, size: ENEMY_TYPES.crossbowman.size,
+    coins: 0, ai: 'glArbalist', minFloor: 99, specialOnly: true },
+  glSludge: { name: 'Gravelord Sludge', sprite: 'en_gl_sludge', hp: Math.round(ENEMY_TYPES.sludge.hp * 2),
+    spd: Math.round(ENEMY_TYPES.sludge.spd * 1.5), dmg: ENEMY_TYPES.sludge.dmg, size: ENEMY_TYPES.sludge.size,
+    coins: 0, ai: 'glSludge', minFloor: 99, specialOnly: true },
+  glTickDrone: { name: 'Gravelord Tick-Drone', sprite: 'en_gl_tickdrone0', hp: Math.round(ENEMY_TYPES.dynamiter.hp * 2),
+    spd: 170, dmg: ENEMY_TYPES.dynamiter.dmg, size: ENEMY_TYPES.dynamiter.size,
+    coins: 0, ai: 'glTickDrone', minFloor: 99, specialOnly: true }
+});
+
+export function hasCollectedSnail(game) {
+  return Boolean(game?.snailFound && !game.snailConsumed);
+}
+
+export function consumeSnailForShrine(game) {
+  if (!hasCollectedSnail(game)) return false;
+  // Retain the historical found flag so revisiting a floor never creates another Snail.
+  game.snailConsumed = true;
+  return true;
+}
+
 export function itemLevel(player, id) {
   if (!id) return 1;
   const lvl = player?.itemLevels?.[id] || 1;

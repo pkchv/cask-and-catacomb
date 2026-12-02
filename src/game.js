@@ -1,16 +1,16 @@
-import { SFX } from './audio.js?v=21';
-import { createCombat } from './combat.js?v=21';
+import { SFX } from './audio.js?v=22';
+import { createCombat } from './combat.js?v=22';
 import {
-  WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL, CROWN_MESSAGES, TAVERN_NPC_LINES,
+  WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL, CROWN_MESSAGES, TAVERN_NPC_LINES, hasCollectedSnail, consumeSnailForShrine,
   rollPotionColors, rollScrollQuest, rollDungeonTheme, activeWeapon, dashCooldown, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
-} from './content.js?v=21';
-import { bindInputs } from './input.js?v=21';
-import { createRenderer } from './render.js?v=21';
-import { buildAllSprites } from './sprites.js?v=21';
-import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=21';
+} from './content.js?v=22';
+import { bindInputs } from './input.js?v=22';
+import { createRenderer } from './render.js?v=22';
+import { buildAllSprites } from './sprites.js?v=22';
+import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=22';
 import {
   createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth, resolveWallStuck, isPointOnIce, updateFloorIce
-} from './world.js?v=21';
+} from './world.js?v=22';
 
 const hasDOM = typeof document !== 'undefined';
 const ui = Object.fromEntries([
@@ -20,7 +20,7 @@ const ui = Object.fromEntries([
   'weaponMeterFill', 'weaponAmmoText', 'lampPill', 'headPill', 'shoePill', 'crownPill', 'buffBanner', 'buffName',
   'buffFill', 'toastBanner', 'toastTitle', 'toastDesc', 'groundPrompt', 'btnInteract', 'btnAttack',
   'btnMute', 'dashCooldownOverlay', 'endTitle', 'endSubtitle', 'endScore', 'endBest',
-  'endDepth', 'endKills', 'endNote', 'btnStartGame', 'btnPlayAgain', 'btn-pause', 'pause-overlay', 'btn-resume'
+  'endDepth', 'endKills', 'endNote', 'btnStartGame', 'btnPlayAgain', 'btn-pause', 'pause-overlay', 'btn-resume', 'pause-title', 'pause-hint', 'shrine-confirm', 'btn-shrine-accept', 'btn-shrine-cancel'
 ].map(id => [id, hasDOM ? document.getElementById(id) : null]));
 
 const game = {
@@ -30,6 +30,8 @@ const game = {
   floors: [], curFloor: null, player: null,
   camX: 0, camY: 0,
   potionColors: rollPotionColors(), scrollQuest: rollScrollQuest(), dungeonTheme: rollDungeonTheme(), snailFloor: randInt(1, FINAL_DEPTH), snailFound: false,
+  gravelordRun: Math.random() < 0.25, gravelordFloor: randInt(2, 9),
+  gravelordDefeated: false, gravelordAwakened: false, snailConsumed: false, pendingShrine: null,
   crownTributeLevel: 0,
   floatingTexts: [], particles: [], slashes: [], beams: [], projectiles: [],
   puddles: [], hexes: [], iceBursts: [], vines: [], explosions: [], mines: [], spawners: [], horrorEyes: []
@@ -41,6 +43,7 @@ const combat = createCombat(game, {
 const input = bindInputs({
   playing: () => game.mode === 'play' && !game.paused,
   paused: () => game.mode === 'play' && game.paused, togglePause, resume: () => setPaused(false),
+  confirming: () => Boolean(game.pendingShrine), cancelConfirmation: cancelShrineConfirmation,
   attack: combat.attack, dash: () => combat.dash(input.movement()), interact, swap: swapWeapon,
   enableSound: () => SFX.init()
 });
@@ -48,6 +51,11 @@ const renderer = hasDOM ? createRenderer(ui.gameCanvas) : null;
 
 function syncPauseUi() {
   const active = game.mode === 'play';
+  const confirming = active && game.paused && Boolean(game.pendingShrine);
+  if (ui['pause-title']) ui['pause-title'].textContent = confirming ? 'GRAVELORD ASYLUM' : 'PAUSED';
+  ui['pause-hint']?.classList.toggle('hidden', confirming);
+  ui['btn-resume']?.classList.toggle('hidden', confirming);
+  ui['shrine-confirm']?.classList.toggle('hidden', !confirming);
   ui['btn-pause']?.classList.toggle('hidden', !active);
   ui['btn-pause']?.setAttribute('aria-pressed', String(game.paused));
   ui['pause-overlay']?.classList.toggle('hidden', !active || !game.paused);
@@ -62,16 +70,37 @@ function setPaused(next) {
   if (!paused && hasDOM && document.hidden) return;
   if (paused === game.paused) return;
   game.paused = paused;
+  if (!paused) game.pendingShrine = null;
   input.reset();
   accumulator = 0;
   previousTime = typeof performance !== 'undefined' ? performance.now() : 0;
   syncPauseUi();
-  if (paused) ui['btn-resume']?.focus({ preventScroll: true });
+  if (paused) (game.pendingShrine ? ui['btn-shrine-accept'] : ui['btn-resume'])?.focus({ preventScroll: true });
   else if (hasDOM) document.activeElement?.blur();
 }
 
 function togglePause() {
   setPaused(!game.paused);
+}
+
+function cancelShrineConfirmation() {
+  game.pendingShrine = null;
+  setPaused(false);
+}
+
+function acceptShrineConfirmation() {
+  const shrine = game.pendingShrine;
+  if (!shrine || shrine !== game.curFloor?.gravelordShrine || shrine.state !== 'idle' || !consumeSnailForShrine(game)) {
+    cancelShrineConfirmation();
+    return;
+  }
+  shrine.state = 'awakening';
+  shrine.animT = 0;
+  game.gravelordAwakened = true;
+  game.pendingShrine = null;
+  setPaused(false);
+  SFX.gravelordChime();
+  updatePrompt();
 }
 
 const BASE_HP = 12;
@@ -87,7 +116,7 @@ function createPlayer() {
     weapons: ['sword', null], activeSlot: 0,
     itemLevels: { sword: 1 },
     atkCd: 0, dashCd: 0, dashTime: 0, dashVx: 0, dashVy: 0,
-    invuln: 0, stun: 0, freezeTimer: 0, glitchTimer: 0, grabbedBy: null, slowTimer: 0,
+    poisonGroundT: 0, invuln: 0, stun: 0, freezeTimer: 0, glitchTimer: 0, grabbedBy: null, slowTimer: 0,
     lampLevel: 1, crownLevel: 0, crownShowTimer: 0, headgear: null, shoes: null, poisonTimer: 0, heat: 0, instability: 0,
     coltAmmo: WEAPONS.colt.maxAmmo, reloadTimer: 0,
     buff: null, catOrbAngle: 0, walkAnim: 0, swingAnim: 0
@@ -153,8 +182,9 @@ function enterFloor(depth, ascending) {
   if (p.grabbedBy) p.grabbedBy.grabbing = false;
   p.grabbedBy = null;
   p.glitchTimer = 0;
+  p.poisonGroundT = 0;
   game.maxDepth = Math.max(game.maxDepth, depth);
-  game.floors[depth] ??= depth === 0 ? createTavernFloor() : generateDungeonFloor(depth, p, game.scrollQuest?.targetFloor, game.snailFound ? null : game.snailFloor);
+  game.floors[depth] ??= depth === 0 ? createTavernFloor() : generateDungeonFloor(depth, p, game.scrollQuest?.targetFloor, game.snailFound ? null : game.snailFloor, game.gravelordRun ? game.gravelordFloor : null);
   const f = game.curFloor = game.floors[depth];
   for (const group of ['projectiles', 'puddles', 'hexes', 'iceBursts', 'vines', 'explosions', 'mines', 'slashes', 'beams', 'spawners', 'particles', 'floatingTexts', 'horrorEyes']) {
     game[group].length = 0;
@@ -203,6 +233,7 @@ function finishRun(victory, killer) {
   if (game.mode !== 'play') return;
   game.mode = victory ? 'victory' : 'gameover';
   game.paused = false;
+  game.pendingShrine = null;
   syncPauseUi();
   const vitality = game.player.hp * 50;
   const crownLv = game.player.crownLevel || 0;
@@ -248,6 +279,7 @@ function startNewRun() {
   SFX.init();
   input.reset();
   Object.assign(game, {
+    gravelordRun: Math.random() < 0.25, gravelordFloor: randInt(2, 9), gravelordDefeated: false, gravelordAwakened: false, snailConsumed: false, pendingShrine: null,
     mode: 'play', paused: false, tavernSpeechIdx: randInt(0, TAVERN_NPC_LINES.length - 1), time: 0, hitStop: 0, shake: 0, maxDepth: 0, escapeMode: false,
     coins: 0, kills: 0, crownTributeLevel: 0, potionColors: rollPotionColors(), scrollQuest: rollScrollQuest(), dungeonTheme: rollDungeonTheme(), snailFloor: randInt(1, FINAL_DEPTH), snailFound: false, floors: [], player: createPlayer()
   });
@@ -326,6 +358,9 @@ function findInteraction() {
         ? 'Deliver ' + q.itemName + ' (+' + q.reward + 'g)'
         : 'Talk to the Archivist';
     consider('scholar', f.scholar, 38, sLabel);
+  }
+  if (f.gravelordShrine?.state === 'idle' && hasCollectedSnail(game)) {
+    consider('gravelordShrine', f.gravelordShrine, 56, 'Gravelord Asylum — Snail wants to go in. Let him?');
   }
   for (const cat of f.cats) {
     if (cat.petCd <= 0) consider('cat', cat, 26, 'Pet ' + cat.name);
@@ -529,6 +564,10 @@ function interact() {
   } else if (interaction.type === 'up') {
     SFX.stairs();
     enterFloor(f.depth - 1, true);
+  } else if (interaction.type === 'gravelordShrine') {
+    if (!hasCollectedSnail(game) || interaction.ref.state !== 'idle') return;
+    game.pendingShrine = interaction.ref;
+    setPaused(true);
   } else if (interaction.type === 'barkeep') {
     SFX.pickup();
     const rumor = f.barkeep.rumor || 'The Reliquary waits where the dead keep their finest secrets.';
@@ -595,6 +634,10 @@ function interact() {
       const speech = line(need, pay);
       toast('ARCHIVIST', '"' + speech + '"');
       game.toastTimer = Math.max(5.2, speech.length / 22);
+    }
+    if (game.gravelordRun) {
+      ui.toastDesc.textContent += "\nHmm, I'm feelin' snaily today...";
+      game.toastTimer += 1.8;
     }
   } else if (interaction.type === 'cat') {
     petCat(interaction.ref);
@@ -850,6 +893,7 @@ function updatePickups(dt) {
   for (let i = f.pickups.length - 1; i >= 0; i--) {
     const item = f.pickups[i];
     item.bob = (item.bob || 0) + dt * 4;
+    if (item.arcT !== undefined) item.arcT = Math.min(item.arcDuration, item.arcT + dt);
     if (item.vx || item.vy) {
       const decay = Math.pow(0.88, dt * 60);
       moveWithCollision(f, item, item.vx * dt, item.vy * dt, 4);
@@ -879,9 +923,16 @@ function updatePickups(dt) {
         const gained = item.kind === 'diamond' ? item.val : Math.max(1, Math.round(item.val * goldMultiplier(p)));
         game.coins += gained;
         if (item.kind === 'diamond') {
-          SFX.unlock();
-          spawnParticles(item.x, item.y, '#7ef2ff', 14, 95);
-          floatText(item.x, item.y - 12, 'DIAMOND +' + gained + '!', '#7ef2ff');
+          if (item.sprite === 'item_diamond') {
+            SFX.diamond();
+            spawnParticles(item.x, item.y, '#b8f4ff', 10, 95);
+            spawnParticles(item.x, item.y, '#ffffff', 4, 65);
+            floatText(item.x, item.y - 12, '+' + gained + 'g', '#b8f4ff');
+          } else {
+            SFX.unlock();
+            spawnParticles(item.x, item.y, '#7ef2ff', 14, 95);
+            floatText(item.x, item.y - 12, 'DIAMOND +' + gained + '!', '#7ef2ff');
+          }
         } else {
           SFX.coin();
           floatText(item.x, item.y - 8, '+' + gained, '#ffd452');
@@ -1016,6 +1067,7 @@ function update(dt) {
   updatePlayer(dt);
   if (game.mode !== 'play') return;
   updateAmbience(dt);
+  combat.updateGravelord(dt);
   combat.updateEnemies(dt);
   if (game.mode !== 'play') return;
   combat.updateProjectiles(dt);
@@ -1025,6 +1077,7 @@ function update(dt) {
   combat.updateMines(dt);
   if (game.mode !== 'play') return;
   combat.updateVines(dt);
+  combat.updatePoisonPools(dt);
   if (game.mode !== 'play') return;
 
   const p = game.player;
@@ -1098,6 +1151,12 @@ if (hasDOM) {
     event.preventDefault();
     event.stopPropagation();
     if (event.detail === 0) togglePause();
+  });
+  ui['btn-shrine-accept']?.addEventListener('click', event => {
+    event.preventDefault(); event.stopPropagation(); acceptShrineConfirmation();
+  });
+  ui['btn-shrine-cancel']?.addEventListener('click', event => {
+    event.preventDefault(); event.stopPropagation(); cancelShrineConfirmation();
   });
   ui['btn-resume']?.addEventListener('click', event => {
     event.preventDefault();

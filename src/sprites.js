@@ -2,11 +2,13 @@
 export const SPRITES = {};
 
 export function buildAllSprites() {
-  function sprite(id, palette, rows, height = 16, width = 16) {
+  if (typeof document === 'undefined') return;
+  function sprite(id, palette, rows, height = rows.length, width = rows[0].length) {
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
     const context = canvas.getContext('2d');
+    if (!context) return;
     rows.forEach((row, y) => {
       for (let x = 0; x < canvas.width; x++) {
         const color = palette[row[x]];
@@ -18,105 +20,107 @@ export function buildAllSprites() {
     SPRITES[id] = canvas;
   }
 
+  const legacySprite = (id, palette, rows, height = 16, width = 16) => sprite(id, palette, rows, height, width);
+
   const player = {
     o: '#15101c', s: '#f0c49b', e: '#1b1424', h: '#5a3822',
     c: '#3d5875', d: '#253548', b: '#87542b', g: '#e0a94c', l: '#4c3224'
   };
-  sprite('player0', player, [
+  legacySprite('player0', player, [
     '.....oooooo.....', '....ohhhhhho....', '...ohssssssho...', '...osesssseso...',
     '...osssssssso...', '....oossssoo....', '...ooccccccoo...', '..oocccggcccoo..',
     '..ooccccccccoo..', '...oobbbbbboo...', '...ooddddddoo...', '...oodd..ddoo...',
     '...ooll..lloo...', '...ooo....ooo...'
   ]);
-  sprite('player1', player, [
+  legacySprite('player1', player, [
     '................', '.....oooooo.....', '....ohhhhhho....', '...ohssssssho...',
     '...osesssseso...', '...osssssssso...', '....oossssoo....', '...ooccccccoo...',
     '..oocccggcccoo..', '..ooccccccccoo..', '...oobbbbbboo...', '...ooddddddoo...',
     '..oollo..oollo..', '..oooo....oooo..'
   ]);
 
-  sprite('gear_helmet', { o: '#14101c', m: '#8c96a8', l: '#cfd8e8', r: '#d93d4b' }, [
+  legacySprite('gear_helmet', { o: '#14101c', m: '#8c96a8', l: '#cfd8e8', r: '#d93d4b' }, [
     '......rrrr......', '.....orrrro.....', '....oommmmoo....', '...ommllllmmo...',
     '...ommooommmo...', '...ommooommmo...', '....oommmmoo....'
   ]);
-  sprite('gear_hood', { o: '#120d1a', p: '#3d2a52', d: '#211530', e: '#100a14', g: '#5ef2ff' }, [
+  legacySprite('gear_hood', { o: '#120d1a', p: '#3d2a52', d: '#211530', e: '#100a14', g: '#5ef2ff' }, [
     '.....oooooo.....', '....oppppppo....', '...opppddpppo...', '...opdeeeedpo...',
     '...opdeggedpo...', '...oopddddpoo...', '....oooooooo....'
   ]);
-  sprite('gear_hat', { o: '#140f1c', p: '#4a2b69', g: '#ffd152' }, [
+  legacySprite('gear_hat', { o: '#140f1c', p: '#4a2b69', g: '#ffd152' }, [
     '.......oo.......', '......oppo......', '.....oppppo.....', '.....oppppo.....',
     '....opggggpo....', '..ooppppppppoo..', '.oppppppppppppo.', '..oooooooooooo..'
   ]);
-  sprite('gear_crown', {
+  legacySprite('gear_crown', {
     o: '#140c0a', g: '#e8b838', l: '#fff2a6', d: '#9c6818', r: '#d9263e', c: '#6be8ff'
   }, [
     '................', '..oo...oo...oo..', '.olgo.olgo.olgo.', '.oggo.oggo.oggo.',
     '.ogggoogggooggo.', '.oggggrrrrggggo.', '.ogcgggrrgggcgo.', '.odggggggggggdo.',
     '.oddddddddddddo.', '..oooooooooooo..'
   ]);
-  sprite('shoe_hazmat', { o: '#14120e', y: '#f5cc2e', d: '#b58d14', k: '#222026', s: '#47454f' }, [
+  legacySprite('shoe_hazmat', { o: '#14120e', y: '#f5cc2e', d: '#b58d14', k: '#222026', s: '#47454f' }, [
     '................', '................', '..oooo....oooo..', '.oyyyyo..oyyyyo.',
     '.oykkyo..oykkyo.', '.oyyyyo..oyyyyo.', '.oyddyo..oyddyo.', '.oyyyyo..oyyyyo.',
     '.oyyyyyo.oyyyyyo', '.oyddyyo.oyddyyo', '.okkkkko.okkkkko', '.ossssso.ossssso',
     '..ooooo...ooooo.'
   ]);
-  sprite('shoe_jordans', { o: '#120d14', r: '#e62e3d', d: '#9c1925', w: '#f5f7fa', k: '#1e1c24' }, [
+  legacySprite('shoe_jordans', { o: '#120d14', r: '#e62e3d', d: '#9c1925', w: '#f5f7fa', k: '#1e1c24' }, [
     '................', '................', '..oooo....oooo..', '.orrrro..orrrro.',
     '.orkkro..orkkro.', '.orwwro..orwwro.', '.orrrro..orrrro.', '.orrwwro.orrwwro',
     '.odrrwro.odrrwro', '.owwwwwo.owwwwwo', '.orrrrro.orrrrro', '..ooooo...ooooo.'
   ]);
-  sprite('shoe_rollers', { o: '#11101a', p: '#5c3c92', c: '#48f5ff', w: '#e8edf5', y: '#ffd84d', k: '#2b2836' }, [
+  legacySprite('shoe_rollers', { o: '#11101a', p: '#5c3c92', c: '#48f5ff', w: '#e8edf5', y: '#ffd84d', k: '#2b2836' }, [
     '................', '................', '..oooo....oooo..', '.oppppo..oppppo.',
     '.opccpo..opccpo.', '.oppppo..oppppo.', '.opwwppo.opwwppo', '.okkkkko.okkkkko',
     '.oyokoyo.oyokoyo', '.oo.o.oo.oo.o.oo', '................'
   ]);
-  sprite('shoe_nokia3310', { o: '#0d1018', n: '#24344d', s: '#98a6b5', g: '#8fd175', d: '#4f7a42', k: '#d8e0e8' }, [
+  legacySprite('shoe_nokia3310', { o: '#0d1018', n: '#24344d', s: '#98a6b5', g: '#8fd175', d: '#4f7a42', k: '#d8e0e8' }, [
     '................', '..oooo....oooo..', '.onnnno..onnnno.', '.onsnno..onsnno.',
     '.onggno..onggno.', '.ondgno..ondgno.', '.onsnno..onsnno.', '.onkknno.onkknno',
     '.onkkknno.nkkkno', '.onnnnnno.nnnnno', '..oooooo..ooooo.'
   ]);
-  sprite('item_lamp', { o: '#161018', b: '#c48a3b', y: '#ffd859', w: '#fffbe0' }, [
+  legacySprite('item_lamp', { o: '#161018', b: '#c48a3b', y: '#ffd859', w: '#fffbe0' }, [
     '......oooo......', '.....obbbbo.....', '......obbo......', '....oobbbboo....',
     '...obyyyyyybo...', '...obyywwyybo...', '...obyywwyybo...', '...obyyyyyybo...',
     '....oobbbboo....', '.....obbbbo.....', '......oooo......'
   ]);
 
-  sprite('wpn_sword', { o: '#14101a', l: '#e2ebf5', m: '#94a6ba', g: '#e8b648', b: '#754624' }, [
+  legacySprite('wpn_sword', { o: '#14101a', l: '#e2ebf5', m: '#94a6ba', g: '#e8b648', b: '#754624' }, [
     '............oo..', '...........ollo.', '..........ollmo.', '.........ollmo..',
     '........ollmo...', '.......ollmo....', '......ollmo.....', '....ooolmo......',
     '...oggggo.......', '....ooggo.......', '...obboo........', '..obbo..........',
     '..ooo...........'
   ]);
-  sprite('wpn_katana', { o: '#12101a', w: '#ffffff', m: '#a8d0eb', g: '#f2c14e', r: '#b5283a' }, [
+  legacySprite('wpn_katana', { o: '#12101a', w: '#ffffff', m: '#a8d0eb', g: '#f2c14e', r: '#b5283a' }, [
     '.............oo.', '............owo.', '...........owmo.', '..........owmo..',
     '.........owmo...', '........owmo....', '.......owmo.....', '......owmo......',
     '.....owmo.......', '....oggo........', '...orro.........', '..orro..........',
     '.orro...........', '..oo............'
   ]);
-  sprite('wpn_flame', { o: '#1c0d10', y: '#fff078', f: '#ff8a24', r: '#e02f2f', g: '#d99a32', b: '#5c2c16' }, [
+  legacySprite('wpn_flame', { o: '#1c0d10', y: '#fff078', f: '#ff8a24', r: '#e02f2f', g: '#d99a32', b: '#5c2c16' }, [
     '...........yyo..', '..........yffyo.', '.........yfrfyo.', '........yfrfyo..',
     '.......yfrfyo...', '......yfrfyo....', '.....yfrfyo.....', '....ooffoo......',
     '...oggggo.......', '....ooggo.......', '...obboo........', '..obbo..........',
     '..ooo...........'
   ]);
-  sprite('wpn_bow', { o: '#140e1c', b: '#945d31', c: '#6ef4ff' }, [
+  legacySprite('wpn_bow', { o: '#140e1c', b: '#945d31', c: '#6ef4ff' }, [
     '.....oooo.......', '....obbbbo......', '...obbo..co.....', '..obbo....co....',
     '..obo..cc..co...', '..obo.cccc.co...', '..obo..cc..co...', '..obbo....co....',
     '...obbo..co.....', '....obbbbo......', '.....oooo.......'
   ]);
-  sprite('wpn_colt', { o: '#14101a', m: '#8c99ab', g: '#e8b34a', b: '#784422' }, [
+  legacySprite('wpn_colt', { o: '#14101a', m: '#8c99ab', g: '#e8b34a', b: '#784422' }, [
     '................', '................', '................', '....oooooooooo..',
     '...ommmggggmmmo.', '...ommmggggmmmo.', '...oommmmmmooo..', '....obbo..oo....',
     '...obbo.........', '...obbo.........', '...ooo..........'
   ]);
-  sprite('wpn_laser', { o: '#0e1320', s: '#7d8fa6', c: '#33f5ff', w: '#ffffff' }, [
+  legacySprite('wpn_laser', { o: '#0e1320', s: '#7d8fa6', c: '#33f5ff', w: '#ffffff' }, [
     '................', '................', '................', '..ooooooooooooo.',
     '.ossscccwccsssco', '.ossccccwccsssco', '..oooossssssooo.', '...osso...oo....',
     '..osso..........', '..ooo...........'
   ]);
 
   const iron = { o: '#141213', m: '#7d8282', l: '#c4c5b7', b: '#63432e', g: '#ac8c50', r: '#823e34' };
-  sprite('wpn_icehammer', {
+  legacySprite('wpn_icehammer', {
     o: '#070a12', k: '#1e2430', m: '#566275', s: '#8fa0b5',
     w: '#e8fbff', c: '#75e4ff', b: '#2a85b0', d: '#143b59', h: '#3b2922', g: '#b8c4d4'
   }, [
@@ -141,19 +145,19 @@ export function buildAllSprites() {
     '.osgso..............',
     '..ooo...............'
   ], 20, 20);
-  sprite('wpn_mudmud', { o: '#1a110b', m: '#8c5a32', l: '#b88252', d: '#52321b', g: '#6b4c2e', s: '#d6b485' }, [
+  legacySprite('wpn_mudmud', { o: '#1a110b', m: '#8c5a32', l: '#b88252', d: '#52321b', g: '#6b4c2e', s: '#d6b485' }, [
     '..........oooo..', '.........olmmmo.', '........olmmmddo', '.......olmmmdmgo',
     '......olmmmddgo.', '.....olmmmdggo..', '....olmmmdggo...', '....ommmddoo....',
     '.....omddo......', '....osddo.......', '...osddo........', '..osddo.........',
     '..ommo..........', '...oo...........'
   ]);
-  sprite('wpn_vampire', { o: '#14080e', r: '#e63956', d: '#8f162e', w: '#ffc2cf', k: '#2b202b', g: '#c99b49' }, [
+  legacySprite('wpn_vampire', { o: '#14080e', r: '#e63956', d: '#8f162e', w: '#ffc2cf', k: '#2b202b', g: '#c99b49' }, [
     '.............oo.', '............owo.', '...........owro.', '..........owrdo.',
     '.........owrdo..', '........owrdo...', '.......owrdo....', '.....oowrdo.....',
     '....okkrkko.....', '...ok.oggo.o....', '......okko......', '.....okko.......',
     '....orro........', '.....oo.........'
   ]);
-  sprite('wpn_ghostraffe', {
+  legacySprite('wpn_ghostraffe', {
     o: '#292218', y: '#e6d27a', l: '#f7f0b2', b: '#8f5d2c',
     g: '#c5e8c8', e: '#54ff9f', d: '#b59748'
   }, [
@@ -162,13 +166,13 @@ export function buildAllSprites() {
     '......oyyo......', '.....obyo.......', '....oyyo........', '...oybg.........',
     '..oggg..........', '.og.g...........'
   ]);
-  sprite('wpn_crossbow', iron, [
+  legacySprite('wpn_crossbow', iron, [
     '................', '..........oo....', '.........omlo...', '....oo..omlo....',
     '...obbooglo.....', '...obbbglo......', '....obglo.......', '.....glo........',
     '....globbbo.....', '...glo.obbbo....', '..olo...obbo....', '..oo.....oo.....',
     '................'
   ]);
-  sprite('wpn_grass', {
+  legacySprite('wpn_grass', {
     o: '#0c1f10', l: '#b9ff78', g: '#49cc54', m: '#268c3a', d: '#155425', b: '#3b2a1c'
   }, [
     '.............oo.', '............olo.', '...........olgo.', '..........olgmo.',
@@ -178,18 +182,18 @@ export function buildAllSprites() {
   ]);
 
   const grave = { o: '#111211', m: '#74766c', l: '#bbbaa1', b: '#4f3e2c', r: '#752d29', e: '#d1a67b', s: '#aa9578' };
-  sprite('en_arbalist', grave, [
+  legacySprite('en_arbalist', grave, [
     '.....oooooo.....', '....ommmmmmo....', '...omllllllmo...', '...ollooolllo...',
     '...olslllsllo...', '....oolllloo....', '..ooobbbbbbooo..', '..olobbrbbbolo..',
     '...obbbbbbbbo...', '..ommmmmmmmmmo..', '..oolllllllloo..', '...obbb..bbbo...',
     '...omm....mmo...', '...ooo....ooo...'
   ]);
-  sprite('en_spitter', { o: '#14160e', g: '#626b38', l: '#9eaa62', d: '#343b21', r: '#b47b43', w: '#c5bd8b' }, [
+  legacySprite('en_spitter', { o: '#14160e', g: '#626b38', l: '#9eaa62', d: '#343b21', r: '#b47b43', w: '#c5bd8b' }, [
     '................', '......oooo......', '....ooggggoo....', '...oggrggrggo...',
     '..oggggwwggggo..', '..oggwwoowwggo..', '.ooggggddggggoo.', 'oggggddddddggggo',
     'olggddddddddgglo', '.ollggggggggllo.', 'oogggoo..oogggoo', '.ooo........ooo.'
   ]);
-  sprite('en_wraith', { o: '#111515', c: '#7e908a', l: '#b5c6ba', d: '#354341', w: '#d0c8a5' }, [
+  legacySprite('en_wraith', { o: '#111515', c: '#7e908a', l: '#b5c6ba', d: '#354341', w: '#d0c8a5' }, [
     '.....oooooo.....', '....occcccco....', '...occlllccco...', '...ocdooodcco...',
     '...ocdwdwdcco...', '....ocdddcco....', '..oooccccccooo..', '.occcddddddccco.',
     '.occcddddddccco.', '..occddddddcco..', '...ocddddddco...', '...occcddccco...',
@@ -201,16 +205,16 @@ export function buildAllSprites() {
     '.olrorrggrrorlo.', '.oooorrggrroooo.', '....orrddrro....', '...orrrddrrro...',
     '..orrrrddrrrro..', '..oooooooooooo..'
   ];
-  sprite('en_cultist', {
+  legacySprite('en_cultist', {
     o: '#130c0b', r: '#5e2826', l: '#91473a', d: '#2c1719', g: '#ad8f53', e: '#d8bb7e'
   }, CULTIST_ROWS);
-  sprite('en_cultist_hp_dmg', {
+  legacySprite('en_cultist_hp_dmg', {
     o: '#12090a', r: '#591d22', l: '#8f3436', d: '#260d12', g: '#e8b34a', e: '#ff4238'
   }, CULTIST_ROWS);
-  sprite('en_cultist_hp_spd', {
+  legacySprite('en_cultist_hp_spd', {
     o: '#100a14', r: '#452642', l: '#73456b', d: '#1f1021', g: '#c9a66b', e: '#d18cff'
   }, CULTIST_ROWS);
-  sprite('en_cultist_dmg_spd', {
+  legacySprite('en_cultist_dmg_spd', {
     o: '#101012', r: '#4a433d', l: '#786e63', d: '#211e1c', g: '#d9c589', e: '#ff9c42'
   }, CULTIST_ROWS);
 
@@ -220,16 +224,16 @@ export function buildAllSprites() {
     '...occcccccco...', '...occccccccoco.', '..occccccccccoo.', '..occcccccccco..',
     '...occo..occo...', '...ooo....ooo...'
   ];
-  sprite('cat_orange', { o: '#1c1218', c: '#f2994a', p: '#ffbfd2', e: '#1d1424' }, cats);
-  sprite('cat_tux', { o: '#0e0b14', c: '#2e2b3b', p: '#ffffff', e: '#69ff94' }, cats);
-  sprite('barkeep', { o: '#140f1a', b: '#784828', s: '#f2c79d', e: '#1c1322', w: '#efe6d5', g: '#e0a94c', r: '#7d2834', d: '#362621' }, [
+  legacySprite('cat_orange', { o: '#1c1218', c: '#f2994a', p: '#ffbfd2', e: '#1d1424' }, cats);
+  legacySprite('cat_tux', { o: '#0e0b14', c: '#2e2b3b', p: '#ffffff', e: '#69ff94' }, cats);
+  legacySprite('barkeep', { o: '#140f1a', b: '#784828', s: '#f2c79d', e: '#1c1322', w: '#efe6d5', g: '#e0a94c', r: '#7d2834', d: '#362621' }, [
     '.....oooooo.....', '....obbbbbbo....', '...obssssssbo...', '...osesssseso...',
     '...osbbssbbso...', '....oobbbboo....', '...oowwwwwwoo...', '..oowwggggwwoo..',
     '..oowwwwwwwwoo..', '...oorrrrrroo...', '...oorrrrrroo...', '...oodd..ddoo...',
     '....oo....oo....'
   ]);
 
-  sprite('merchant_vampire', {
+  legacySprite('merchant_vampire', {
     o: '#0c0610', h: '#1c1526', p: '#ede4f0', r: '#b81d38',
     d: '#590d1e', g: '#e6b84c', w: '#ffffff', c: '#3b1526'
   }, [
@@ -273,27 +277,27 @@ export function buildAllSprites() {
   const THIEF_BAND = { o: '#100c17', d: '#292438', s: '#e8bc96', e: '#ffef70', r: '#b52437', g: '#ffd147', t: '#b88a3d', ...THIEF_CARPET_PAL };
   const THIEF_HARN = { o: '#100c17', d: '#282538', s: '#e8bc96', e: '#ffef70', r: '#b52437', g: '#cfd9e8', k: '#8e9eb5', ...THIEF_CARPET_PAL };
 
-  sprite('en_thief',          THIEF_PAL,  [...THIEF_UPPER_BASE,      ...THIEF_CARPET_F0]);
-  sprite('en_thief0',         THIEF_PAL,  [...THIEF_UPPER_BASE,      ...THIEF_CARPET_F0]);
-  sprite('en_thief1',         THIEF_PAL,  [...THIEF_UPPER_BASE,      ...THIEF_CARPET_F1]);
-  sprite('en_thief_hp_dmg0',  THIEF_MOSS, [...THIEF_UPPER_BASE,      ...THIEF_CARPET_F0]);
-  sprite('en_thief_hp_dmg1',  THIEF_MOSS, [...THIEF_UPPER_BASE,      ...THIEF_CARPET_F1]);
-  sprite('en_thief_hp_spd0',  THIEF_BAND, [...THIEF_UPPER_BANDOLIER, ...THIEF_CARPET_F0]);
-  sprite('en_thief_hp_spd1',  THIEF_BAND, [...THIEF_UPPER_BANDOLIER, ...THIEF_CARPET_F1]);
-  sprite('en_thief_dmg_spd0', THIEF_HARN, [...THIEF_UPPER_HARNESS,   ...THIEF_CARPET_F0]);
-  sprite('en_thief_dmg_spd1', THIEF_HARN, [...THIEF_UPPER_HARNESS,   ...THIEF_CARPET_F1]);
+  legacySprite('en_thief',          THIEF_PAL,  [...THIEF_UPPER_BASE,      ...THIEF_CARPET_F0]);
+  legacySprite('en_thief0',         THIEF_PAL,  [...THIEF_UPPER_BASE,      ...THIEF_CARPET_F0]);
+  legacySprite('en_thief1',         THIEF_PAL,  [...THIEF_UPPER_BASE,      ...THIEF_CARPET_F1]);
+  legacySprite('en_thief_hp_dmg0',  THIEF_MOSS, [...THIEF_UPPER_BASE,      ...THIEF_CARPET_F0]);
+  legacySprite('en_thief_hp_dmg1',  THIEF_MOSS, [...THIEF_UPPER_BASE,      ...THIEF_CARPET_F1]);
+  legacySprite('en_thief_hp_spd0',  THIEF_BAND, [...THIEF_UPPER_BANDOLIER, ...THIEF_CARPET_F0]);
+  legacySprite('en_thief_hp_spd1',  THIEF_BAND, [...THIEF_UPPER_BANDOLIER, ...THIEF_CARPET_F1]);
+  legacySprite('en_thief_dmg_spd0', THIEF_HARN, [...THIEF_UPPER_HARNESS,   ...THIEF_CARPET_F0]);
+  legacySprite('en_thief_dmg_spd1', THIEF_HARN, [...THIEF_UPPER_HARNESS,   ...THIEF_CARPET_F1]);
   const bat = { o: '#100917', p: '#5c2f6e', b: '#382045', r: '#ff3b52', w: '#ffffff' };
-  sprite('en_bat0', bat, [
+  legacySprite('en_bat0', bat, [
     '................', '................', 'oo............oo', 'oppo..oooo..oppo',
     'opppoobbbboopppo', '.oppobbrrbboopo.', '..ooobbbbbbooo..', '....obwbbwbo....',
     '.....obbbbo.....', '......oooo......'
   ]);
-  sprite('en_bat1', bat, [
+  legacySprite('en_bat1', bat, [
     '................', '................', '......oooo......', '.....obbbbo.....',
     '....obbrrbbo....', '..ooobbbbbbooo..', '.oppobwbbwboopo.', 'opppoobbbboopppo',
     'oppo..oooo..oppo', 'oo............oo'
   ]);
-  sprite('en_skeleton', { o: '#120e1a', w: '#e6e1d3' }, [
+  legacySprite('en_skeleton', { o: '#120e1a', w: '#e6e1d3' }, [
     '.....oooooo.....', '....owwwwwwo....', '...owwwwwwwwo...', '...owoowwoowo...',
     '...owwwwwwwwo...', '....owowowwo....', '.....oooooo.....', '...oowwwwwwoo...',
     '..owoowwwwoowo..', '..ow..owwo..wo..', '......owwo......', '.....ow..wo.....',
@@ -312,22 +316,22 @@ export function buildAllSprites() {
     '..owoowwwwoowo..', '..ow..owwo..wo..', '......owwo......', '.....ow..wo.....',
     '....ow....wo....', '....oo....oo....'
   ];
-  sprite('en_skeleton_hp_dmg',  SKEL_SILVER_PAL, SKEL_DRIP_ROWS);
-  sprite('en_skeleton_hp_spd',  SKEL_SILVER_PAL, SKEL_EYES_ROWS);
-  sprite('en_skeleton_dmg_spd', SKEL_SILVER_PAL, SKEL_EYES_ROWS);
-  sprite('en_zombie', { o: '#101410', g: '#6ba859', d: '#3c6334', r: '#ff4242', b: '#524034' }, [
+  legacySprite('en_skeleton_hp_dmg',  SKEL_SILVER_PAL, SKEL_DRIP_ROWS);
+  legacySprite('en_skeleton_hp_spd',  SKEL_SILVER_PAL, SKEL_EYES_ROWS);
+  legacySprite('en_skeleton_dmg_spd', SKEL_SILVER_PAL, SKEL_EYES_ROWS);
+  legacySprite('en_zombie', { o: '#101410', g: '#6ba859', d: '#3c6334', r: '#ff4242', b: '#524034' }, [
     '.....oooooo.....', '....oggggggo....', '...oggggggggo...', '...ogrrggrrgo...',
     '...oggggggggo...', '....oogddgoo....', '..ooobbbbbbooo..', '.oggobbbbbboggo.',
     '.ooo.obbbbo.ooo.', '.....oddddo.....', '....odd..ddo....', '....odd..ddo....',
     '....ooo..ooo....'
   ]);
-  sprite('en_sludge', { o: '#0c1f12', l: '#6eff54', g: '#25b840', w: '#e6ff99' }, [
+  legacySprite('en_sludge', { o: '#0c1f12', l: '#6eff54', g: '#25b840', w: '#e6ff99' }, [
     '................', '................', '......oooo......', '....oolllloo....',
     '...ollllllllo...', '..ollwwllwwllo..', '..olloolloollo..', '.olllllgglllllo.',
     '.ollggllllggllo.', '.olgggggggggglo.', 'oolggggggggggloo', 'oooggggggggggooo',
     '.oooooooooooooo.'
   ]);
-  sprite('en_wolf', { o: '#12101a', g: '#7a8091', d: '#4f5566', w: '#e6ebf5', r: '#ffd23f' }, [
+  legacySprite('en_wolf', { o: '#12101a', g: '#7a8091', d: '#4f5566', w: '#e6ebf5', r: '#ffd23f' }, [
     '................', '................', '..oo......oo....', '.oggo....oggo...',
     '.ogggoooogggo...', '.ogggrgggrgggo..', '..oggggggggggo..', '..ooggwwwwggo...',
     '...ogggggggggoo.', '..oggggggggggggo', '..ogggddddgggggo', '..ogg......ggo..',
@@ -349,34 +353,34 @@ export function buildAllSprites() {
     '.olllmbmmbmlllo.', '..ooomdmmdmooo..', '....oodmmdoo....', '....omdoodmo....',
     '....oddooddo....', '....ooo..ooo....'
   ];
-  sprite('en_knight',  KNIGHT_PAL, KNIGHT_F0_ROWS);
-  sprite('en_knight0', KNIGHT_PAL, KNIGHT_F0_ROWS);
-  sprite('en_knight1', KNIGHT_PAL, KNIGHT_F1_ROWS);
-  sprite('en_mummy', { o: '#171310', t: '#dfd1a7', d: '#9c8c65', c: '#6eff9e' }, [
+  legacySprite('en_knight',  KNIGHT_PAL, KNIGHT_F0_ROWS);
+  legacySprite('en_knight0', KNIGHT_PAL, KNIGHT_F0_ROWS);
+  legacySprite('en_knight1', KNIGHT_PAL, KNIGHT_F1_ROWS);
+  legacySprite('en_mummy', { o: '#171310', t: '#dfd1a7', d: '#9c8c65', c: '#6eff9e' }, [
     '.....oooooo.....', '....otttttto....', '...otddttddto...', '...otccttccto...',
     '...otttttttto...', '....ootddtoo....', '..ooottttttooo..', '.ottotdttdtotto.',
     '.ooo.otttto.ooo.', '.....otddto.....', '....ott..tto....', '....otd..dto....',
     '....ooo..ooo....'
   ]);
-  sprite('en_bear', { o: '#140c0a', b: '#734427', d: '#4a2915', s: '#b58057', r: '#ff6640' }, [
+  legacySprite('en_bear', { o: '#140c0a', b: '#734427', d: '#4a2915', s: '#b58057', r: '#ff6640' }, [
     '...oo......oo...', '..obboooooobbo..', '..obbbbbbbbbbo..', '..obbrbbbbrbbo..',
     '..obbbssssbbbo..', '..obbbsoosbbbo..', '.oobbbbbbbbbboo.', 'obbbbbbbbbbbbbbo',
     'obbbddddddddbbbo', 'obbbbbbbbbbbbbbo', '.oobbb....bbboo.', '..obbb....bbbo..',
     '..oooo....oooo..'
   ]);
-  sprite('en_vampire', { o: '#0e0814', d: '#1f1829', p: '#e8e0eb', r: '#d1263d', w: '#ffffff' }, [
+  legacySprite('en_vampire', { o: '#0e0814', d: '#1f1829', p: '#e8e0eb', r: '#d1263d', w: '#ffffff' }, [
     '.....oooooo.....', '....oddddddo....', '...odppppppdo...', '...oprpppprpo...',
     '...opppwwpppo...', '..roooppppooor..', '.orrrddrrddrrro.', '.orrrddddddrrro.',
     '.orrrddddddrrro.', '..orrdd..ddrro..', '..orrd....drro..', '...ooo....ooo...'
   ]);
-  sprite('en_vampire1', {
+  legacySprite('en_vampire1', {
     o: '#0e0814', d: '#1f1829', p: '#e8e0eb', r: '#d1263d', w: '#ffffff'
   }, [
     '.....oooooo.....', '....oddddddo....', '...odppppppdo...', '...oprpppprpo...',
     '...oppwoowppo...', '..rooopoopooor..', '.orrrddrrddrrro.', '.orrrddddddrrro.',
     '.orrrddddddrrro.', '..orrdd..ddrro..', '..orrd....drro..', '...ooo....ooo...'
   ]);
-  sprite('en_ogre', { o: '#0f170d', g: '#5a8f43', r: '#ff4238', w: '#fff4d6', b: '#6e4526' }, [
+  legacySprite('en_ogre', { o: '#0f170d', g: '#5a8f43', r: '#ff4238', w: '#fff4d6', b: '#6e4526' }, [
     '....oooooooo....', '...oggggggggo...', '..oggrgggggrgo..', '..oggggggggggo..',
     '..oggwggggwggo..', '.oooggggggggooo.', 'ogggggbbbbgggggo', 'oggggbbbbbbggggo',
     'oggggbggggbggggo', 'oogggbbbbbbgggoo', '.ooggg....gggoo.', '..oggg....gggo..',
@@ -395,30 +399,30 @@ export function buildAllSprites() {
     sym('.oo.oydo'), l9, l10, l11, l12, '........'
   ];
 
-  sprite('en_dynamiter0', DM_PAL_BASE, makeTickRows(sym('ol..ob.b'), sym('o..o.o..'), sym('..ol....'), sym('..o.....')));
-  sprite('en_dynamiter1', DM_PAL_BASE, makeTickRows(sym('ol..ob.b'), sym('o..ooo..'), sym('..ol..ol'), sym('..o....o')));
+  legacySprite('en_dynamiter0', DM_PAL_BASE, makeTickRows(sym('ol..ob.b'), sym('o..o.o..'), sym('..ol....'), sym('..o.....')));
+  legacySprite('en_dynamiter1', DM_PAL_BASE, makeTickRows(sym('ol..ob.b'), sym('o..ooo..'), sym('..ol..ol'), sym('..o....o')));
 
-  sprite('en_dynamiter_hp_dmg0', DM_PAL_HP_DMG, makeTickRows(sym('ol..ob.b'), sym('o..o.o..'), sym('..ol....'), sym('..o.....')));
-  sprite('en_dynamiter_hp_dmg1', DM_PAL_HP_DMG, makeTickRows(sym('ol..ob.b'), sym('o..ooo..'), sym('..ol..ol'), sym('..o....o')));
+  legacySprite('en_dynamiter_hp_dmg0', DM_PAL_HP_DMG, makeTickRows(sym('ol..ob.b'), sym('o..o.o..'), sym('..ol....'), sym('..o.....')));
+  legacySprite('en_dynamiter_hp_dmg1', DM_PAL_HP_DMG, makeTickRows(sym('ol..ob.b'), sym('o..ooo..'), sym('..ol..ol'), sym('..o....o')));
 
-  sprite('en_dynamiter_hp_spd0', DM_PAL_HP_SPD, makeTickRows(sym('ol..ob.b'), sym('o..o.o..'), sym('..ol....'), sym('..o.....')));
-  sprite('en_dynamiter_hp_spd1', DM_PAL_HP_SPD, makeTickRows(sym('ol..ob.b'), sym('o..ooo..'), sym('..ol..ol'), sym('..o....o')));
+  legacySprite('en_dynamiter_hp_spd0', DM_PAL_HP_SPD, makeTickRows(sym('ol..ob.b'), sym('o..o.o..'), sym('..ol....'), sym('..o.....')));
+  legacySprite('en_dynamiter_hp_spd1', DM_PAL_HP_SPD, makeTickRows(sym('ol..ob.b'), sym('o..ooo..'), sym('..ol..ol'), sym('..o....o')));
 
-  sprite('en_dynamiter_dmg_spd0', DM_PAL_DMG_SPD, makeTickRows(sym('ol..ob.b'), sym('o..o.o..'), sym('..ol....'), sym('..o.....')));
-  sprite('en_dynamiter_dmg_spd1', DM_PAL_DMG_SPD, makeTickRows(sym('ol..ob.b'), sym('o..ooo..'), sym('..ol..ol'), sym('..o....o')));
-  sprite('en_warlock', { o: '#10081c', p: '#5d268c', d: '#1c0f2e', e: '#10081a', c: '#ff4af6', g: '#ffd147' }, [
+  legacySprite('en_dynamiter_dmg_spd0', DM_PAL_DMG_SPD, makeTickRows(sym('ol..ob.b'), sym('o..o.o..'), sym('..ol....'), sym('..o.....')));
+  legacySprite('en_dynamiter_dmg_spd1', DM_PAL_DMG_SPD, makeTickRows(sym('ol..ob.b'), sym('o..ooo..'), sym('..ol..ol'), sym('..o....o')));
+  legacySprite('en_warlock', { o: '#10081c', p: '#5d268c', d: '#1c0f2e', e: '#10081a', c: '#ff4af6', g: '#ffd147' }, [
     '.......oo.......', '......oppo......', '.....oppppo.....', '....oppppppo....',
     '..ooppppppppoo..', '...oddeeeeddo...', '...oddecceddo...', '....ooppppoo....',
     '...oppppppppo...', '..opppggggpppo..', '..oppppppppppo..', '..oppppppppppo..',
     '...oooooooooo...'
   ]);
-  sprite('en_minotaur', { o: '#140c0a', w: '#f0e4c8', b: '#783424', d: '#451a12', r: '#ff3838', g: '#ffd047' }, [
+  legacySprite('en_minotaur', { o: '#140c0a', w: '#f0e4c8', b: '#783424', d: '#451a12', r: '#ff3838', g: '#ffd047' }, [
     'ww............ww', 'wwo..oooooo..oww', '.wwoobbbbbbooww.', '..oobbrbbrbboo..',
     '...obbbbbbbbo...', '...obbbggbbbo...', '..oobbbbbbbboo..', '.obbbbbddbbbbbo.',
     '.obbbbddddbbbbo.', '.obbbbbddbbbbbo.', '..oobbb..bbboo..', '...obbb..bbbo...',
     '...oooo..oooo...'
   ]);
-  sprite('en_lich', {
+  legacySprite('en_lich', {
     o: '#060912', g: '#cfa13c', r: '#ff2952', c: '#4ef5ff',
     w: '#e3f8ff', l: '#a9d8eb', s: '#547991', d: '#111e33', p: '#234063'
   }, [
@@ -437,7 +441,7 @@ export function buildAllSprites() {
     '..oppp' + b3 + 'pppo..',
     '...o.oppppo.o...'
   ];
-  sprite('en_void_warlock', {
+  legacySprite('en_void_warlock', {
     o: '#090412', d: '#1b0b2e', p: '#4a1775', m: '#7d2ae8',
     v: '#ff3df0', c: '#a66bff', g: '#d6a449'
   }, makeVoidWarlockRows('dddd', 'dddd', 'dddd', 'dddd'));
@@ -445,10 +449,10 @@ export function buildAllSprites() {
     o: '#090412', d: '#1b0b2e', p: '#421469', m: '#7326d9',
     v: '#ff3df0', t: '#a66bff', g: '#d6a449'
   };
-  sprite('en_void_warlock_hp_dmg',  VW_WARDEN_PAL, makeVoidWarlockRows('dttd', 'tddt', 'tddt', 'dttd'));
-  sprite('en_void_warlock_hp_spd',  VW_WARDEN_PAL, makeVoidWarlockRows('tddt', 'dttd', 'tddt', 'dttd'));
-  sprite('en_void_warlock_dmg_spd', VW_WARDEN_PAL, makeVoidWarlockRows('tddt', 'tddt', 'tddt', 'tddt'));
-  sprite('en_dread_skeleton', {
+  legacySprite('en_void_warlock_hp_dmg',  VW_WARDEN_PAL, makeVoidWarlockRows('dttd', 'tddt', 'tddt', 'dttd'));
+  legacySprite('en_void_warlock_hp_spd',  VW_WARDEN_PAL, makeVoidWarlockRows('tddt', 'dttd', 'tddt', 'dttd'));
+  legacySprite('en_void_warlock_dmg_spd', VW_WARDEN_PAL, makeVoidWarlockRows('tddt', 'tddt', 'tddt', 'tddt'));
+  legacySprite('en_dread_skeleton', {
     o: '#0d060a', w: '#c9b7b0', d: '#7a6363', r: '#ff2e4c', c: '#48f5ff', k: '#241019'
   }, [
     '....oooooooo....', '...owwwwwwwwo...', '..owdwwwwwwdwo..', '..owrrwddwrrwo..',
@@ -457,35 +461,35 @@ export function buildAllSprites() {
     '...owd....dwo...', '...oo......oo...'
   ]);
 
-  sprite('barrel', { o: '#140d0a', b: '#8f562e', d: '#693c1e', m: '#5d6878' }, [
+  legacySprite('barrel', { o: '#140d0a', b: '#8f562e', d: '#693c1e', m: '#5d6878' }, [
     '....oooooooo....', '...obbbbbbbbo...', '..ommmmmmmmmmo..', '..obbbddddbbbo..',
     '..obbbddddbbbo..', '..ommmmmmmmmmo..', '..obbbddddbbbo..', '..obbbddddbbbo..',
     '..ommmmmmmmmmo..', '...obbbbbbbbo...', '....oooooooo....'
   ]);
-  sprite('chest', { o: '#170f0a', b: '#8c4c23', d: '#5e3115', g: '#d99c34', y: '#fff08a' }, [
+  legacySprite('chest', { o: '#170f0a', b: '#8c4c23', d: '#5e3115', g: '#d99c34', y: '#fff08a' }, [
     '................', '................', '..oooooooooooo..', '.obbbbbbbbbbbbo.',
     '.obggggggggggbo.', '.obbbbbggbbbbbo.', '.ogggggyygggggo.', '.obbbbbggbbbbbo.',
     '.obddddddddddbo.', '.obddddddddddbo.', '..oooooooooooo..'
   ]);
-  sprite('coin', { o: '#2b1808', y: '#ffcf33', g: '#d98a1c', w: '#fff9b8' }, [
+  legacySprite('coin', { o: '#2b1808', y: '#ffcf33', g: '#d98a1c', w: '#fff9b8' }, [
     '.....oooooo.....', '....oyyyyyyo....', '...oyywwwwyyo...', '...oyywggwyyo...',
     '...oyywggwyyo...', '...oyyggggyyo...', '....oyyyyyyo....', '.....oooooo.....'
   ], 8);
-  sprite('gem', { o: '#101424', c: '#ff427b', d: '#a61442', w: '#ffcce0' }, [
+  legacySprite('gem', { o: '#101424', c: '#ff427b', d: '#a61442', w: '#ffcce0' }, [
     '......oooo......', '.....occcco.....', '....ocwccddo....', '...ocwccccddo...',
     '....occccddo....', '.....ocdddo.....', '......oooo......'
   ], 8);
-  sprite('vial', { o: '#140e21', b: '#a86e3b', w: '#d6f5ff', p: '#bf4aff', c: '#66f5ff' }, [
+  legacySprite('vial', { o: '#140e21', b: '#a86e3b', w: '#d6f5ff', p: '#bf4aff', c: '#66f5ff' }, [
     '......oooo......', '.....obbbbo.....', '......owwo......', '.....owppwo.....',
     '....owppppwo....', '...owppccppwo...', '...owppppppwo...', '....owppppwo....',
     '.....oooooo.....'
   ], 11);
-  sprite('reliquary', { o: '#170e0a', g: '#ffd242', d: '#b06d15', c: '#48f5ff', w: '#ffffff' }, [
+  legacySprite('reliquary', { o: '#170e0a', g: '#ffd242', d: '#b06d15', c: '#48f5ff', w: '#ffffff' }, [
     '......gggg......', '.....gwwwwg.....', '....gwccccwg....', '...gwccwwccwg...',
     '..ggwccwwccwgg..', '.gddgwccccwgddg.', '..gggwccccwggg..', '...gggwwwwggg...',
     '....gggggggg....', '.....gddddg.....', '....gggggggg....', '....oooooooo....'
   ]);
-  sprite('scholar', {
+  legacySprite('scholar', {
     o: '#120d1a', h: '#d4dce6', s: '#f0c59e', e: '#1d1626',
     r: '#2c4c6e', d: '#1a2f47', g: '#e0b34c', p: '#e8d9b5'
   }, [
@@ -494,14 +498,14 @@ export function buildAllSprites() {
     '.opoorrrrrrooro.', '.oppooodddooroo.', '..ooorrddrrroo..', '....orr..rro....',
     '....ooo..ooo....'
   ]);
-  sprite('scroll_quest', {
+  legacySprite('scroll_quest', {
     o: '#1a100c', p: '#f0dfc0', d: '#bfa375', r: '#b8253b', g: '#ffd84d', c: '#6be8ff'
   }, [
     '................', '....oooooooo....', '...oppppppppo...', '..opppddddpppo..',
     '..opppccccpppo..', '..oopprrrrppoo..', '...opprggpppo...', '...opprrrrppo...',
     '..ooppddddppoo..', '..oppppppppppo..', '...opddddddpo...', '....oooooooo....'
   ]);
-  sprite('diamond', {
+  legacySprite('diamond', {
     o: '#0c1c2e', w: '#ffffff', l: '#b8f4ff', c: '#4be2ff', b: '#1f8fc4'
   }, [
     '....oooooooo....', '...owllllllco...', '..owwllclccboo..', '.owwwlcllcccboo.',
@@ -519,14 +523,14 @@ export function buildAllSprites() {
     '6': '#e6fbff'
   };
 
-  sprite('fx_ice_prison', icePal, [
+  legacySprite('fx_ice_prison', icePal, [
     '.......6........', '...5..565.......', '..54..454...5...', '..433.343..54...',
     '.542232322343...', '.431.....12345..', '.42.......2344..', '.32..5.....234..',
     '.31.54.....123..', '.31.4......123..', '.42.......2134..', '.432.....23244..',
     '.54322.2234354..', '..54323434544...', '.5434454434535..', '..000000000000..'
   ]);
 
-  sprite('ice_deep0', icePal, [
+  legacySprite('ice_deep0', icePal, [
     '112211101122211112211011',
     '123321011234321123210112',
     '234320122345432232101223',
@@ -553,7 +557,7 @@ export function buildAllSprites() {
     '111222110122110111112110'
   ], 24, 24);
 
-  sprite('ice_deep1', icePal, [
+  legacySprite('ice_deep1', icePal, [
     '111221011122321110112211',
     '122332101233432101123321',
     '233443210134543211234321',
@@ -580,7 +584,7 @@ export function buildAllSprites() {
     '011110111222221101122110'
   ], 24, 24);
 
-  sprite('ice_rime0', icePal, [
+  legacySprite('ice_rime0', icePal, [
     '....123..11........21...',
     '...12452.121......232...',
     '..123564211..12..13431..',
@@ -607,7 +611,7 @@ export function buildAllSprites() {
     '................00......'
   ], 24, 24);
 
-  sprite('ice_rime1', icePal, [
+  legacySprite('ice_rime1', icePal, [
     '.......1221......12.....',
     '......123431....1232....',
     '..11..234542...124431...',
@@ -634,7 +638,7 @@ export function buildAllSprites() {
     '...110......1100........'
   ], 24, 24);
 
-  sprite('snail', {
+  legacySprite('snail', {
     o: '#1a120a', d: '#4f2c14', b: '#875024', l: '#b87a42',
     y: '#f2e8a4', s: '#d4c474', e: '#9cff6b'
   }, [
@@ -648,4 +652,161 @@ export function buildAllSprites() {
     '..osssso..'
   ].map(r => r.replace(/m/g, 'd')), 8, 10);
 
+  const GL_SHRINE_PAL = {
+    o: '#0b0c10', d: '#363b42', s: '#5a626b', l: '#8b949e',
+    g: '#73c987', f: '#b8ffd0', e: '#2d5c40',
+    n: '#c99b5b', k: '#7a5426', b: '#d6c99e'
+  };
+  sprite('obj_gl_shrine_idle', GL_SHRINE_PAL, [
+    '......oooo......', '.....osllso.....', '....oslsslso....', '....osgssgso....',
+    '...osggssggso...', '...osdsggsdso...', '...osgsddsgso...', '...osggddggso...',
+    '...osdsddsdso...', '...osgsddsgso...', '...osdsddsdso...', '...osooddooso...',
+    '...osooddooso...', '..oosssddsssoo..', '.osllllssllllso.', '.oddddsddsddddo.',
+    '.oooddddddddooo.', '..oooooooooooo..'
+  ]);
+  sprite('obj_gl_shrine_snail', GL_SHRINE_PAL, [
+    '......oooo......', '.....osllso.....', '....osfssfso....', '....osfggfso....',
+    '...osffggffso...', '...osgsffsgso...', '...osfgddgfso...', '...osffddffso...',
+    '...osgsddsgso...', '...osfgddgfso...', '...osooddooso...', '....osoknnbdso..',
+    '....osonkkbdso..', '..oosgsddsgsoo..', '.oslgflsslfglso.', '.odddgsddsgdddo.',
+    '.oooddddddddooo.', '..oooooooooooo..'
+  ]);
+  sprite('obj_gl_shrine_awake', GL_SHRINE_PAL, [
+    '......f..f......', '....f..gg..f....', '.....g.ff.g.....', '....o.gffg.o....',
+    '...osogffgoso...', '...osdgffgdso...', '...osgffffgso...', '..f.osgffgso.f..',
+    '...osdgffgdso...', '...osgffffgso...', '...osdgffgdso...', '...osgffffgso...',
+    '..oosdgffgdsoo..', '..oslgffffglso..', '.osllggffggllso.', '.odddggggggdddo.',
+    '.oooddddddddooo.', '..oooooooooooo..'
+  ]);
+
+
+  sprite('item_diamond', {
+    o: '#0c1524', d: '#2b7ba8', c: '#5fd4f5', l: '#b8f4ff', w: '#ffffff', g: '#a8ffd0'
+  }, [
+    '................', '.......w........', '......ooo.......', '....oollloo.....',
+    '...olwwlcllo....', '..olwlccclllo...', '..olccccccddo...', '..ooccccccdoo...',
+    '...ooccccdoo....', '....ooccdoo.....', '.....ooddo......', '......odo.......',
+    '.......o........', '................', '................', '................'
+  ]);
+
+
+  const GL_BOSS_PAL = {
+    o: '#080a0d', k: '#1b2121', s: '#6d756e', b: '#b8bfa8', w: '#e6ebd8',
+    e: '#296b45', g: '#6be08e', f: '#c8ffda', n: '#9e8452', m: '#5e4c2d'
+  };
+  const GL_BOSS_F0 = [
+    '................................',
+    '...............fg...............',
+    '..............gffg..............',
+    '.............egffge.............',
+    '...........g........g...........',
+    '.........g..f......f..g.........',
+    '..........e..oooooo..e..........',
+    '............owwwwwwo............',
+    '...........owwwbbwwwo...........',
+    '...........owfkbbkfwo...........',
+    '...........owfgbbgfwo...........',
+    '.....f....oowwbbbbwwoo....f.....',
+    '......g...okosbobosoko...g......',
+    '.........okksobobbokkko.........',
+    '...ob....okskooooookkso....bo...',
+    '.....w.oooookkkskkkgsooooow.....',
+    '.....oowwwwwokooooksowwwwwo.....',
+    '......ogbwgboonnnnokogbwgbo.....',
+    '...g..owbbbwoonmmnokowbbbwo.g...',
+    '....e.oobobokonmggokkobobo.e....',
+    '......ooooookonnnnoksooooo......',
+    '.ob..okkkgkkkkooooksekkksko..bo.',
+    '..ow.okkskkekskkkkskkkgskko.wo..',
+    '....okkoookksgoooookkksoooko....',
+    '....okowwwoskowwwwwoksowwwoo....',
+    '...oksogbgokkogbwgboskokbkoko...',
+    '...oskobobokkowbbbwokkoboboko...',
+    '..oskkkoooekksobobokkgkoookkso..',
+    '..okkkkbwbkkskoooookkkbwbkksko..',
+    '....oooooooooooooooooooooooo....',
+    '.....e.g.e.g.e.g.e.g.e.g.e......',
+    '................................'
+  ];
+  const GL_BOSS_F1 = [
+    '..............g.................',
+    '...............ffg..............',
+    '.............gffg.g.............',
+    '............egf..fge............',
+    '........f..............f........',
+    '.........gg..........gg.........',
+    '.............oooooo.............',
+    '............ogwwwwgo............',
+    '...........owfwbbwfwo...........',
+    '...........owkkbbkkwo...........',
+    '....g......owfgbbgfwo......g....',
+    '.....f....oowwbbbbwwoo....f.....',
+    '..........okosbobosoeo..........',
+    '.........okesobobbokkko.........',
+    '...ob....okskooooookkso....bo...',
+    '.....w.oooookkkekkkksooooow.....',
+    '.....oowwwwwokooooksowwwwwo.....',
+    '..f...ogbwgboonnnnoeogbwgbo..f..',
+    '...g..owbbbwoonmmnokowbbbwo.g...',
+    '......oobobogonmffokkobobo......',
+    '......ooooookonnnnoksooooo......',
+    '.ob..okkkskkkkooookskkkksko..bo.',
+    '..ow.okkskkkkskkkkekkkkskko.wo..',
+    '....okkoookkskoooookgksoooko....',
+    '....okowwwogkowwwwwoksowwwoo....',
+    '...oksokbkokkogbwgboskogbgoko...',
+    '...oskobobokkowbbbwokkoboboko...',
+    '..oskkkoookkksobobokkkkoookkso..',
+    '..okkkkbwbkkskoooookkkbwbkksko..',
+    '....oooooooooooooooooooooooo....',
+    '......e.g.e.g.e.g.e.g.e.g.e.....',
+    '................................'
+  ];
+  sprite('en_gravelord',  GL_BOSS_PAL, GL_BOSS_F0);
+  sprite('en_gravelord0', GL_BOSS_PAL, GL_BOSS_F0);
+  sprite('en_gravelord1', GL_BOSS_PAL, GL_BOSS_F1);
+
+
+  // 1. Gravelord Arbalist (Hooded Skull Sniper)
+  sprite('en_gl_arbalist', {
+    o: '#090d0b', d: '#222b26', m: '#435449', w: '#e6ebd8',
+    b: '#a6b39f', k: '#111714', g: '#6be08e', f: '#c8ffda'
+  }, [
+    '.....oooooo.....', '....oddddddo....', '...odwwwwwwdo...', '...odwgwwgwdo...',
+    '...odwbbbbwdo...', '....obowwobo....', '..oooddddddooo..', '..owoddwwddowo..',
+    '...odddwwdddo...', '..ogfmmmmmmfgo..', '..oommwffwmmoo..', '...oddd..dddo...',
+    '...oww....wwo...', '...ooo....ooo...'
+  ]);
+
+  // 2. Gravelord Sludge (Asymmetric Protruding Femur + Sunken Skull Ooze)
+  sprite('en_gl_sludge', {
+    o: '#08120c', e: '#1f5c3a', g: '#3fa367', l: '#7be89c',
+    f: '#c8ffda', w: '#e8edd8', b: '#a8b39e', k: '#0e1c14'
+  }, [
+    '..oo............', '.owwo..oooo.....', '..oowoolllloo...', '...ooolflllggo..',
+    '..oolllgwwwwggo.', '.ollgggwkwkwggo.', '.olgglggwbwggglo', '.ogglgggoboggggo',
+    'oolgbbggggggfggo', 'oogwbbgggeeggggo', 'ooggggggeeegggoo', '.ooeeeeeeeeeeoo.',
+    '..oooooooooooo..'
+  ]);
+
+  // 3. Gravelord Tick-Drone (Skull-Carved Bone Bomb Arachnid, 2-frame)
+  const GL_TICK_PAL = {
+    o: '#090d0b', d: '#1f2924', m: '#47574c', w: '#e6ebd8',
+    b: '#adb8a3', e: '#296b45', g: '#6be08e', f: '#c8ffda'
+  };
+  const GL_TICK_F0 = [
+    '.....oooooo.....', '....owwwwwwo....', '.oo.owgwwgwo.oo.', 'ow.owfgoogfwo.wo',
+    'o..oobwbbwboo..o', '.oo.odmddmdo.oo.', 'ow..oddddddo..wo', 'o..oodgddgdoo..o',
+    '.oo.ofdoodfo.oo.', 'ow..ob.bb.bo..wo', 'o..o.o....o.o..o', '..ow........wo..',
+    '..o..........o..', '................'
+  ];
+  const GL_TICK_F1 = [
+    '.....oooooo.....', '....owwwwwwo....', '.oo.owgwwgwo.oo.', 'ow.owfgoogfwo.wo',
+    'o..oobwbbwboo..o', '.oo.odmddmdo.oo.', 'ow..oddddddo..wo', 'o..oodgddgdoo..o',
+    '.oo.ofdoodfo.oo.', 'ow..ob.bb.bo..wo', 'o..ooo....ooo..o', '..ow..owwo..wo..',
+    '..o....oo....o..', '................'
+  ];
+  sprite('en_gl_tickdrone',  GL_TICK_PAL, GL_TICK_F0);
+  sprite('en_gl_tickdrone0', GL_TICK_PAL, GL_TICK_F0);
+  sprite('en_gl_tickdrone1', GL_TICK_PAL, GL_TICK_F1);
 }

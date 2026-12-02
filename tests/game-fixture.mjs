@@ -7,7 +7,7 @@ let fixtureId = 0;
 export async function gameFixture({reducedMotion = false, devicePixelRatio = 1, width = 375, height = 634} = {}) {
   const noop = () => {};
   const elements = new Map();
-  const metrics = {canvasCreates:0,imageReads:0,imageWrites:0,images:[],draws:[],fills:[],gradients:[],strokes:[],nextContext:0};
+  const metrics = {canvasCreates:0,imageReads:0,imageWrites:0,images:[],draws:[],fills:[],gradients:[],strokes:[],labels:[],nextContext:0};
   const context = () => {
     const id=metrics.nextContext++;
     let matrix=[1,0,0,1,0,0];
@@ -33,6 +33,7 @@ export async function gameFixture({reducedMotion = false, devicePixelRatio = 1, 
       const gradient={contextId:id,args,stops:[]};metrics.gradients.push(gradient);
       return {addColorStop:(offset,color)=>gradient.stops.push([offset,color])};
     };
+    if (key === 'fillText') return (text,...args) => {if(metrics.captureLabels)metrics.labels.push({text,args,style:target.fillStyle,contextId:id});};
     if (key === 'stroke') return () => {if(metrics.captureStrokes)metrics.strokes.push({contextId:id,style:target.strokeStyle,width:target.lineWidth,join:target.lineJoin});};
     if (key === 'getImageData') return (x,y,w,h) => {
       metrics.imageReads++;

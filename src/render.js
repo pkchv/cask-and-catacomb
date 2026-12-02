@@ -1,7 +1,7 @@
-import { activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL, DUNGEON_PALETTES } from './content.js?v=21';
-import { SPRITES } from './sprites.js?v=21';
-import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=21';
-import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=21';
+import { activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL, DUNGEON_PALETTES } from './content.js?v=22';
+import { SPRITES } from './sprites.js?v=22';
+import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=22';
+import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=22';
 
 export function createRenderer(canvas) {
   if (typeof document === 'undefined' || typeof window === 'undefined' || !canvas?.getContext) {
@@ -80,7 +80,7 @@ export function createRenderer(canvas) {
     return c;
   }
 
-  const NO_RECOLOR_WARDENS = new Set(['vampire', 'knight']);
+  const NO_RECOLOR_WARDENS = new Set(['vampire', 'knight', 'gravelord', 'glArbalist', 'glSludge', 'glTickDrone']);
   function wardenBuffKey(buffs) {
     const hasHp = buffs.includes('hp');
     const hasDmg = buffs.includes('dmg');
@@ -96,6 +96,14 @@ export function createRenderer(canvas) {
       sprite = Math.floor(enemy.animT * 8) % 2 ? 'en_bat1' : 'en_bat0';
     } else if (enemy.type === 'vampire') {
       sprite = Math.floor(enemy.animT * 3.5) % 2 ? 'en_vampire1' : 'en_vampire';
+    } else if (enemy.type === 'gravelord') {
+      sprite = Math.floor(enemy.animT * 3) % 2 ? 'en_gravelord1' : 'en_gravelord0';
+    } else if (enemy.type === 'glTickDrone') {
+      sprite = Math.floor(enemy.animT * 12) % 2 ? 'en_gl_tickdrone1' : 'en_gl_tickdrone0';
+    } else if (enemy.type === 'glArbalist') {
+      sprite = 'en_gl_arbalist';
+    } else if (enemy.type === 'glSludge') {
+      sprite = 'en_gl_sludge';
     } else if (enemy.type === 'knight') {
       sprite = enemy.grabbing ? 'en_knight1' : 'en_knight0';
     } else if (enemy.type === 'thief') {
@@ -507,6 +515,30 @@ export function createRenderer(canvas) {
 
   function drawScenery(game) {
     const { curFloor: floor, time } = game;
+    for (const pool of (floor.poisonPools || [])) {
+      const fade = clamp(pool.life / 1.1, 0, 1);
+      ctx.fillStyle = 'rgba(38,108,66,' + (0.48 * fade) + ')';
+      ctx.beginPath(); ctx.ellipse(pool.x,pool.y,pool.r,pool.r*0.68,0,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle = 'rgba(107,224,142,' + (0.25 * fade) + ')';
+      ctx.beginPath(); ctx.ellipse(pool.x,pool.y,pool.r*.72,pool.r*.46,0,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle = 'rgba(140,245,175,' + (0.55 * fade) + ')'; ctx.lineWidth=1.5; ctx.stroke();
+      for (let b=0;b<3;b++) {
+        const angle=time*1.6+b*2.1;
+        rect('#8cf5af',Math.floor(pool.x+Math.cos(angle)*pool.r*.5),Math.floor(pool.y+Math.sin(angle)*pool.r*.3),2,2);
+      }
+    }
+    const shrine = floor.gravelordShrine;
+    if (shrine && shrine.state !== 'done') {
+      const frame = shrine.state !== 'awakening' ? 'idle' : shrine.animT < 0.8 ? 'snail' : 'awake';
+      drawSprite('obj_gl_shrine_' + frame, shrine.x, shrine.y - 6, 32, 36);
+      if (shrine.state === 'awakening') {
+        ctx.strokeStyle='#b8ffd0';ctx.lineWidth=1.5;ctx.beginPath();
+        ctx.arc(shrine.x,shrine.y,12+shrine.animT*22+Math.sin(time*15)*2,0,Math.PI*2);ctx.stroke();
+      } else if ((game.player.x-shrine.x)**2+(game.player.y-shrine.y)**2 < 56**2) {
+        ctx.font='12px "VT323", monospace';ctx.textAlign='center';ctx.fillStyle='#b8ffd0';
+        ctx.fillText('Gravelord Asylum',shrine.x,shrine.y-30);
+      }
+    }
     for (const pipe of floor.pipes) {
       rect('#8f5d28', pipe.x, pipe.y, pipe.len, 4);
       rect('#d99e4c', pipe.x, pipe.y, pipe.len, 1.5);
@@ -589,7 +621,8 @@ export function createRenderer(canvas) {
   function drawPickups(pickups, time, potionColors) {
     for (const item of pickups) {
       const { x, y } = item;
-      const bobbedY = y + Math.sin(item.bob || 0) * 2;
+      const arc = item.arcT !== undefined ? Math.sin(Math.PI * Math.min(1, item.arcT / item.arcDuration)) * item.arcHeight : 0;
+      const bobbedY = y + Math.sin(item.bob || 0) * 2 - arc;
       switch (item.kind) {
         case 'coin':
         case 'gem':
@@ -608,7 +641,10 @@ export function createRenderer(canvas) {
         }
         case 'diamond':
           circle('rgba(110, 238, 255, 0.28)', x, y + 1, 9 + Math.sin(time * 7 + x) * 1.5);
-          drawSprite('diamond', x, bobbedY, 16, 10);
+          if (item.sprite === 'item_diamond') {
+            drawSprite('item_diamond',x,bobbedY,16,16);
+            if (Math.sin(time*8+x)>.88) rect('#ffffff',Math.floor(x+3),Math.floor(bobbedY-5),2,2);
+          } else drawSprite('diamond', x, bobbedY, 16, 10);
           break;
         case 'scroll':
           circle('rgba(107, 232, 255, 0.32)', x, y + 1, 11 + Math.sin(time * 5) * 2);
@@ -967,11 +1003,11 @@ export function createRenderer(canvas) {
       const coreR = Math.max(2, exp.r * 0.42 * (1 - t * 0.75));
       ctx.save();
       ctx.globalAlpha = alpha * 0.45;
-      circle('#d9381e', exp.x, exp.y, outerR);
+      circle(exp.color || '#d9381e', exp.x, exp.y, outerR);
       ctx.globalAlpha = alpha * 0.65;
-      circle('#ff8829', exp.x, exp.y, midR);
+      circle(exp.color ? '#5fd4f5' : '#ff8829', exp.x, exp.y, midR);
       ctx.globalAlpha = alpha * 0.92;
-      circle('#fff3b0', exp.x, exp.y, coreR);
+      circle(exp.color ? '#e6ffed' : '#fff3b0', exp.x, exp.y, coreR);
       ctx.globalAlpha = alpha * 0.9;
       ctx.strokeStyle = '#ffbe4f';
       ctx.lineWidth = Math.max(1, 4.5 * alpha);
@@ -1073,6 +1109,7 @@ export function createRenderer(canvas) {
     if (nightvision) lamp = Math.max(lamp, 280);
     if (!reducedMotion.matches) lamp += Math.sin(time * 13) * 2.5;
     glow(p.x, p.y, lamp);
+    if (floor.gravelordShrine && floor.gravelordShrine.state !== 'done') glow(floor.gravelordShrine.x, floor.gravelordShrine.y, 52, 0.6);
     for (const torch of floor.torches) glow(torch.x, torch.y, (floor.depth === 0 ? 110 : 58) + Math.sin(time * 11 + torch.x) * 3, 0.85);
     for (const beam of game.beams) glow((beam.x1 + beam.x2) / 2, (beam.y1 + beam.y2) / 2, 95, 0.9);
     for (const exp of game.explosions) glow(exp.x, exp.y, exp.r * 1.8, clamp(exp.life / exp.maxLife, 0, 1));
@@ -1245,6 +1282,26 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
+  let bossBarTop = 118;
+  if (typeof ResizeObserver === 'function') {
+    const hud = document.getElementById?.('hud');
+    if (hud) new ResizeObserver(entries => {
+      const entry = entries[0];
+      bossBarTop = Math.max(100, (entry.borderBoxSize?.[0]?.blockSize || entry.contentRect.height) + 10);
+    }).observe(hud);
+  }
+  function drawGravelordBar(game) {
+    const boss = game.curFloor.enemies.find(e => e.type === 'gravelord' && e.hp > 0);
+    if (!boss) return;
+    const barWidth=Math.min(340,width-40),x=(width-barWidth)/2,y=bossBarTop;
+    rect('#0b0c10ee',x-6,y-22,barWidth+12,44);outline('#6d756e',x-6,y-22,barWidth+12,44);
+    ctx.font='14px "VT323", monospace';ctx.textAlign='center';ctx.fillStyle='#e6ebd8';
+    ctx.fillText('THE GRAVELORD',width/2,y-7);
+    rect('#1b2821',x,y,barWidth,8);rect('#6be08e',x,y,barWidth*clamp(boss.hp/boss.maxHp,0,1),8);
+    ctx.font='11px "VT323", monospace';ctx.fillStyle='#e6ebd8';
+    ctx.fillText(Math.max(0,Math.round(boss.hp*10)/10)+' / '+boss.maxHp,width/2,y+19);
+  }
+
   function draw(game) {
     if (!width || !height) return;
     const f = game.curFloor;
@@ -1269,6 +1326,7 @@ export function createRenderer(canvas) {
     if (game.mode === 'play') {
       drawCompass(game);
       drawGlitchEffect(game);
+      drawGravelordBar(game);
     }
   }
 
