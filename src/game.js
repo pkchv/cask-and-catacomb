@@ -1,23 +1,23 @@
-import { SFX } from './audio.js?v=22';
-import { createCombat } from './combat.js?v=22';
+import { SFX } from './audio.js?v=23';
+import { createCombat } from './combat.js?v=23';
 import {
-  WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL, CROWN_MESSAGES, TAVERN_NPC_LINES, hasCollectedSnail, consumeSnailForShrine,
+  WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL, MAX_CROWN_JEWELS, MAX_BONUS_DEPTH, CROWN_VAULT_FLOORS, isWearingLegendaryCrown, CROWN_MESSAGES, TAVERN_NPC_LINES, hasCollectedSnail, consumeSnailForShrine,
   rollPotionColors, rollScrollQuest, rollDungeonTheme, activeWeapon, dashCooldown, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
-} from './content.js?v=22';
-import { bindInputs } from './input.js?v=22';
-import { createRenderer } from './render.js?v=22';
-import { buildAllSprites } from './sprites.js?v=22';
-import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=22';
+} from './content.js?v=23';
+import { bindInputs } from './input.js?v=23';
+import { createRenderer } from './render.js?v=23';
+import { buildAllSprites } from './sprites.js?v=23';
+import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=23';
 import {
   createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth, resolveWallStuck, isPointOnIce, updateFloorIce
-} from './world.js?v=22';
+} from './world.js?v=23';
 
 const hasDOM = typeof document !== 'undefined';
 const ui = Object.fromEntries([
   'gameCanvas', 'hud', 'touchControls', 'titleOverlay', 'endOverlay',
   'hpText', 'hpBarFill', 'floorBadge', 'floorTitle', 'floorSub',
   'coinText', 'bestText', 'titleBestScore', 'weaponNameHud', 'weaponMeterWrap',
-  'weaponMeterFill', 'weaponAmmoText', 'lampPill', 'headPill', 'shoePill', 'crownPill', 'buffBanner', 'buffName',
+  'weaponMeterFill', 'weaponAmmoText', 'lampPill', 'headPill', 'shoePill', 'crownPill', 'jewelPill', 'sovereignBadge', 'buffBanner', 'buffName',
   'buffFill', 'toastBanner', 'toastTitle', 'toastDesc', 'groundPrompt', 'btnInteract', 'btnAttack',
   'btnMute', 'dashCooldownOverlay', 'endTitle', 'endSubtitle', 'endScore', 'endBest',
   'endDepth', 'endKills', 'endNote', 'btnStartGame', 'btnPlayAgain', 'btn-pause', 'pause-overlay', 'btn-resume', 'pause-title', 'pause-hint', 'shrine-confirm', 'btn-shrine-accept', 'btn-shrine-cancel'
@@ -32,6 +32,7 @@ const game = {
   potionColors: rollPotionColors(), scrollQuest: rollScrollQuest(), dungeonTheme: rollDungeonTheme(), snailFloor: randInt(1, FINAL_DEPTH), snailFound: false,
   gravelordRun: Math.random() < 0.25, gravelordFloor: randInt(2, 9),
   gravelordDefeated: false, gravelordAwakened: false, snailConsumed: false, pendingShrine: null,
+  crownVaultUnlocked: false, sovereignConquered: false, crownGateToastAt: 0,
   crownTributeLevel: 0,
   floatingTexts: [], particles: [], slashes: [], beams: [], projectiles: [],
   puddles: [], hexes: [], iceBursts: [], vines: [], explosions: [], mines: [], spawners: [], horrorEyes: []
@@ -117,7 +118,7 @@ function createPlayer() {
     itemLevels: { sword: 1 },
     atkCd: 0, dashCd: 0, dashTime: 0, dashVx: 0, dashVy: 0,
     poisonGroundT: 0, invuln: 0, stun: 0, freezeTimer: 0, glitchTimer: 0, grabbedBy: null, slowTimer: 0,
-    lampLevel: 1, crownLevel: 0, crownShowTimer: 0, headgear: null, shoes: null, poisonTimer: 0, heat: 0, instability: 0,
+    lampLevel: 1, crownLevel: 0, crownJewels: 0, crownShowTimer: 0, headgear: null, shoes: null, poisonTimer: 0, heat: 0, instability: 0,
     coltAmmo: WEAPONS.colt.maxAmmo, reloadTimer: 0,
     buff: null, catOrbAngle: 0, walkAnim: 0, swingAnim: 0
   };
@@ -138,6 +139,7 @@ function syncMaxHp(p) {
     const sl = itemLevel(p, 'nokia3310');
     bonus += sl >= 5 ? 3 : sl >= 3 ? 2 : 1;
   }
+  bonus += Math.min(MAX_CROWN_JEWELS,p.crownJewels||0);
   p.maxHp = BASE_HP + bonus;
   if (p.maxHp > prevMax) p.hp += (p.maxHp - prevMax);
   p.hp = Math.min(p.maxHp, p.hp);
@@ -178,6 +180,8 @@ function positionPlayer(position) {
 }
 
 function enterFloor(depth, ascending) {
+  if(depth<0||depth>MAX_BONUS_DEPTH)return;
+  if(game.curFloor?.vaultMines)game.curFloor.vaultMines=game.mines;
   const p = game.player;
   if (p.grabbedBy) p.grabbedBy.grabbing = false;
   p.grabbedBy = null;
@@ -186,13 +190,14 @@ function enterFloor(depth, ascending) {
   game.maxDepth = Math.max(game.maxDepth, depth);
   game.floors[depth] ??= depth === 0 ? createTavernFloor() : generateDungeonFloor(depth, p, game.scrollQuest?.targetFloor, game.snailFound ? null : game.snailFloor, game.gravelordRun ? game.gravelordFloor : null);
   const f = game.curFloor = game.floors[depth];
-  for (const group of ['projectiles', 'puddles', 'hexes', 'iceBursts', 'vines', 'explosions', 'mines', 'slashes', 'beams', 'spawners', 'particles', 'floatingTexts', 'horrorEyes']) {
+  for (const group of ['projectiles', 'puddles', 'hexes', 'iceBursts', 'vines', 'explosions', 'slashes', 'beams', 'spawners', 'particles', 'floatingTexts', 'horrorEyes']) {
     game[group].length = 0;
   }
+  game.mines=f.vaultMines || [];
   game.hitStop = 0;
   game.horrorFlicker = 0;
   game.nextInteraction = game.time + 0.18;
-  positionPlayer(ascending ? f.spawnDown : f.spawnUp);
+  positionPlayer(ascending && depth===10 && f.crownReturnPos ? f.crownReturnPos : ascending ? f.spawnDown : f.spawnUp);
 
   if (depth === 0 && game.escapeMode) {
     finishRun(true);
@@ -213,6 +218,8 @@ function enterFloor(depth, ascending) {
       if (healed > 0) floatText(p.x, p.y - 14, '+' + healed + ' HP', '#59ff88');
       toast('THE TAVERN', 'The barkeep pours a tonic. The Reliquary awaits in the depths.');
     } else toast('THE TAVERN', 'The barkeep offers healing. The trapdoor leads below.');
+  } else if (CROWN_VAULT_FLOORS[depth]) {
+    toast('FLOOR -'+depth+': '+CROWN_VAULT_FLOORS[depth].name,depth===15?'Defeat the Sovereign Court. Claim the royal fortune.':'Clear the vault to open the royal descent.');
   } else if (game.escapeMode) {
     f.respawnTimer = 2.6;
     toast('THE ASCENT · FLOOR -' + depth, 'Return to the Tavern. The dead follow.');
@@ -270,6 +277,7 @@ function finishRun(victory, killer) {
       (crownBonus ? ' • Crown bonus +' + crownBonus.toLocaleString('en') + ' coins' : '') +
       (scrollBonus ? ' • ' + game.scrollQuest.itemName + ' +' + scrollBonus.toLocaleString('en') + ' coins' : '')
     : 'Your final score is the ' + game.coins + ' coins clutched in your pockets at death.';
+  ui.sovereignBadge?.classList.toggle('hidden',!victory||!game.sovereignConquered);
   ui.endOverlay.classList.remove('hidden');
   ui.btnPlayAgain.focus({ preventScroll: true });
 }
@@ -279,6 +287,7 @@ function startNewRun() {
   SFX.init();
   input.reset();
   Object.assign(game, {
+    crownVaultUnlocked: false, sovereignConquered: false, crownGateToastAt: 0,
     gravelordRun: Math.random() < 0.25, gravelordFloor: randInt(2, 9), gravelordDefeated: false, gravelordAwakened: false, snailConsumed: false, pendingShrine: null,
     mode: 'play', paused: false, tavernSpeechIdx: randInt(0, TAVERN_NPC_LINES.length - 1), time: 0, hitStop: 0, shake: 0, maxDepth: 0, escapeMode: false,
     coins: 0, kills: 0, crownTributeLevel: 0, potionColors: rollPotionColors(), scrollQuest: rollScrollQuest(), dungeonTheme: rollDungeonTheme(), snailFloor: randInt(1, FINAL_DEPTH), snailFound: false, floors: [], player: createPlayer()
@@ -308,6 +317,8 @@ function findInteraction() {
     ? (f.depth === 0 ? 'Descend through the trapdoor' : 'Descend to Floor -' + (f.depth + 1))
     : 'Locked. Defeat ' + f.initialFoes + ' defenders';
   consider('down', f.stairsDownPos, 26, downLabel);
+  if(f.crownStairs)consider('crownStairs',f.crownStairs,32,isWearingLegendaryCrown(p)?'Descend into the Crown Vaults':'Sealed by royal oath. Wear the Legendary Crown to descend.');
+  if(f.royalPortal?.active)consider('royalPortal',f.royalPortal,30,'Return to the Tavern through the Royal Portal');
   consider('up', f.stairsUpPos, 26, f.depth === 1 ? 'Climb up to the Tavern' : 'Climb up to Floor -' + (f.depth - 1));
   for (const pickup of f.pickups) {
     if (!EQUIPMENT_KINDS.has(pickup.kind)) continue;
@@ -561,6 +572,15 @@ function interact() {
     }
     SFX.stairs();
     enterFloor(f.depth + 1, false);
+  } else if (interaction.type === 'crownStairs') {
+    if(!isWearingLegendaryCrown(p)) {
+      if(game.time>=game.crownGateToastAt){game.crownGateToastAt=game.time+1.6;toast('SEALED BY ROYAL OATH','Sealed by royal oath. Wear the Legendary Crown to descend.');floatText(p.x,p.y-20,'LEGENDARY CROWN REQUIRED','#ffe38a');}
+      return;
+    }
+    const first=!game.crownVaultUnlocked;game.crownVaultUnlocked=true;SFX.royalChord();enterFloor(11,false);
+    if(first)toast('THE CROWN VAULTS OPEN!','FLOOR -11: '+CROWN_VAULT_FLOORS[11].name);
+  } else if (interaction.type === 'royalPortal') {
+    game.sovereignConquered=true;SFX.royalChord();enterFloor(0,false);
   } else if (interaction.type === 'up') {
     SFX.stairs();
     enterFloor(f.depth - 1, true);
@@ -830,17 +850,24 @@ function updatePlayer(dt) {
 
   game.camX += (p.x - game.camX) * Math.min(1, dt * 10);
   game.camY += (p.y - game.camY) * Math.min(1, dt * 10);
+  if(f.royalPortal?.active&&dist(p.x,p.y,f.royalPortal.x,f.royalPortal.y)<16) {
+    game.sovereignConquered=true;SFX.royalChord();enterFloor(0,false);
+  }
 }
 
 function updateAmbience(dt) {
   const f = game.curFloor, p = game.player;
   if (f.depth > 0) {
     f.respawnTimer -= dt * (game.escapeMode ? 1.85 : 1);
-    const cap = game.escapeMode ? 16 : 12;
+    const cap = f.depth>=11 ? 32 : game.escapeMode ? 16 : 12;
     if (f.respawnTimer <= 0 && f.enemies.length + game.spawners.length < cap) {
       f.respawnTimer = game.escapeMode ? rand(3.5, 5.5) : Math.max(5.5, 11 - f.depth * 0.45);
       const candidates = f.spawnTiles.filter(point => {
         const d = dist(p.x, p.y, point.x, point.y);
+        if(f.depth>=11) {
+          const room=f.rooms.find(r=>point.x/TILE>=r.x&&point.x/TILE<r.x+r.w&&point.y/TILE>=r.y&&point.y/TILE<r.y+r.h);
+          if(room&&[...f.enemies,...game.spawners].filter(e=>e.hp!==0&&e.x/TILE>=room.x&&e.x/TILE<room.x+room.w&&e.y/TILE>=room.y&&e.y/TILE<room.y+room.h).length>=8)return false;
+        }
         return d > TILE * 4.5 && d < TILE * 15;
       });
       if (candidates.length) {
@@ -853,7 +880,7 @@ function updateAmbience(dt) {
     if (Math.random() < 0.35) spawnParticles(spawner.x, spawner.y, '#9c42ff', 1, 30);
     spawner.t -= dt;
     if (spawner.t <= 0) {
-      f.enemies.push(makeEnemy(spawner.type, spawner, f.depth));
+      f.enemies.push(makeEnemy(spawner.type, spawner, f.depth, f.depth>=11 && Math.random()<CROWN_VAULT_FLOORS[f.depth].wardenChance));
       spawnParticles(spawner.x, spawner.y, '#c56bff', 12, 85);
       game.spawners.splice(i, 1);
     }
@@ -904,6 +931,19 @@ function updatePickups(dt) {
     }
 
     const d = dist(p.x, p.y, item.x, item.y);
+    if(item.kind==='crownJewel') {
+      if(d<15&&hasLineOfSight(f,p.x,p.y,item.x,item.y)) {
+        f.pickups.splice(i,1);
+        if((p.crownJewels||0)>=MAX_CROWN_JEWELS) {game.coins+=500;SFX.diamond();floatText(p.x,p.y-20,'MAX JEWELS! +500g','#b8f4ff');}
+        else {
+          p.crownJewels=(p.crownJewels||0)+1;syncMaxHp(p);SFX.royalChord();
+          spawnParticles(p.x,p.y,'#ff85a2',10,95);spawnParticles(p.x,p.y,'#ffe38a',8,80);
+          floatText(p.x,p.y-20,'CROWN JEWEL! +1 MAX HP, +1 ATK ('+p.crownJewels+'/10)','#ff85a2');
+        }
+        refreshHud();
+      }
+      continue;
+    }
     if (item.kind === 'snail') {
       if (d < 13 && hasLineOfSight(f, p.x, p.y, item.x, item.y)) {
         game.snailFound = true;
@@ -991,7 +1031,8 @@ function refreshHud() {
 
   ui.floorBadge.classList.toggle('escape-pulse', game.escapeMode);
   ui.floorTitle.textContent = f.depth === 0 ? 'TAVERN (0)' : (game.escapeMode ? 'ESCAPE -' : 'FLOOR -') + f.depth;
-  if (game.escapeMode) ui.floorSub.textContent = 'RETURN TO THE TAVERN';
+  if (CROWN_VAULT_FLOORS[f.depth]) ui.floorSub.textContent=CROWN_VAULT_FLOORS[f.depth].name;
+  else if (game.escapeMode) ui.floorSub.textContent = 'RETURN TO THE TAVERN';
   else if (f.depth === 0) ui.floorSub.textContent = 'SANCTUARY';
   else if (f.depth === FINAL_DEPTH) ui.floorSub.textContent = 'CLAIM THE RELIQUARY';
   else ui.floorSub.textContent = f.stairsOpen ? 'STAIRS UNSEALED' : 'WARDENS LEFT · ' + f.initialFoes;
@@ -1028,6 +1069,11 @@ function refreshHud() {
     } else {
       ui.crownPill.style.display = 'none';
     }
+  }
+  if(ui.jewelPill) {
+    ui.jewelPill.style.display=p.crownJewels>0?'':'none';ui.jewelPill.textContent='♦ '+(p.crownJewels||0)+'/10';
+    const label='Crown Jewels: +'+(p.crownJewels||0)+' Max HP, +'+(p.crownJewels||0)+' Attack';
+    ui.jewelPill.title=label;ui.jewelPill.setAttribute('aria-label',label);
   }
   ui.buffBanner.style.display = p.buff ? 'flex' : 'none';
   if (p.buff) ui.buffName.textContent = p.buff.name;
@@ -1078,6 +1124,7 @@ function update(dt) {
   if (game.mode !== 'play') return;
   combat.updateVines(dt);
   combat.updatePoisonPools(dt);
+  combat.updateEmberVents(dt);
   if (game.mode !== 'play') return;
 
   const p = game.player;

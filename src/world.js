@@ -1,9 +1,10 @@
-import { BARKEEP_RUMORS, MAGIC_BONUSES, ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=22';
-import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=22';
+import { CROWN_VAULT_FLOORS, MAX_BONUS_DEPTH, BARKEEP_RUMORS, MAGIC_BONUSES, ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=23';
+import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=23';
 
 export const T = { WALL: 0, FLOOR: 1, PILLAR: 2, BAR: 3, FIRE: 4, DOWN: 5, UP: 6, BOARD: 7 };
 const WALKABLE = new Set([T.FLOOR, T.DOWN, T.UP]);
 const CARDINAL_STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const VAULT_POTION_IDS = [...MAGIC_BONUSES.map(b=>b.id), 'heal2', 'healFull', 'fast', 'armor', 'nightvision'];
 const center = (tx, ty) => ({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE });
 
 function catAt(x, y, sprite, name) {
@@ -91,6 +92,7 @@ export function createTavernFloor() {
 }
 
 export function generateDungeonFloor(depth, player = null, scrollTargetFloor = null, snailTargetFloor = null, gravelordTargetFloor = null) {
+  const cfg = CROWN_VAULT_FLOORS[depth];
   const w = 34 + Math.min(8, depth);
   const h = 26 + Math.min(6, depth);
   const grid = Array.from({ length: h }, () => Array(w).fill(T.WALL));
@@ -101,7 +103,8 @@ export function generateDungeonFloor(depth, player = null, scrollTargetFloor = n
     rooms.push({ x, y, w: width, h: height, cx: x + Math.floor(width / 2), cy: y + Math.floor(height / 2) });
   }
   for (let attempts = 0; rooms.length < targetRooms && attempts < 140; attempts++) {
-    const rw = randInt(5, 9), rh = randInt(5, 7);
+    const arena = depth === 14 || depth === 15;
+    const rw = arena ? randInt(8, 12) : randInt(5, 9), rh = arena ? randInt(7, 9) : randInt(5, 7);
     const rx = randInt(2, w - rw - 3), ry = randInt(3, h - rh - 3);
     const overlap = rooms.some(room =>
       rx < room.x + room.w + 2 && rx + rw + 2 > room.x &&
@@ -115,6 +118,9 @@ export function generateDungeonFloor(depth, player = null, scrollTargetFloor = n
     addRoom(w - 11, h - 10, 7, 6);
   }
 
+  if ((depth===14||depth===15)&&rooms.length<3) {
+    rooms.length=0;addRoom(3,3,11,8);addRoom(26,4,11,8);addRoom(15,21,11,8);
+  }
   rooms.forEach((room, index) => {
     for (let y = room.y; y < room.y + room.h; y++) {
       for (let x = room.x; x < room.x + room.w; x++) grid[y][x] = T.FLOOR;
@@ -131,16 +137,16 @@ export function generateDungeonFloor(depth, player = null, scrollTargetFloor = n
     let x = a.cx, y = a.cy;
     while (x !== b.cx) {
       grid[y][x] = T.FLOOR;
-      if (width === 2) grid[y + 1][x] = T.FLOOR;
+      for (let k=1;k<width;k++) grid[y+k][x] = T.FLOOR;
       x += Math.sign(b.cx - x);
     }
     while (y !== b.cy) {
       grid[y][x] = T.FLOOR;
-      if (width === 2) grid[y][x + 1] = T.FLOOR;
+      for (let k=1;k<width;k++) grid[y][x+k] = T.FLOOR;
       y += Math.sign(b.cy - y);
     }
   }
-  for (let i = 1; i < rooms.length; i++) connectRooms(rooms[i - 1], rooms[i], 2);
+  for (let i = 1; i < rooms.length; i++) connectRooms(rooms[i - 1], rooms[i], depth === 14 ? 3 : 2);
   if (rooms.length > 3) connectRooms(rooms[0], rooms.at(-1), 1);
 
   const start = rooms[0];
@@ -149,9 +155,9 @@ export function generateDungeonFloor(depth, player = null, scrollTargetFloor = n
   );
   const isVault = depth === FINAL_DEPTH;
   grid[start.cy][start.cx] = T.UP;
-  if (!isVault) grid[end.cy][end.cx] = T.DOWN;
+  if (!isVault && depth < MAX_BONUS_DEPTH) grid[end.cy][end.cx] = T.DOWN;
   const stairsUpPos = center(start.cx, start.cy);
-  const stairsDownPos = isVault ? null : center(end.cx, end.cy);
+  const stairsDownPos = isVault || depth === MAX_BONUS_DEPTH ? null : center(end.cx, end.cy);
   const spawnUp = center(start.cx, start.cy + 1);
   const spawnDown = center(end.cx, end.cy + 1);
   const pickups = isVault ? [{ kind: 'reliquary', ...center(end.cx, end.cy), bob: 0 }] : [];
@@ -194,11 +200,11 @@ export function generateDungeonFloor(depth, player = null, scrollTargetFloor = n
       props.push({ type: 'barrel', ...site, hp: 1 });
     }
 
-    if (index > 0 && Math.random() < 0.55) pickups.push({ kind: 'vial', bonusId: pick(MAGIC_BONUSES).id, ...pick(sites), bob: rand(0, 6) });
+    if (index > 0 && Math.random() < 0.55) pickups.push({ kind: 'vial', bonusId: cfg ? pick(VAULT_POTION_IDS) : pick(MAGIC_BONUSES).id, ...pick(sites), bob: rand(0, 6) });
     const coinCount = randInt(1, 3);
     for (let c = 0; c < coinCount; c++) {
       const gem = Math.random() < 0.16;
-      pickups.push({ kind: gem ? 'gem' : 'coin', val: gem ? 25 : 5, ...pick(sites), bob: rand(0, 6) });
+      pickups.push({ kind: cfg ? 'coin' : gem ? 'gem' : 'coin', val: cfg ? randInt(75,180) : gem ? 25 : 5, ...pick(sites), bob: rand(0, 6) });
     }
   });
 
@@ -263,42 +269,78 @@ export function generateDungeonFloor(depth, player = null, scrollTargetFloor = n
     }
   }
 
-  if (isVault) {
-    enemies.push(makeEnemy('lich', center(end.cx - 1, end.cy), depth, true));
-    enemies.push(makeEnemy('minotaur', center(end.cx + 1, end.cy), depth, true));
-  }
-  const introducedEnemy = { 2: 'crossbowman', 3: 'spitter', 4: 'wraith', 6: 'cultist', 7: 'dynamiter', 8: 'voidWarlock', 9: 'lich' }[depth];
-  if (introducedEnemy) enemies.push(makeEnemy(introducedEnemy, enemyTiles[0], depth, true));
-  const targetInitial = Math.min(13, 4 + depth);
-  const eligible = enemyTiles.filter(site => !enemies.some(enemy => site.x === enemy.x && site.y === enemy.y));
-  const distant = eligible.filter(site => dist(site.x, site.y, stairsUpPos.x, stairsUpPos.y) >= TILE * 4.5);
-  const spawnPool = distant.length >= targetInitial - enemies.length ? distant : eligible;
-  while (enemies.length < targetInitial && spawnPool.length) {
-    const [point] = spawnPool.splice(randInt(0, spawnPool.length - 1), 1);
-    enemies.push(makeEnemy(pickEnemyTypeForDepth(depth), point, depth, true));
-  }
-
-  if (enemies.length > 0) {
-    let bossIdx = 0;
-    for (let i = 1; i < enemies.length; i++) {
-      if (enemies[i].maxHp > enemies[bossIdx].maxHp) bossIdx = i;
+  if (cfg) {
+    rooms.forEach((room,index) => {
+      if (index === 0 || (depth === 15 && room === end)) return;
+      const sites=enemyTiles.filter(pt=>pt.x/ TILE>room.x&&pt.x/TILE<room.x+room.w&&pt.y/TILE>room.y&&pt.y/TILE<room.y+room.h);
+      const count=Math.min(randInt(3,5),sites.length,Math.max(0,28-enemies.length));
+      for(let n=0;n<count;n++) {
+        const [pt]=sites.splice(randInt(0,sites.length-1),1);
+        const e=makeEnemy(pickEnemyTypeForDepth(depth),pt,depth,Math.random()<cfg.wardenChance);
+        e.isVaultDefender=true;e.roomIndex=index;enemies.push(e);
+      }
+    });
+    if(depth<15) {
+      const major=[...rooms].filter(r=>r!==start).sort((a,b)=>b.w*b.h-a.w*a.h);
+      let promoted=0;
+      for(const room of major) {
+        const idx=enemies.findIndex(e=>e.roomIndex===rooms.indexOf(room));if(idx<0)continue;
+        const old=enemies[idx],boss=makeEnemy(old.type,old,depth,true,false,true);
+        boss.isVaultDefender=true;boss.roomIndex=old.roomIndex;enemies[idx]=boss;
+        if(++promoted >= (depth===14?2:1))break;
+      }
+    } else {
+      const guardTypes=['lich','lich','knight','voidWarlock'];
+      const sites=enemyTiles.filter(pt=>pt.x/TILE>end.x&&pt.x/TILE<end.x+end.w&&pt.y/TILE>end.y&&pt.y/TILE<end.y+end.h);
+      for(let n=0;n<guardTypes.length;n++) {
+        const pt=sites.splice(randInt(0,sites.length-1),1)[0] || center(end.cx+n%2,end.cy+1);
+        const e=makeEnemy(guardTypes[n],pt,depth,n>=2,false,n===2);
+        e.sovereignGuard=true;e.isVaultDefender=true;e.roomIndex=rooms.indexOf(end);enemies.push(e);
+      }
+      props.push({type:'chest',...center(end.cx,end.cy),hp:1,sovereignChest:true,locked:true});
     }
-    const chosen = enemies[bossIdx];
-    enemies[bossIdx] = makeEnemy(chosen.type, { x: chosen.x, y: chosen.y }, depth, true, false, true);
+  } else {
+    if (isVault) {
+      enemies.push(makeEnemy('lich', center(end.cx - 1, end.cy), depth, true));
+      enemies.push(makeEnemy('minotaur', center(end.cx + 1, end.cy), depth, true));
+    }
+    const introducedEnemy = { 2: 'crossbowman', 3: 'spitter', 4: 'wraith', 6: 'cultist', 7: 'dynamiter', 8: 'voidWarlock', 9: 'lich' }[depth];
+    if (introducedEnemy) enemies.push(makeEnemy(introducedEnemy, enemyTiles[0], depth, true));
+    const targetInitial = Math.min(13, 4 + depth);
+    const eligible = enemyTiles.filter(site => !enemies.some(enemy => site.x === enemy.x && site.y === enemy.y));
+    const distant = eligible.filter(site => dist(site.x, site.y, stairsUpPos.x, stairsUpPos.y) >= TILE * 4.5);
+    const spawnPool = distant.length >= targetInitial - enemies.length ? distant : eligible;
+    while (enemies.length < targetInitial && spawnPool.length) {
+      const [point] = spawnPool.splice(randInt(0, spawnPool.length - 1), 1);
+      enemies.push(makeEnemy(pickEnemyTypeForDepth(depth), point, depth, true));
+    }
+
+    if (enemies.length > 0) {
+      let bossIdx = 0;
+      for (let i = 1; i < enemies.length; i++) {
+        if (enemies[i].maxHp > enemies[bossIdx].maxHp) bossIdx = i;
+      }
+      const chosen = enemies[bossIdx];
+      enemies[bossIdx] = makeEnemy(chosen.type, { x: chosen.x, y: chosen.y }, depth, true, false, true);
+    }
   }
 
   const floor = {
     depth, w, h, grid, rooms, poisonPools: [], treasureFountains: [], spawnTiles, torches, pipes, cats, props, pickups, enemies,
     iceTimers: new Float32Array(w * h), iceStyle: new Uint8Array(w * h), hasIce: false,
     spawnUp, spawnDown, stairsUpPos, stairsDownPos, stairsOpen: isVault,
-    initialFoes: enemies.length,
+    initialFoes: enemies.length, vaultConfig: cfg || null, sovereignRoom: depth===15 ? end : null,
     respawnTimer: Math.max(5.5, 11.5 - depth * 0.45)
   };
+  if (depth === 10) placeCrownStairs(floor);
+  if (cfg) seedCrownVault(floor,player);
   if (depth === gravelordTargetFloor && depth >= 2 && depth <= 9) placeGravelordShrine(floor);
   return floor;
 }
 
 export function pickEnemyTypeForDepth(depth) {
+  const cfg=CROWN_VAULT_FLOORS[depth];
+  if(cfg) { const id=pick(cfg.pool);return id==='arbalist'?'crossbowman':id; }
   const weighted = [];
   for (const [id, def] of Object.entries(ENEMY_TYPES)) {
     if (def.specialOnly || def.minFloor > depth) continue;
@@ -311,10 +353,12 @@ export function pickEnemyTypeForDepth(depth) {
 export function makeEnemy(type, { x, y }, depth, isInitial = false, isMini = false, isFloorBoss = false) {
   const def = ENEMY_TYPES[type];
   if (def.specialOnly) { isInitial = false; isMini = false; isFloorBoss = false; }
-  const scale = def.specialOnly ? 1 : 1 + (depth - 1) * 0.09;
+  const cfg = !def.specialOnly && CROWN_VAULT_FLOORS[depth];
+  const scale = def.specialOnly ? 1 : cfg ? cfg.hpMult : 1 + (depth - 1) * 0.09;
   let hp = Math.max(2, Math.round(def.hp * scale * (isMini ? 0.45 : 1)));
   let spd = def.spd * (isMini ? 1.15 : 1) * (def.specialOnly ? 1 : 1 + (depth - 1) * 0.015);
-  let dmg = def.dmg;
+  if(cfg) spd=Math.round(def.spd*cfg.spdMult);
+  let dmg = def.dmg + (cfg?.dmgBonus || 0);
   let coins = isMini ? 4 : Math.round(def.coins * (1 + depth * 0.1));
   let size = isMini ? 11 : def.size;
   let wardenBuffs = null;
@@ -346,6 +390,7 @@ export function makeEnemy(type, { x, y }, depth, isInitial = false, isMini = fal
 }
 
 export function spawnLootAt(pickups, x, y, depth, playerOrHeadgear = null, forceEquipment = false) {
+  if(CROWN_VAULT_FLOORS[depth]) { spawnVaultLootAt(pickups,x,y,depth,playerOrHeadgear); return; }
   const player = playerOrHeadgear && typeof playerOrHeadgear === 'object' ? playerOrHeadgear : null;
   const luck = player ? playerLuck(player) : (playerOrHeadgear === 'hat' ? 0.11 : 0);
   const rareChance = 0.13 + luck + depth * 0.018;
@@ -451,9 +496,16 @@ export function resolveWallStuck(floor, entity, radius) {
 }
 
 export function updateFloorClearance(floor) {
-  floor.initialFoes = floor.enemies.filter(enemy => enemy.isInitial && enemy.hp > 0).length;
-  const opened = floor.depth > 0 && floor.depth < FINAL_DEPTH && !floor.stairsOpen && floor.initialFoes === 0;
+  floor.initialFoes = floor.enemies.filter(enemy => (floor.depth>=11 ? enemy.isVaultDefender : enemy.isInitial) && enemy.hp > 0).length;
+  const opened = floor.depth > 0 && floor.depth !== FINAL_DEPTH && floor.depth < MAX_BONUS_DEPTH && !floor.stairsOpen && floor.initialFoes === 0;
   if (opened) floor.stairsOpen = true;
+  if (floor.depth === 15 && !floor.royalPortal && !floor.enemies.some(e=>e.sovereignGuard&&e.hp>0)) {
+    const room=floor.sovereignRoom;
+    if(room) {
+      floor.royalPortal={...center(room.cx,room.cy+1),active:true};
+      for(const prop of (floor.props||[]))if(prop.sovereignChest)prop.locked=false;
+    }
+  }
   return opened;
 }
 
@@ -699,4 +751,59 @@ export function placeGravelordShrine(floor) {
     return floor.gravelordShrine;
   }
   return null;
+}
+
+
+export function spawnVaultLootAt(pickups,x,y,depth,player=null,source='floor') {
+  const roll=Math.random(),position={x,y,bob:rand(0,6)};
+  if(source==='chest'&&roll<0.12) pickups.push({kind:'diamond',sprite:'item_diamond',val:500,...position});
+  else if(roll<0.42) pickups.push({kind:'vial',bonusId:pick(VAULT_POTION_IDS),...position});
+  else if(roll<0.58) pickups.push({kind:'heart',...position});
+  else pickups.push({kind:'coin',val:randInt(75,180),...position});
+}
+
+function placeCrownStairs(floor) {
+  const relic=floor.pickups.find(p=>p.kind==='reliquary');
+  const sites=floor.spawnTiles.filter(p=>dist(p.x,p.y,floor.spawnUp.x,floor.spawnUp.y)>=72&&
+    (!relic||dist(p.x,p.y,relic.x,relic.y)>=48)&&!floor.props.some(o=>dist(o.x,o.y,p.x,p.y)<24)&&!floor.pickups.some(o=>dist(o.x,o.y,p.x,p.y)<24));
+  let pt=sites[0];
+  if(!pt) for(const room of floor.rooms){const p=center(room.cx,room.cy);if(floor.grid[room.cy][room.cx]===T.FLOOR&&(!relic||dist(p.x,p.y,relic.x,relic.y)>=48)){pt=p;break;}}
+  if(!pt) return;
+  floor.crownStairs={...pt,tx:Math.floor(pt.x/TILE),ty:Math.floor(pt.y/TILE)};
+  const offsets=[[0,1],[1,0],[0,-1],[-1,0]];
+  floor.crownReturnPos=offsets.map(([x,y])=>({x:pt.x+x*TILE,y:pt.y+y*TILE})).find(p=>!collidesWorld(floor,p.x,p.y,9))||floor.spawnUp;
+}
+
+function seedCrownVault(floor,player) {
+  const depth=floor.depth;
+  const sites=floor.spawnTiles.filter(p=>dist(p.x,p.y,floor.spawnUp.x,floor.spawnUp.y)>=5*TILE&&
+    !floor.props.some(o=>dist(o.x,o.y,p.x,p.y)<18));
+  if(depth<=14) {
+    const chests=floor.props.filter(p=>p.type==='chest');
+    if(chests.length)pick(chests).crownJewelChance=[.45,.55,.65,.75][depth-11];
+  }
+  if(depth===11) {
+    const corridors=[];
+    for(let ty=1;ty<floor.h-1;ty++)for(let tx=1;tx<floor.w-1;tx++){
+      const p=center(tx,ty);if(floor.grid[ty][tx]!==T.FLOOR||dist(p.x,p.y,floor.spawnUp.x,floor.spawnUp.y)<120)continue;
+      const walls=CARDINAL_STEPS.filter(([dx,dy])=>isTileSolid(floor,tx+dx,ty+dy)).length;
+      if(walls>=1&&!floor.props.some(o=>dist(o.x,o.y,p.x,p.y)<18))corridors.push(p);
+    }
+    floor.vaultMines=[];
+    for(let n=randInt(4,6);n>0&&corridors.length;n--){const [p]=corridors.splice(randInt(0,corridors.length-1),1);floor.vaultMines.push({...p,r:12,blastR:44,armT:0,life:Infinity,ownerName:'Royal Proximity Mine'});}
+  }
+  if(depth===12) {
+    const centers=floor.rooms.map(r=>center(r.cx,r.cy)).filter(p=>floor.grid[Math.floor(p.y/TILE)][Math.floor(p.x/TILE)]===T.FLOOR&&dist(p.x,p.y,floor.spawnUp.x,floor.spawnUp.y)>=120);
+    floor.emberVents=[];const pool=[...centers,...sites];
+    const count=randInt(6,9);
+    for(let n=0;n<count&&pool.length;n++){
+      const idx=n<centers.length?0:randInt(0,pool.length-1),[p]=pool.splice(idx,1),timer=(n/count*4.2+rand(0,.15))%4.2;
+      floor.emberVents.push({...p,r:30,timer,period:4.2,phase:timer<2.5?'idle':timer<3.5?'warn':'burst'});
+    }
+  }
+  if(depth===13) {
+    const pool=[...sites];
+    for(let n=randInt(4,6);n>0&&pool.length;n--){const [p]=pool.splice(randInt(0,pool.length-1),1);floor.poisonPools.push({...p,r:randInt(34,44),life:7.5,maxLife:7.5,dmg:1,permanent:true});}
+  }
+  if(depth===14)for(let n=0;n<3&&sites.length;n++)floor.pickups.push({kind:'vial',bonusId:pick(VAULT_POTION_IDS),...pick(sites),bob:rand(0,6)});
 }

@@ -1,10 +1,10 @@
-import { SFX } from './audio.js?v=22';
-import { MAGIC_BONUSES, HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, rollGrassHits, tierName } from './content.js?v=22';
-import { TILE, clamp, dist, rand, randInt } from './util.js?v=22';
+import { SFX } from './audio.js?v=23';
+import { MAX_CROWN_JEWELS, CROWN_VAULT_FLOORS, canSpawnCrownJewel, MAGIC_BONUSES, HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, rollGrassHits, tierName } from './content.js?v=23';
+import { TILE, clamp, dist, rand, randInt } from './util.js?v=23';
 import {
   collidesWorld, findVinePath, freezeFloorArea, getNavigation, hasLineOfSight, isPointOnIce, isPointSolid, makeEnemy, moveWithCollision,
-  nearestWalkablePoint, pickFleeHeading, spawnLootAt, tileIndex, tilePoint, updateFloorClearance
-} from './world.js?v=22';
+  nearestWalkablePoint, pickFleeHeading, spawnLootAt, spawnVaultLootAt, tileIndex, tilePoint, updateFloorClearance
+} from './world.js?v=23';
 
 const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 // Keep oversized boss artwork compatible with the narrowest dungeon corridors.
@@ -28,6 +28,11 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       SFX.unlock();
       game.shake = 5;
       toast('THE GRATE OPENS', 'Stairs to Floor -' + (floor.depth + 1) + ' are unlocked.');
+    }
+    if(floor.royalPortal?.active&&!floor.portalAnnounced) {
+      floor.portalAnnounced=true;SFX.royalChord();
+      floatText(floor.royalPortal.x,floor.royalPortal.y-25,'SOVEREIGN VAULT CONQUERED! ROYAL PORTAL OPEN!','#ffe38a');
+      toast('SOVEREIGN VAULT CONQUERED!','ROYAL PORTAL OPEN!');
     }
     if (previous !== floor.initialFoes) refreshHud();
   }
@@ -60,12 +65,27 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
   }
 
   function breakProp(prop) {
+    if(prop.sovereignChest&&game.curFloor.enemies.some(e=>e.sovereignGuard&&e.hp>0)) {
+      if((prop.sealToastAt||0)<=game.time){prop.sealToastAt=game.time+1.6;floatText(prop.x,prop.y-18,'COURT SEALED','#ffe38a');}
+      return;
+    }
     prop.hp = 0;
     SFX.smash();
     const f = game.curFloor;
     const { x, y } = prop;
     const chest = prop.type === 'chest';
     particles(x, y, chest ? '#ffd452' : '#9c6234', 12, 95);
+    if (f.depth>=11) {
+      if(prop.sovereignChest) {
+        if(canSpawnCrownJewel(game)) f.pickups.push({kind:'crownJewel',x,y,bob:0});
+        for(let i=0;i<6;i++)f.pickups.push({kind:'diamond',sprite:'item_diamond',val:500,x,y,vx:rand(-60,60),vy:rand(-60,60),bob:rand(0,6)});
+      } else {
+        if(prop.crownJewelChance&&Math.random()<prop.crownJewelChance&&canSpawnCrownJewel(game)) f.pickups.push({kind:'crownJewel',x,y,bob:0});
+        spawnVaultLootAt(f.pickups,x,y,f.depth,game.player,chest?'chest':'barrel');
+        if(chest)for(let i=0;i<3;i++)f.pickups.push({kind:'coin',val:randInt(75,180),x,y,vx:rand(-50,50),vy:rand(-50,50),bob:0});
+      }
+      return;
+    }
     if (chest) {
       if (prop.containsScroll && game.scrollQuest && !game.scrollQuest.found) {
         f.pickups.push({ kind: 'scroll', name: game.scrollQuest.itemName, x, y: y + 4, bob: 0 });
@@ -96,6 +116,12 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
 
   function spawnNearEnemy(type, enemy, spread, mini = false) {
     const f = game.curFloor;
+    if(f.depth>=11) {
+      const pool=CROWN_VAULT_FLOORS[f.depth]?.pool.map(id=>id==='arbalist'?'crossbowman':id)||[];
+      if(!pool.includes(type)||f.enemies.filter(e=>e.hp>0).length>=32)return;
+      const room=f.rooms?.find(r=>enemy.x/TILE>=r.x&&enemy.x/TILE<r.x+r.w&&enemy.y/TILE>=r.y&&enemy.y/TILE<r.y+r.h);
+      if(room&&f.enemies.filter(e=>e.hp>0&&e.x/TILE>=room.x&&e.x/TILE<room.x+room.w&&e.y/TILE>=room.y&&e.y/TILE<room.y+room.h).length>=8)return;
+    }
     const candidate = { x: enemy.x + rand(-spread, spread), y: enemy.y + rand(-spread, spread) };
     const position = collidesWorld(f, candidate.x, candidate.y, 8)
       ? nearestWalkablePoint(f, candidate) : candidate;
@@ -111,6 +137,15 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       floatText(p.x, p.y - 18, 'FREED!', '#59ff88');
     }
     game.kills++;
+    if(f.depth>=11) {
+      const position=collidesWorld(f,enemy.x,enemy.y,4)?nearestWalkablePoint(f,enemy,4):enemy;
+      const {x,y}=position,elite=enemy.isFloorBoss||enemy.sovereignGuard;
+      if(Math.random()<(elite ? 0.25 : enemy.isInitial ? 0.05 : 0)&&canSpawnCrownJewel(game))f.pickups.push({kind:'crownJewel',x,y,bob:0});
+      if(elite&&Math.random()<.35)f.pickups.push({kind:'diamond',sprite:'item_diamond',val:500,x,y,bob:0});
+      spawnVaultLootAt(f.pickups,x,y,f.depth,p,'enemy');
+      if(enemy.stolenCoins>0)f.pickups.push({kind:'coin',val:enemy.stolenCoins,x,y,bob:0});
+      particles(x,y,'#ffe38a',12,100);checkClearance();refreshHud();return;
+    }
     if (enemy.type === 'gravelord') {
       gravelordSlain(enemy);
       checkClearance(); refreshHud(); return;
@@ -173,7 +208,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     refreshHud();
   }
 
-  function damageEnemy(enemy, amount, kx = 0, ky = 0, crit = false, burn = 0, isDot = false) {
+  function damageEnemy(enemy, amount, kx = 0, ky = 0, crit = false, burn = 0, isDot = false, playerAttack = true) {
     if (enemy.hp <= 0) return false;
     if (enemy.type === 'knight' && enemy.shieldUp) {
       if (!isDot) SFX.hit();
@@ -182,7 +217,9 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       return false;
     }
 
-    const damage = Math.max(1, Math.round(amount * 10) / 10);
+    // Flat Jewel power is applied once at impact for every player attack, including vines and AOEs.
+    const jewelBonus=playerAttack?Math.min(MAX_CROWN_JEWELS,game.player?.crownJewels||0):0;
+    const damage = Math.max(1, Math.round((amount+jewelBonus) * 10) / 10);
     enemy.hp -= damage;
     if (!isDot) enemy.hurtFlash = 0.14;
     if (burn > 0) enemy.burnT = Math.max(enemy.burnT, burn);
@@ -876,7 +913,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       const ed = dist(e.x, e.y, mine.x, mine.y);
       if (ed < mine.blastR + e.size * 0.4 && hasLineOfSight(f, mine.x, mine.y, e.x, e.y)) {
         const ang = Math.atan2(e.y - mine.y, e.x - mine.x);
-        damageEnemy(e, 10, Math.cos(ang) * 190, Math.sin(ang) * 190, true);
+        damageEnemy(e, 10, Math.cos(ang) * 190, Math.sin(ang) * 190, true, 0, false, false);
       }
     }
     // Chain-detonate nearby armed mines.
@@ -1056,7 +1093,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     let inside = false;
     for (let i = f.poisonPools.length - 1; i >= 0; i--) {
       const pool = f.poisonPools[i];
-      pool.life -= dt;
+      if(!pool.permanent) pool.life -= dt;
       if (pool.life <= 0) { f.poisonPools.splice(i, 1); continue; }
       if ((p.x - pool.x) ** 2 + (p.y - pool.y) ** 2 < (pool.r + 6) ** 2 && hasLineOfSight(f,pool.x,pool.y,p.x,p.y)) inside = true;
     }
@@ -1465,7 +1502,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       }
       if (p.headgear) stealable.push({ kind: 'gear', id: p.headgear, name: HEADGEAR[p.headgear].name });
       if (p.shoes) stealable.push({ kind: 'shoes', id: p.shoes, name: SHOES[p.shoes].name });
-      if (stealable.length && Math.random() < 0.45) {
+      if (f.depth<11 && stealable.length && Math.random() < 0.45) {
         const chosen = stealable[0].kind === 'weapon' && Math.random() < 0.5
           ? stealable[0] : stealable[randInt(0, stealable.length - 1)];
         e.stolenItem = chosen;
@@ -1648,6 +1685,33 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     }
   }
 
+  function updateEmberVents(dt) {
+    const f=game.curFloor,p=game.player;
+    if(game.paused||game.mode!=='play'||!f?.emberVents?.length)return;
+    for(const vent of f.emberVents) {
+      const old=vent.phase;
+      vent.timer=(vent.timer+dt)%vent.period;
+      vent.phase=vent.timer<2.5?'idle':vent.timer<3.5?'warn':'burst';
+      if(vent.phase==='warn'&&old!=='warn')SFX.ventHiss();
+      const inside=(p.x-vent.x)**2+(p.y-vent.y)**2<vent.r**2;
+      if(vent.phase==='burst'&&inside&&p.buff?.id!=='phase') {
+        if(!vent.playerInside)vent.playerTick=0;
+        vent.playerTick=(vent.playerTick||0)-dt;
+        if(vent.playerTick<=0){vent.playerTick=.6;damagePlayer(2,'Ember Vent');if(game.mode!=='play')return;}
+        vent.playerInside=true;
+      } else vent.playerInside=false;
+      vent.enemyTicks ||= new WeakMap();
+      for(const e of [...f.enemies]) {
+        if(e.hp<=0||FLYING_ENEMIES.has(e.type))continue;
+        if(vent.phase==='burst'&&(e.x-vent.x)**2+(e.y-vent.y)**2<(vent.r+e.size*.35)**2) {
+          let tick=(vent.enemyTicks.get(e)||0)-dt;
+          if(tick<=0){damageEnemy(e,3,0,0,false,0,true,false);tick=.6;}
+          vent.enemyTicks.set(e,tick);
+        } else vent.enemyTicks.delete(e);
+      }
+    }
+  }
+
   function updateHexes(dt) {
     const f = game.curFloor;
     const p = game.player;
@@ -1667,5 +1731,5 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     }
   }
 
-  return { attack, dash, damageEnemy, damagePlayer, updateEnemies, updateProjectiles, updateHexes, updateMines, updateVines, updateGravelord, updatePoisonPools };
+  return { attack, dash, damageEnemy, damagePlayer, updateEnemies, updateProjectiles, updateHexes, updateMines, updateVines, updateGravelord, updatePoisonPools, updateEmberVents };
 }

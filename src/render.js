@@ -1,7 +1,7 @@
-import { activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL, DUNGEON_PALETTES } from './content.js?v=22';
-import { SPRITES } from './sprites.js?v=22';
-import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=22';
-import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=22';
+import { CROWN_VAULT_FLOORS, isWearingLegendaryCrown, activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL, DUNGEON_PALETTES } from './content.js?v=23';
+import { SPRITES } from './sprites.js?v=23';
+import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=23';
+import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=23';
 
 export function createRenderer(canvas) {
   if (typeof document === 'undefined' || typeof window === 'undefined' || !canvas?.getContext) {
@@ -309,6 +309,7 @@ export function createRenderer(canvas) {
   glowCtx.fillRect(0, 0, 128, 128);
   const floorPaletteCache = new Map();
   function getFloorPalette(theme, depth) {
+    if(CROWN_VAULT_FLOORS[depth])return CROWN_VAULT_FLOORS[depth].palette;
     const th = theme || DUNGEON_PALETTES[0];
     const key = th.id + ':' + depth;
     let cached = floorPaletteCache.get(key);
@@ -403,7 +404,7 @@ export function createRenderer(canvas) {
     const minY = Math.max(0, Math.floor((camY - halfH) / TILE));
     const maxY = Math.min(floor.h - 1, Math.ceil((camY + halfH) / TILE));
     const pal = tavern ? null : getFloorPalette(theme, floor.depth);
-    const colors = tavern ? ['#6e4529', '#633c23'] : [pal.floorA, pal.floorB];
+    const colors = tavern ? ['#6e4529', '#633c23'] : [pal.floorA || pal.floor, pal.floorB || pal.floorAlt];
 
     for (let ty = minY; ty <= maxY; ty++) {
       for (let tx = minX; tx <= maxX; tx++) {
@@ -411,12 +412,12 @@ export function createRenderer(canvas) {
         const x = tx * TILE, y = ty * TILE;
         if (tile === T.WALL) {
           if (floor.grid[ty + 1]?.[tx] !== undefined && floor.grid[ty + 1][tx] !== T.WALL) {
-            rect(tavern ? '#4a2e20' : pal.wallFace, x, y, TILE, TILE);
+            rect(tavern ? '#4a2e20' : (pal.wallFace || pal.wall), x, y, TILE, TILE);
             rect(tavern ? '#6b422a' : pal.wallTop, x, y, TILE, 7);
             rect('#0006', x, y + 13, TILE, 1);
             rect('#0006', x + (tx % 2 ? 10 : 16), y + 7, 1, 6);
             rect('#0006', x + (tx % 2 ? 18 : 6), y + 14, 1, 10);
-          } else rect(tavern ? '#211410' : pal.voidBg, x, y, TILE, TILE);
+          } else rect(tavern ? '#211410' : (pal.voidBg || '#08060e'), x, y, TILE, TILE);
           continue;
         }
 
@@ -465,8 +466,8 @@ export function createRenderer(canvas) {
 
         switch (tile) {
           case T.PILLAR:
-            rect(tavern ? '#52321e' : pal.pillarBody, x + 3, y + 2, TILE - 6, TILE - 4);
-            rect(tavern ? '#8a5938' : pal.pillarTop, x + 3, y + 2, TILE - 6, 6);
+            rect(tavern ? '#52321e' : (pal.pillarBody || pal.wall), x + 3, y + 2, TILE - 6, TILE - 4);
+            rect(tavern ? '#8a5938' : (pal.pillarTop || pal.wallTop), x + 3, y + 2, TILE - 6, 6);
             rect('#b8863b', x + 3, y + 10, TILE - 6, 2);
             break;
           case T.BAR:
@@ -525,6 +526,24 @@ export function createRenderer(canvas) {
       for (let b=0;b<3;b++) {
         const angle=time*1.6+b*2.1;
         rect('#8cf5af',Math.floor(pool.x+Math.cos(angle)*pool.r*.5),Math.floor(pool.y+Math.sin(angle)*pool.r*.3),2,2);
+      }
+    }
+    if(floor.crownStairs) {
+      if(isWearingLegendaryCrown(game.player))circle('#ffd84d20',floor.crownStairs.x,floor.crownStairs.y,21);
+      drawSprite(isWearingLegendaryCrown(game.player)?'tile_crown_stairs_open':'tile_crown_stairs_locked',floor.crownStairs.x,floor.crownStairs.y,32,32);
+    }
+    if(floor.royalPortal?.active) {
+      circle('#7d3fe025',floor.royalPortal.x,floor.royalPortal.y,24);circle('#ffd84d20',floor.royalPortal.x,floor.royalPortal.y,18);
+      drawSprite(Math.floor(time*4)%2?'tile_royal_portal1':'tile_royal_portal0',floor.royalPortal.x,floor.royalPortal.y,32,32);
+    }
+    for(const vent of (floor.emberVents||[])) {
+      rect('#211d24',vent.x-9,vent.y-7,18,14);outline('#736052',vent.x-9,vent.y-7,18,14);
+      for(let x=-5;x<=5;x+=5)rect('#09080b',vent.x+x,vent.y-5,2,10);
+      if(vent.phase==='warn') {
+        ctx.strokeStyle='#ffba52';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(vent.x,vent.y,vent.r+Math.sin(time*14)*2,0,Math.PI*2);ctx.stroke();
+      } else if(vent.phase==='burst') {
+        circle('#e859225e',vent.x,vent.y,vent.r);circle('#ffad3780',vent.x,vent.y,vent.r*.65);
+        for(let k=0;k<4;k++)rect('#fff0a8',vent.x+Math.sin(time*9+k*2)*18,vent.y+Math.cos(time*7+k*2)*15,2,3);
       }
     }
     const shrine = floor.gravelordShrine;
@@ -614,7 +633,10 @@ export function createRenderer(canvas) {
       rect(armed ? (blink ? '#ff3344' : '#7a1622') : '#ffd84d', mine.x - 1.5, mine.y - 1.5, 3, 3);
     }
     for (const prop of floor.props) {
-      if (prop.hp > 0) drawSprite(prop.type, prop.x, prop.y);
+      if (prop.hp > 0) {
+        drawSprite(prop.type, prop.x, prop.y);
+        if(prop.sovereignChest){outline('#e8b838',prop.x-9,prop.y-8,18,16);rect(prop.locked?'#d9263e':'#ffe38a',prop.x-2,prop.y-2,4,4);}
+      }
     }
   }
 
@@ -639,6 +661,10 @@ export function createRenderer(canvas) {
           ctx.drawImage(vs, Math.floor(x - 8), Math.floor(bobbedY - 5.5), 16, 11);
           break;
         }
+        case 'crownJewel':
+          drawSprite('item_crown_jewel',x,bobbedY,16,16);
+          if(Math.sin(time*7+x)>.88){rect('#ffffff',x+3,bobbedY-5,1,3);rect('#ffffff',x+2,bobbedY-4,3,1);}
+          break;
         case 'diamond':
           circle('rgba(110, 238, 255, 0.28)', x, y + 1, 9 + Math.sin(time * 7 + x) * 1.5);
           if (item.sprite === 'item_diamond') {
@@ -1079,6 +1105,7 @@ export function createRenderer(canvas) {
     let darkness = floor.depth === 0 ? 0.24 : Math.min(0.88, 0.56 + floor.depth * 0.036);
     if (p.buff?.id === 'eclipse' && !hasFlame) darkness = 0.95;
     if (flicker && !hasFlame) darkness = Math.min(0.95, darkness + 0.16);
+    if(floor.depth===13)darkness=Math.min(.96,darkness+.08);
     const nightvision = p.buff?.id === 'nightvision';
     if (nightvision) darkness = 0.24;
     const red = 34 + (reducedMotion.matches ? 0 : Math.floor(Math.sin(time * 7) * 18));
@@ -1109,6 +1136,8 @@ export function createRenderer(canvas) {
     if (nightvision) lamp = Math.max(lamp, 280);
     if (!reducedMotion.matches) lamp += Math.sin(time * 13) * 2.5;
     glow(p.x, p.y, lamp);
+    if(floor.crownStairs&&isWearingLegendaryCrown(p))glow(floor.crownStairs.x,floor.crownStairs.y,60,.75);
+    if(floor.royalPortal?.active)glow(floor.royalPortal.x,floor.royalPortal.y,85,.85);
     if (floor.gravelordShrine && floor.gravelordShrine.state !== 'done') glow(floor.gravelordShrine.x, floor.gravelordShrine.y, 52, 0.6);
     for (const torch of floor.torches) glow(torch.x, torch.y, (floor.depth === 0 ? 110 : 58) + Math.sin(time * 11 + torch.x) * 3, 0.85);
     for (const beam of game.beams) glow((beam.x1 + beam.x2) / 2, (beam.y1 + beam.y2) / 2, 95, 0.9);
@@ -1141,11 +1170,14 @@ export function createRenderer(canvas) {
     const { curFloor: floor, player: p } = game;
     let target, color = '#ffd452';
     const nav = getNavigation(floor, p);
-    if (game.escapeMode) {
+    if (floor.depth>=11) {
+      target=floor.royalPortal?.active?floor.royalPortal:floor.stairsOpen?floor.stairsDownPos:null;
+      if(!target){const guards=floor.enemies.filter(e=>e.hp>0&&(e.isVaultDefender||e.sovereignGuard));guards.sort((a,b)=>dist(p.x,p.y,a.x,a.y)-dist(p.x,p.y,b.x,b.y));target=guards[0];color='#ff5b66';}
+    } else if (game.escapeMode) {
       target = floor.stairsUpPos;
       color = '#48f5ff';
     } else if (floor.depth === FINAL_DEPTH) {
-      target = floor.pickups.find(pickup => pickup.kind === 'reliquary');
+      target = floor.pickups.find(pickup => pickup.kind === 'reliquary') || (isWearingLegendaryCrown(p)?floor.crownStairs:null);
     } else if (floor.stairsOpen) {
       target = floor.stairsDownPos;
     } else {

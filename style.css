@@ -393,3 +393,6 @@ ul.feature-box { list-style: none; text-align: left; }
 
 #shrine-confirm .primary-btn { min-height: 48px; margin-top: 12px; touch-action: manipulation; }
 #toastDesc { white-space: pre-line; }
+
+#jewelPill { color: #ff85a2; border-color: #b8863b; }
+#sovereignBadge { color: #ffe38a; border-color: #b8863b; text-align: center; }

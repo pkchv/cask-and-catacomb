@@ -961,3 +961,47 @@ export function hasSlowImmunity(player) {
   return (player?.headgear === 'helmet' && itemLevel(player, 'helmet') >= 5) ||
          (player?.shoes === 'hazmat' && itemLevel(player, 'hazmat') >= 5);
 }
+
+export const MAX_CROWN_JEWELS = 10;
+export const MAX_BONUS_DEPTH = 15;
+export const CROWN_VAULT_FLOORS = {
+  11: {
+    name: 'THE GILDED OSSUARY', gimmick: 'mines',
+    hpMult: 1.28, spdMult: 1.05, dmgBonus: 0, wardenChance: 0.50,
+    pool: ['knight', 'arbalist', 'cultist', 'thief'],
+    palette: { floor: '#1c1921', floorAlt: '#231f2a', wall: '#2c2633', wallTop: '#4b4052', accent: '#c99b38', fog: [13, 10, 18] }
+  },
+  12: {
+    name: 'THE CLOCKWORK KILN', gimmick: 'vents',
+    hpMult: 1.56, spdMult: 1.10, dmgBonus: 0, wardenChance: 0.55,
+    pool: ['dynamiter', 'knight', 'ogre'],
+    palette: { floor: '#1f1716', floorAlt: '#291e1c', wall: '#33221f', wallTop: '#57362e', accent: '#e87a2e', fog: [20, 11, 8] }
+  },
+  13: {
+    name: 'THE WEEPING RELIQUARY', gimmick: 'blight',
+    hpMult: 1.84, spdMult: 1.15, dmgBonus: 1, wardenChance: 0.62,
+    pool: ['vampire', 'voidWarlock', 'wraith', 'skeleton'],
+    palette: { floor: '#131b19', floorAlt: '#192421', wall: '#1f2e29', wallTop: '#354f45', accent: '#6be08e', fog: [8, 18, 14] }
+  },
+  14: {
+    name: 'THE SHATTERED ARMORY', gimmick: 'colosseum',
+    hpMult: 2.12, spdMult: 1.20, dmgBonus: 1, wardenChance: 0.70,
+    pool: ['minotaur', 'bear', 'lich', 'voidWarlock'],
+    palette: { floor: '#1f1419', floorAlt: '#291a21', wall: '#331d26', wallTop: '#59303f', accent: '#d93654', fog: [20, 8, 13] }
+  },
+  15: {
+    name: 'THE SOVEREIGN ABYSS', gimmick: 'sovereign',
+    hpMult: 2.40, spdMult: 1.25, dmgBonus: 1, wardenChance: 0.75,
+    pool: ['lich', 'knight', 'voidWarlock', 'minotaur', 'vampire'],
+    palette: { floor: '#121021', floorAlt: '#18152e', wall: '#201a3b', wallTop: '#3b2e66', accent: '#ffd24d', fog: [9, 6, 20] }
+  }
+};
+
+export function isWearingLegendaryCrown(player) {
+  return (player?.crownLevel || 0) >= MAX_ITEM_LEVEL;
+}
+
+export function canSpawnCrownJewel(game) {
+  const uncollected = (game?.curFloor?.pickups || []).filter(p => p.kind === 'crownJewel').length;
+  return Boolean(game?.player && (game.player.crownJewels || 0) + uncollected < MAX_CROWN_JEWELS);
+}

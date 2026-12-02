@@ -809,4 +809,51 @@ export function buildAllSprites() {
   sprite('en_gl_tickdrone',  GL_TICK_PAL, GL_TICK_F0);
   sprite('en_gl_tickdrone0', GL_TICK_PAL, GL_TICK_F0);
   sprite('en_gl_tickdrone1', GL_TICK_PAL, GL_TICK_F1);
+  // Crown Jewel (rare -11..-15 relic, max 10: +1 Max HP & +1 to any attack)
+  sprite('item_crown_jewel', {
+    o: '#12070c', g: '#e8b838', k: '#8c5c16', l: '#fff2a6',
+    d: '#7a0d22', r: '#d91c3e', p: '#ff6685', w: '#ffffff'
+  }, [
+    '................', '......o..o......', '....o.oggo.o....', '...ogogllgogo...',
+    '...ooorrrrooo...', '..oorwpprrrdoo..', '..orwppprrrddo..', '..orrprrrrrddo..',
+    '..orrrrrrrdddo..', '...orrrrrdddo...', '....okrrddko....', '.....okddko.....',
+    '......okko......', '.......oo.......', '................', '................'
+  ]);
+
+  // Crown-Sealed Staircase on Floor -10 (Locked vs Open)
+  const CROWN_STAIRS_PAL = {
+    o: '#0c0912', s: '#3a3545', h: '#615970', t: '#231e2b',
+    k: '#784e18', g: '#e3b236', l: '#fff2a6', r: '#d9263e',
+    v: '#4d1f73', w: '#ffdf78'
+  };
+  sprite('tile_crown_stairs_locked', CROWN_STAIRS_PAL, [
+    'oossssssssssssoo', 'oshgggggggggghso', 'osgttoooooottgso', 'osttttttttttttso',
+    'ostooooooooootso', 'osgkkkkkkkkkkgso', 'osggggrrrrggggso', 'osgllgrrrrgllgso',
+    'osgkkkkkkkkkkgso', 'osttttttttttttso', 'ostooooooooootso', 'osttttttttttttso',
+    'ostooooooooootso', 'osgkkkkkkkkkkgso', 'oshsssssssssshso', 'oooooooooooooooo'
+  ]);
+  sprite('tile_crown_stairs_open', CROWN_STAIRS_PAL, [
+    'oossssssssssssoo', 'oshglgggggglghso', 'osgwwwwwwwwwwgso', 'osgkkkkkkkkkkgso',
+    'osgwwwwwwwwwwgso', 'osgkkkkkkkkkkgso', 'osggggggggggggso', 'osgoooooooooogso',
+    'osgkvvvvvvvvkgso', 'osgoooooooooogso', 'osgovvvvvvvvogso', 'osgoooooooooogso',
+    'osgoooooooooogso', 'osglgggggggglgso', 'oshsssssssssshso', 'oooooooooooooooo'
+  ]);
+
+  // Sovereign Return Portal (Floor -15 clear -> Tavern Floor 0, 2-frame animated)
+  const ROYAL_PORTAL_PAL = {
+    o: '#0b0814', g: '#e8b838', k: '#8a5a18', l: '#fff4b0',
+    p: '#7d3fe0', v: '#3c1678', c: '#9ee6ff', w: '#ffffff'
+  };
+  sprite('tile_royal_portal0', ROYAL_PORTAL_PAL, [
+    '....oooooooo....', '..oogllggllgoo..', '.ogkvvvppvvvkgo.', '.okvvppccppvvko.',
+    'ogvvppcwwcppvvgo', 'olvpcwwwwwwcpvlo', 'ogvpcwwccwwcpvgo', 'ogvppcwvvwcppvgo',
+    'ogvppcvppvcppvgo', 'ogvvppvppvppvvgo', 'olvvvppkkppvvvlo', 'ogkvvvvkkvvvvkgo',
+    '.okvvvkookvvvko.', '.ogkkkgoogkkkgo.', '..oogggoogggoo..', '....oooooooo....'
+  ]);
+  sprite('tile_royal_portal1', ROYAL_PORTAL_PAL, [
+    '....oooooooo....', '..oogggllgggoo..', '.ogkppvvvvppkgo.', '.okppcvvvvcppko.',
+    'ogppcwvvvvwcppgo', 'ogpcwwwvvwwwcpgo', 'olpcwwcvvcwwcplo', 'ogppcwvvvvwcppgo',
+    'ogppcvvvvvvcppgo', 'ogvppvvppvvppvgo', 'ogvvppvkkvppvvgo', 'olkvvvvkkvvvvklo',
+    '.okvvvkookvvvko.', '.ogkkkgoogkkkgo.', '..oogggoogggoo..', '....oooooooo....'
+  ]);
 }

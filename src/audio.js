@@ -193,6 +193,11 @@ export const SFX = {
     this.tone('sine', 1760, 2640, 0.13, 0.11);
     this.tone('triangle', 2640, 3520, 0.16, 0.07, 0.04);
   },
+  royalChord() {
+    for(const [index,note] of [523.25,659.25,783.99,1046.5].entries())this.tone('triangle',note,note,0.3,0.09,index*.045);
+    this.tone('sine',1568,2093,0.3,0.06,0.1);
+  },
+  ventHiss() { this.noise(0.13,0.05,1000,4000); },
   victory() {
     const notes = [523, 659, 784, 1046, 784, 1046];
     notes.forEach((note, index) => this.tone('square', note, note, index === 5 ? 0.45 : 0.13, 0.11, index * 0.12));
