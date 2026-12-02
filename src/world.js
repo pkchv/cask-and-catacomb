@@ -1,5 +1,5 @@
-import { BARKEEP_RUMORS, MAGIC_BONUSES, ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=16';
-import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=16';
+import { BARKEEP_RUMORS, MAGIC_BONUSES, ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=17';
+import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=17';
 
 export const T = { WALL: 0, FLOOR: 1, PILLAR: 2, BAR: 3, FIRE: 4, DOWN: 5, UP: 6, BOARD: 7 };
 const WALKABLE = new Set([T.FLOOR, T.DOWN, T.UP]);

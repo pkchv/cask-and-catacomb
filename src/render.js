@@ -1,7 +1,7 @@
-import { activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL, DUNGEON_PALETTES } from './content.js?v=16';
-import { SPRITES } from './sprites.js?v=16';
-import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=16';
-import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=16';
+import { activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL, DUNGEON_PALETTES } from './content.js?v=17';
+import { SPRITES } from './sprites.js?v=17';
+import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=17';
+import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=17';
 
 export function createRenderer(canvas) {
   const viewport = canvas.parentElement;
@@ -54,6 +54,16 @@ export function createRenderer(canvas) {
     });
     vialSpriteCache.set(key, c);
     return c;
+  }
+
+  const NO_RECOLOR_WARDENS = new Set(['vampire']);
+  function wardenBuffKey(buffs) {
+    const hasHp = buffs.includes('hp');
+    const hasDmg = buffs.includes('dmg');
+    const hasSpd = buffs.includes('spd');
+    if (hasHp && hasDmg) return 'hp_dmg';
+    if (hasHp && hasSpd) return 'hp_spd';
+    return 'dmg_spd';
   }
 
   const wardenSpriteCache = new Map();
@@ -652,16 +662,26 @@ export function createRenderer(canvas) {
       }
 
       const bob = Math.sin(enemy.animT * 8) * (enemy.ai === 'bat' || enemy.ai === 'lich' ? 2.2 : 1);
-      const sprite = enemy.ai === 'bat' ? 'en_bat' + Math.floor(enemy.animT * 8) % 2 : enemy.sprite;
+      let sprite = enemy.sprite;
+      if (enemy.type === 'bat') {
+        sprite = Math.floor(enemy.animT * 8) % 2 ? 'en_bat1' : 'en_bat0';
+      } else if (enemy.type === 'vampire') {
+        sprite = Math.floor(enemy.animT * 3.5) % 2 ? 'en_vampire1' : 'en_vampire';
+      }
       ctx.save();
       ctx.translate(Math.floor(enemy.x), Math.floor(enemy.y + bob));
       ctx.scale(enemy.facing, 1);
       if (enemy.state === 'materializing') ctx.globalAlpha = 0.45;
       if (enemy.hurtFlash > 0) {
         ctx.drawImage(getFlashSprite(sprite), Math.floor(-s / 2), Math.floor(-s / 2), s, s);
-      } else if (enemy.isInitial && enemy.wardenBuffs?.length) {
-        const ws = Math.round(s * 18 / 16);
-        ctx.drawImage(getWardenSprite(enemy.type, sprite, enemy.wardenBuffs, !!enemy.isFloorBoss), Math.floor(-ws / 2), Math.floor(-ws / 2), ws, ws);
+      } else if (enemy.isInitial && enemy.wardenBuffs?.length && !NO_RECOLOR_WARDENS.has(enemy.type)) {
+        const bespokeKey = sprite + '_' + wardenBuffKey(enemy.wardenBuffs);
+        if (SPRITES[bespokeKey]) {
+          drawSprite(bespokeKey, 0, 0, s);
+        } else {
+          const ws = Math.round(s * 18 / 16);
+          ctx.drawImage(getWardenSprite(enemy.type, sprite, enemy.wardenBuffs, !!enemy.isFloorBoss), Math.floor(-ws / 2), Math.floor(-ws / 2), ws, ws);
+        }
       } else {
         drawSprite(sprite, 0, 0, s);
       }
