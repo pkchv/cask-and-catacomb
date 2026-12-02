@@ -279,6 +279,22 @@ export function buildAllSprites() {
     '..owoowwwwoowo..', '..ow..owwo..wo..', '......owwo......', '.....ow..wo.....',
     '....ow....wo....', '....oo....oo....'
   ]);
+  const SKEL_SILVER_PAL = { o: '#0e0d17', w: '#bac6d9', r: '#f01e34', d: '#9e1124' };
+  const SKEL_DRIP_ROWS = [
+    '.....oooooo.....', '....owwwwwwo....', '...owwwwwwwwo...', '...owrrwwrrwo...',
+    '...owrdwwdrwo...', '....oroworwo....', '.....oooooo.....', '...oordwwdroo...',
+    '..owoowddwoowo..', '..ow..owwo..wo..', '......owwo......', '.....ow..wo.....',
+    '....ow....wo....', '....oo....oo....'
+  ];
+  const SKEL_EYES_ROWS = [
+    '.....oooooo.....', '....owwwwwwo....', '...owwwwwwwwo...', '...owrrwwrrwo...',
+    '...owwwwwwwwo...', '....owowowwo....', '.....oooooo.....', '...oowwwwwwoo...',
+    '..owoowwwwoowo..', '..ow..owwo..wo..', '......owwo......', '.....ow..wo.....',
+    '....ow....wo....', '....oo....oo....'
+  ];
+  sprite('en_skeleton_hp_dmg',  SKEL_SILVER_PAL, SKEL_DRIP_ROWS);
+  sprite('en_skeleton_hp_spd',  SKEL_SILVER_PAL, SKEL_EYES_ROWS);
+  sprite('en_skeleton_dmg_spd', SKEL_SILVER_PAL, SKEL_EYES_ROWS);
   sprite('en_zombie', { o: '#101410', g: '#6ba859', d: '#3c6334', r: '#ff4242', b: '#524034' }, [
     '.....oooooo.....', '....oggggggo....', '...oggggggggo...', '...ogrrggrrgo...',
     '...oggggggggo...', '....oogddgoo....', '..ooobbbbbbooo..', '.oggobbbbbboggo.',
@@ -297,12 +313,25 @@ export function buildAllSprites() {
     '...ogggggggggoo.', '..oggggggggggggo', '..ogggddddgggggo', '..ogg......ggo..',
     '..ooo......ooo..'
   ]);
-  sprite('en_knight', { o: '#12101a', m: '#7c899e', l: '#cad4e6', g: '#d99a36', r: '#c92c3e' }, [
-    '......rrrr......', '.....orrrro.....', '....oommmmoo....', '...ommllllmmo...',
-    '...ommooommmo...', '....oommmmoo....', '..ooommmmmmooo..', '.ogggmmggmmlllo.',
-    '.ogggmmmmmmlllo.', '.ogggmmmmmmlllo.', '..ooomm..mmooo..', '....omm..mmo....',
-    '....ooo..ooo....'
-  ]);
+  const KNIGHT_PAL = {
+    o: '#0e0b14', d: '#363d4d', m: '#6b778c', l: '#bac6db',
+    b: '#bf8a39', k: '#6e4918', r: '#d92b40', w: '#ff99a8'
+  };
+  const KNIGHT_F0_ROWS = [
+    '......rrrr......', '.....orrrro.....', '....oommmmoo....', '...omllllllmo...',
+    '...omorrrromo...', '.oooomdmmdmoooo.', 'olbommbmmbmmoblo', 'ol.ommdmmdmmo.lo',
+    'ol.ommbmmbmmo.lo', 'oloommdmmdmmoolo', '.oo.oodmmdoo.oo.', '....omdoodmo....',
+    '....oddooddo....', '....ooo..ooo....'
+  ];
+  const KNIGHT_F1_ROWS = [
+    '......rrrr......', '.....orrrro.....', '....oommmmoo....', '...omllllllmo...',
+    '...omorrrromo...', '..ooomdmmdmooo..', '.oolbmbmmbmbloo.', '.olllmdmmdmlllo.',
+    '.olllmbmmbmlllo.', '..ooomdmmdmooo..', '....oodmmdoo....', '....omdoodmo....',
+    '....oddooddo....', '....ooo..ooo....'
+  ];
+  sprite('en_knight',  KNIGHT_PAL, KNIGHT_F0_ROWS);
+  sprite('en_knight0', KNIGHT_PAL, KNIGHT_F0_ROWS);
+  sprite('en_knight1', KNIGHT_PAL, KNIGHT_F1_ROWS);
   sprite('en_mummy', { o: '#171310', t: '#dfd1a7', d: '#9c8c65', c: '#6eff9e' }, [
     '.....oooooo.....', '....otttttto....', '...otddttddto...', '...otccttccto...',
     '...otttttttto...', '....ootddtoo....', '..ooottttttooo..', '.ottotdttdtotto.',

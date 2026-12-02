@@ -1,5 +1,8 @@
 // Pointer capture keeps the joystick and attack hold independent during multitouch.
-export function bindInputs({ playing, attack, dash, interact, swap, enableSound }) {
+export function bindInputs({ playing, attack, dash, interact, swap, enableSound, paused = () => false, togglePause = () => {}, resume = () => {} }) {
+  if (typeof document === 'undefined' || typeof window === 'undefined') {
+    return { reset() {}, attacking: () => false, movement: () => ({ x: 0, y: 0 }) };
+  }
   const keys = new Set();
   const zone = document.getElementById('joystickZone');
   const knob = document.getElementById('joystickKnob');
@@ -15,10 +18,21 @@ export function bindInputs({ playing, attack, dash, interact, swap, enableSound 
   const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
 
   window.addEventListener('keydown', event => {
-    if (!playing() || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
     const { code } = event;
+    const pauseKey = code === 'KeyP' || code === 'Escape';
+    const resumeKey = pauseKey || code === 'Enter' || code === 'Space';
+    if ((paused() && resumeKey) || (playing() && pauseKey)) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat) return;
+      if (paused()) resume();
+      else togglePause();
+      return;
+    }
+    if (!playing()) return;
     if (!movementKeys.has(code) && !Object.hasOwn(actions, code)) return;
-    if (event.target instanceof HTMLButtonElement && (code === 'Space' || code === 'Enter')) return;
+    if (typeof HTMLButtonElement !== 'undefined' && event.target instanceof HTMLButtonElement && (code === 'Space' || code === 'Enter')) return;
     event.preventDefault();
     if (keys.has(code) || event.repeat) return;
     keys.add(code);

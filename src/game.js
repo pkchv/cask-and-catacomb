@@ -1,17 +1,18 @@
-import { SFX } from './audio.js?v=18';
-import { createCombat } from './combat.js?v=18';
+import { SFX } from './audio.js?v=20';
+import { createCombat } from './combat.js?v=20';
 import {
-  WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL, CROWN_MESSAGES,
+  WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL, CROWN_MESSAGES, TAVERN_NPC_LINES,
   rollPotionColors, rollScrollQuest, rollDungeonTheme, activeWeapon, dashCooldown, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
-} from './content.js?v=18';
-import { bindInputs } from './input.js?v=18';
-import { createRenderer } from './render.js?v=18';
-import { buildAllSprites } from './sprites.js?v=18';
-import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=18';
+} from './content.js?v=20';
+import { bindInputs } from './input.js?v=20';
+import { createRenderer } from './render.js?v=20';
+import { buildAllSprites } from './sprites.js?v=20';
+import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=20';
 import {
   createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth, resolveWallStuck, isPointOnIce, updateFloorIce
-} from './world.js?v=18';
+} from './world.js?v=20';
 
+const hasDOM = typeof document !== 'undefined';
 const ui = Object.fromEntries([
   'gameCanvas', 'hud', 'touchControls', 'titleOverlay', 'endOverlay',
   'hpText', 'hpBarFill', 'floorBadge', 'floorTitle', 'floorSub',
@@ -19,11 +20,11 @@ const ui = Object.fromEntries([
   'weaponMeterFill', 'weaponAmmoText', 'lampPill', 'headPill', 'shoePill', 'crownPill', 'buffBanner', 'buffName',
   'buffFill', 'toastBanner', 'toastTitle', 'toastDesc', 'groundPrompt', 'btnInteract', 'btnAttack',
   'btnMute', 'dashCooldownOverlay', 'endTitle', 'endSubtitle', 'endScore', 'endBest',
-  'endDepth', 'endKills', 'endNote', 'btnStartGame', 'btnPlayAgain'
-].map(id => [id, document.getElementById(id)]));
+  'endDepth', 'endKills', 'endNote', 'btnStartGame', 'btnPlayAgain', 'btn-pause', 'pause-overlay', 'btn-resume'
+].map(id => [id, hasDOM ? document.getElementById(id) : null]));
 
 const game = {
-  mode: 'title', time: 0, hitStop: 0, shake: 0,
+  mode: 'title', paused: false, setPaused, togglePause, tavernSpeechIdx: 0, time: 0, hitStop: 0, shake: 0,
   maxDepth: 0, escapeMode: false, coins: 0, kills: 0, highScore: loadHighScore(),
   toastTimer: 0, horrorFlicker: 0, nextInteraction: 0,
   floors: [], curFloor: null, player: null,
@@ -38,11 +39,40 @@ const combat = createCombat(game, {
   particles: spawnParticles, floatText, toast, refreshHud, syncMaxHp, gameOver: killer => finishRun(false, killer)
 });
 const input = bindInputs({
-  playing: () => game.mode === 'play',
+  playing: () => game.mode === 'play' && !game.paused,
+  paused: () => game.mode === 'play' && game.paused, togglePause, resume: () => setPaused(false),
   attack: combat.attack, dash: () => combat.dash(input.movement()), interact, swap: swapWeapon,
   enableSound: () => SFX.init()
 });
-const renderer = createRenderer(ui.gameCanvas);
+const renderer = hasDOM ? createRenderer(ui.gameCanvas) : null;
+
+function syncPauseUi() {
+  const active = game.mode === 'play';
+  ui['btn-pause']?.classList.toggle('hidden', !active);
+  ui['btn-pause']?.setAttribute('aria-pressed', String(game.paused));
+  ui['pause-overlay']?.classList.toggle('hidden', !active || !game.paused);
+  if (ui.touchControls) ui.touchControls.inert = game.paused;
+  if (ui.hud) ui.hud.inert = game.paused;
+  ui.gameCanvas?.parentElement?.classList.toggle('game-paused', game.paused);
+}
+
+function setPaused(next) {
+  if (game.mode !== 'play') return;
+  const paused = Boolean(next);
+  if (!paused && hasDOM && document.hidden) return;
+  if (paused === game.paused) return;
+  game.paused = paused;
+  input.reset();
+  accumulator = 0;
+  previousTime = typeof performance !== 'undefined' ? performance.now() : 0;
+  syncPauseUi();
+  if (paused) ui['btn-resume']?.focus({ preventScroll: true });
+  else if (hasDOM) document.activeElement?.blur();
+}
+
+function togglePause() {
+  setPaused(!game.paused);
+}
 
 const BASE_HP = 12;
 const BASE_SPEED = 108;
@@ -138,6 +168,7 @@ function enterFloor(depth, ascending) {
     return;
   }
   if (depth === 0) {
+    game.tavernSpeechIdx = randInt(0, TAVERN_NPC_LINES.length - 1);
     if (game.maxDepth > 0) {
       if (p.crownLevel > game.crownTributeLevel) {
         const tribute = (p.crownLevel - game.crownTributeLevel) * 150;
@@ -149,7 +180,7 @@ function enterFloor(depth, ascending) {
       const healed = Math.min(4, p.maxHp - p.hp);
       p.hp += healed;
       if (healed > 0) floatText(p.x, p.y - 14, '+' + healed + ' HP', '#59ff88');
-      toast('THE TAVERN', 'The barkeep pours a tonic. The Reliquary awaits on Floor -' + FINAL_DEPTH + '.');
+      toast('THE TAVERN', 'The barkeep pours a tonic. The Reliquary awaits in the depths.');
     } else toast('THE TAVERN', 'The barkeep offers healing. The trapdoor leads below.');
   } else if (game.escapeMode) {
     f.respawnTimer = 2.6;
@@ -170,6 +201,8 @@ function enterFloor(depth, ascending) {
 function finishRun(victory, killer) {
   if (game.mode !== 'play') return;
   game.mode = victory ? 'victory' : 'gameover';
+  game.paused = false;
+  syncPauseUi();
   const vitality = game.player.hp * 50;
   const crownLv = game.player.crownLevel || 0;
   const crownBonus = crownLv ? (crownLv >= MAX_ITEM_LEVEL ? 2500 : crownLv * 350) : 0;
@@ -214,14 +247,15 @@ function startNewRun() {
   SFX.init();
   input.reset();
   Object.assign(game, {
-    mode: 'play', time: 0, hitStop: 0, shake: 0, maxDepth: 0, escapeMode: false,
+    mode: 'play', paused: false, tavernSpeechIdx: randInt(0, TAVERN_NPC_LINES.length - 1), time: 0, hitStop: 0, shake: 0, maxDepth: 0, escapeMode: false,
     coins: 0, kills: 0, crownTributeLevel: 0, potionColors: rollPotionColors(), scrollQuest: rollScrollQuest(), dungeonTheme: rollDungeonTheme(), snailFloor: randInt(1, FINAL_DEPTH), snailFound: false, floors: [], player: createPlayer()
   });
   ui.titleOverlay.classList.add('hidden');
   ui.endOverlay.classList.add('hidden');
   ui.hud.classList.remove('hidden');
   ui.touchControls.classList.remove('hidden');
-  document.activeElement.blur();
+  if (hasDOM) document.activeElement?.blur();
+  syncPauseUi();
   enterFloor(0, false);
 }
 
@@ -496,7 +530,7 @@ function interact() {
     enterFloor(f.depth - 1, true);
   } else if (interaction.type === 'barkeep') {
     SFX.pickup();
-    const rumor = f.barkeep.rumor || 'The Reliquary waits on Floor -' + FINAL_DEPTH + '.';
+    const rumor = f.barkeep.rumor || 'The Reliquary waits where the dead keep their finest secrets.';
     if (p.hp < p.maxHp) {
       p.hp = p.maxHp;
       floatText(p.x, p.y - 16, 'FULL HP!', '#52ff88');
@@ -554,8 +588,12 @@ function interact() {
       updatePrompt();
     } else {
       SFX.pickup();
-      toast('ARCHIVIST', '"Bring me the ' + q.itemName + '—hidden in a chest between Floor -4 and -8—and I will pay you ' + q.reward + ' coins!"');
-      game.toastTimer = 5.2;
+      const need = q.itemName || 'the ancient tome';
+      const pay = (q.reward ?? 0) + ' coins';
+      const line = TAVERN_NPC_LINES[game.tavernSpeechIdx] || TAVERN_NPC_LINES[0];
+      const speech = line(need, pay);
+      toast('ARCHIVIST', '"' + speech + '"');
+      game.toastTimer = Math.max(5.2, speech.length / 22);
     }
   } else if (interaction.type === 'cat') {
     petCat(interaction.ref);
@@ -963,6 +1001,7 @@ function updateMeters() {
 }
 
 function update(dt) {
+  if (game.paused) return;
   game.time += dt;
   if (game.mode !== 'play') return;
   if (game.hitStop > 0) {
@@ -1008,9 +1047,9 @@ function update(dt) {
   updateMeters();
 }
 
-ui.btnStartGame.addEventListener('click', startNewRun);
-ui.btnPlayAgain.addEventListener('click', startNewRun);
-ui.btnMute.addEventListener('click', event => {
+ui.btnStartGame?.addEventListener('click', startNewRun);
+ui.btnPlayAgain?.addEventListener('click', startNewRun);
+ui.btnMute?.addEventListener('click', event => {
   SFX.init();
   SFX.muted = !SFX.muted;
   ui.btnMute.textContent = SFX.muted ? 'SFX OFF' : 'SFX ON';
@@ -1018,27 +1057,61 @@ ui.btnMute.addEventListener('click', event => {
   if (event.detail > 0) ui.btnMute.blur();
 });
 
-buildAllSprites();
-ui.titleBestScore.textContent = game.highScore + ' COINS';
-game.player = createPlayer();
-game.curFloor = game.floors[0] = createTavernFloor();
-positionPlayer(game.curFloor.spawnUp);
+if (hasDOM) {
+  buildAllSprites();
+  ui.titleBestScore.textContent = game.highScore + ' COINS';
+  game.player = createPlayer();
+  game.curFloor = game.floors[0] = createTavernFloor();
+  positionPlayer(game.curFloor.spawnUp);
+}
 
 const STEP = 1 / 60;
 let previousTime = 0;
 let accumulator = 0;
 function frame(timestamp) {
-  if (previousTime && !document.hidden) accumulator += Math.min(0.05, (timestamp - previousTime) / 1000);
-  previousTime = timestamp;
-  while (accumulator >= STEP) {
-    update(STEP);
-    accumulator -= STEP;
+  const hidden = hasDOM && document.hidden;
+  if (!game.paused && !hidden) {
+    if (previousTime) accumulator += clamp((timestamp - previousTime) / 1000, 0, 0.05);
+    previousTime = timestamp;
+    while (accumulator >= STEP) {
+      update(STEP);
+      accumulator -= STEP;
+    }
+    renderer?.draw(game);
+  } else {
+    previousTime = timestamp;
+    accumulator = 0;
   }
-  renderer.draw(game);
-  requestAnimationFrame(frame);
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(frame);
 }
-document.addEventListener('visibilitychange', () => {
-  previousTime = 0;
-  accumulator = 0;
+if (hasDOM) {
+  const stop = event => event.stopPropagation();
+  ui['btn-pause']?.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    togglePause();
+  });
+  // Keyboard/assistive clicks have no preceding pointerdown.
+  ui['btn-pause']?.addEventListener('click', event => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.detail === 0) togglePause();
+  });
+  ui['btn-resume']?.addEventListener('click', event => {
+    event.preventDefault();
+    event.stopPropagation();
+    setPaused(false);
+  });
+  ui['pause-overlay']?.addEventListener('pointerdown', stop);
+  ui['pause-overlay']?.addEventListener('click', stop);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && game.mode === 'play') setPaused(true);
+    previousTime = 0;
+    accumulator = 0;
+  });
+}
+if (typeof window !== 'undefined') window.addEventListener('blur', () => {
+  if (game.mode === 'play') setPaused(true);
 });
-requestAnimationFrame(frame);
+if (typeof requestAnimationFrame === 'function') requestAnimationFrame(frame);

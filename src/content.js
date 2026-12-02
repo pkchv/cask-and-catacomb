@@ -326,6 +326,14 @@ export const CROWN_MESSAGES = [
   "You are unbelievably cool! The Legendary Crown stays atop your brow: +100% speed & royal Tavern gold!"
 ];
 
+export const TAVERN_NPC_LINES = [
+  (need, pay) => `Fetch me ${need} from the damp below. Don't listen if it hums. I'll count out ${pay}—still warm.`,
+  (need, pay) => `The cellar's teeth are itching for ${need}. Drag it up before it grows legs, and ${pay} is yours.`,
+  (need, pay) => `Bring me ${need}, cold from the dark. Do not ask what I brew with it. ${pay}, no questions.`,
+  (need, pay) => `Something down there swallowed ${need} and won't let go. Pry it loose and I'll slide ${pay} across the wood.`,
+  (need, pay) => `I've got a jar waiting for ${need} and a purse with ${pay}. Come back with all your fingers, if you can.`
+];
+
 export const BARKEEP_RUMORS = [
   "A yellow neck from beyond the veil bites straight through stone. Don't ask what it eats.",
   "A living blade of grass bends around stone corners like a viper. Wait till it strikes twice—or thrice.",
@@ -334,7 +342,7 @@ export const BARKEEP_RUMORS = [
   "Six boss crowns make a fool faster than greased lightning. The first five? Pure swagger, nothing more.",
   "Cut a void warlock's dark orb once and it laughs. Cut it thrice and it shatters.",
   "Every steel blade down there can slice a flying bolt clean in half, if your timing ain't drunk.",
-  "The little sapper on Floor -6 runs like a coward—and his own mines don't care whose boots step on 'em.",
+  "The little sapper in the deep cellars runs like a coward—and his own mines don't care whose boots step on 'em.",
   "Watch your pockets near a thief. Lose your sword, chase the rat—he never stops running.",
   "Yellow rubber boots laugh at slime puddles and frozen floors alike. Ugly as sin, though.",
   "Flame steel refuses to go dark, even when an abyssal eclipse swallows your lantern whole.",
@@ -342,7 +350,7 @@ export const BARKEEP_RUMORS = [
   "Old brick phones strapped to your shins won't make you pretty, just nigh impossible to put down.",
   "Mummies hate fire almost as much as I hate tab-skippers. Almost.",
   "Let a bull-headed brute kiss a stone wall and he'll see stars long enough to carve him up.",
-  "Don't trust the giant skull king on Floor -9. His little bone hounds shatter in a breeze, if you catch 'em.",
+  "Don't trust the giant skull king in the deepest crypts. His little bone hounds shatter in a breeze, if you catch 'em.",
   "Slime splits twice, and even the runts leave poison. Four seconds of limp, then one last bite.",
   "Smack a knight's shield with a glacial maul and his guard cracks like winter river ice.",
   "Red sneakers stretch a dash twice as far—just don't blame me when you overshoot into a trap.",

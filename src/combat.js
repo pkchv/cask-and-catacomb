@@ -1,10 +1,10 @@
-import { SFX } from './audio.js?v=18';
-import { MAGIC_BONUSES, HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, rollGrassHits, tierName } from './content.js?v=18';
-import { TILE, clamp, dist, rand, randInt } from './util.js?v=18';
+import { SFX } from './audio.js?v=20';
+import { MAGIC_BONUSES, HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, rollGrassHits, tierName } from './content.js?v=20';
+import { TILE, clamp, dist, rand, randInt } from './util.js?v=20';
 import {
   collidesWorld, findVinePath, freezeFloorArea, getNavigation, hasLineOfSight, isPointOnIce, isPointSolid, makeEnemy, moveWithCollision,
   nearestWalkablePoint, pickFleeHeading, spawnLootAt, tileIndex, tilePoint, updateFloorClearance
-} from './world.js?v=18';
+} from './world.js?v=20';
 
 const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 // Keep oversized boss artwork compatible with the narrowest dungeon corridors.
@@ -190,7 +190,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
 
   function dash(direction) {
     const p = game.player;
-    if (game.mode !== 'play' || p.dashCd > 0 || p.stun > 0 || p.freezeTimer > 0 || p.grabbedBy) return;
+    if (game.mode !== 'play' || game.paused || p.dashCd > 0 || p.stun > 0 || p.freezeTimer > 0 || p.grabbedBy) return;
     const dirX = p.buff?.id === 'drunk' ? -direction.x : direction.x;
     const dirY = p.buff?.id === 'drunk' ? -direction.y : direction.y;
     const hasInput = Math.hypot(dirX, dirY) > 0.08;
@@ -737,7 +737,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
 
   function attack() {
     const p = game.player;
-    if (game.mode !== 'play' || p.atkCd > 0 || p.stun > 0 || p.freezeTimer > 0 || game.hitStop > 0) return;
+    if (game.mode !== 'play' || game.paused || p.atkCd > 0 || p.stun > 0 || p.freezeTimer > 0 || game.hitStop > 0) return;
     const w = activeWeapon(p);
     if (w.id === 'colt' && p.reloadTimer > 0) return;
 

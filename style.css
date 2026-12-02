@@ -356,3 +356,37 @@ ul.feature-box { list-style: none; text-align: left; }
   border-color: #ffd84d;
   box-shadow: 0 0 10px rgba(255, 136, 41, 0.55);
 }
+
+
+#btn-pause {
+  min-width: 40px;
+  min-height: 40px;
+  flex: 0 0 auto;
+  pointer-events: auto;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  font-size: 19px;
+  color: #decba1;
+  border-color: #988259;
+}
+#pause-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  background: rgba(10, 7, 16, 0.72);
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.pause-card { width: min(100%, 340px); text-align: center; }
+.pause-card h1 { font: 800 24px/1.3 var(--title-font); color: var(--gold); }
+.pause-card p { margin: 14px 0 22px; color: var(--text-muted); }
+#btn-resume { min-height: 48px; touch-action: manipulation; }
+#toastDesc { overflow-wrap: anywhere; }
+
+.game-paused * { animation-play-state: paused !important; }
+.equipment-row { max-width: 100%; }
+.gear-badges { min-width: 0; flex-wrap: wrap; }

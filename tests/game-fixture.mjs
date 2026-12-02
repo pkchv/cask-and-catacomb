@@ -48,19 +48,39 @@ export async function gameFixture({reducedMotion = false} = {}) {
     return {add:v=>values.add(v),remove:v=>values.delete(v),contains:v=>values.has(v),
       toggle(v,enabled) {const on=enabled ?? !values.has(v);if(on)values.add(v);else values.delete(v);return on;}};
   }
+  function eventTarget(target) {
+    const handlers = new Map();
+    target.addEventListener = (type, handler) => {
+      if (!handlers.has(type)) handlers.set(type, []);
+      handlers.get(type).push(handler);
+    };
+    target.dispatch = (type, init = {}) => {
+      const event = {type, target, button:0, isPrimary:true, detail:1, ...init,
+        preventDefault() {this.defaultPrevented=true;}, stopPropagation() {this.propagationStopped=true;}};
+      for (const handler of handlers.get(type) || []) handler(event);
+      return event;
+    };
+    return target;
+  }
   function element() {
     const ctx = context();
-    return {style:{},classList:classList(),textContent:'',
+    const attributes=new Map(), captures=new Set();
+    const el=eventTarget({style:{},classList:classList(),textContent:'',
       parentElement:{clientWidth:375,clientHeight:634,classList:classList()},getContext:()=>ctx,
-      focus:noop,addEventListener:noop,setAttribute:noop,getBoundingClientRect:()=>({width:100,left:0,top:0,height:100})};
+      focus() {document.activeElement=el;}, blur() {if(document.activeElement===el)document.activeElement={blur:noop};},
+      setAttribute:(key,value)=>attributes.set(key,value),getAttribute:key=>attributes.get(key),
+      setPointerCapture:id=>captures.add(id),hasPointerCapture:id=>captures.has(id),releasePointerCapture:id=>captures.delete(id),
+      getBoundingClientRect:()=>({width:100,left:0,top:0,height:100})});
+    return el;
   }
-  globalThis.document = {activeElement:{blur:noop},hidden:false,addEventListener:noop,createElement:()=>{metrics.canvasCreates++;return element();},
-    getElementById(id) {if(!elements.has(id))elements.set(id,element());return elements.get(id);}};
-  globalThis.window = {matchMedia:()=>({matches:reducedMotion}),addEventListener:noop};
+  globalThis.document = eventTarget({activeElement:{blur:noop},hidden:false,createElement:()=>{metrics.canvasCreates++;return element();},
+    getElementById(id) {if(!elements.has(id))elements.set(id,element());return elements.get(id);}});
+  globalThis.window = eventTarget({matchMedia:()=>({matches:reducedMotion})});
+  const dom=document, browser=window;
   globalThis.requestAnimationFrame = noop;
   const url = new URL('../src/game.js', import.meta.url);
   const source = (await readFile(url,'utf8')).replace(/from '(\.\/[^']+)'/g,
     (_,path)=>'from '+JSON.stringify(new URL(path,url).href));
-  const exports = '\nexport {game,createPlayer,usePickup,updatePlayer,updatePickups,applyMagicBonus,renderer,input,refreshHud,enterFloor,interact,findInteraction,startNewRun,combat,update,finishRun};';
-  return {...await import('data:text/javascript;base64,'+Buffer.from(source+exports+'\n// fixture '+(++fixtureId)).toString('base64')),elements,metrics};
+  const exports = '\nexport {game,createPlayer,usePickup,updatePlayer,updatePickups,applyMagicBonus,renderer,input,refreshHud,enterFloor,interact,findInteraction,startNewRun,combat,update,finishRun,frame};';
+  return {...await import('data:text/javascript;base64,'+Buffer.from(source+exports+'\n// fixture '+(++fixtureId)).toString('base64')),elements,metrics,dom,browser};
 }

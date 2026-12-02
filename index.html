@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=VT323&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./style.css?v=18">
-  <script type="module" src="./src/game.js?v=18"></script>
+  <link rel="stylesheet" href="./style.css?v=20">
+  <script type="module" src="./src/game.js?v=20"></script>
 </head>
 <body>
   <main id="game-root">
@@ -44,6 +44,7 @@
             <span id="shoePill" class="gear-pill">NO SHOES</span>
             <span id="crownPill" class="gear-pill" style="display:none"></span>
           </div>
+          <button id="btn-pause" class="icon-btn hidden" type="button" aria-label="Pause game" title="Pause (P / Esc)" aria-pressed="false">❚❚</button>
           <button id="btnMute" class="icon-btn" type="button" title="Toggle sound" aria-label="Sound effects" aria-pressed="true">SFX ON</button>
         </div>
       </div>
@@ -87,8 +88,16 @@
           <div id="titleBestScore" class="stat-v">0 COINS</div>
         </div>
         <button id="btnStartGame" class="primary-btn" type="button">ENTER THE TAVERN</button>
-        <p class="controls-hint">Touch: Stick + Buttons<br>Keyboard: WASD / Arrows, Space, Shift, E, Q</p>
+        <p class="controls-hint">Touch: Stick + Buttons<br>Keyboard: WASD / Arrows, Space, Shift, E, Q · P / Esc to pause</p>
         <noscript><p class="controls-hint">Enable JavaScript to play.</p></noscript>
+      </section>
+    </div>
+
+    <div id="pause-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+      <section class="overlay-card pause-card">
+        <h1 id="pause-title">PAUSED</h1>
+        <p>Press P or Esc to resume</p>
+        <button id="btn-resume" class="primary-btn" type="button">RESUME</button>
       </section>
     </div>
 
