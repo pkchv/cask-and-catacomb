@@ -239,11 +239,29 @@ export function buildAllSprites() {
     '...ooo....ooo...'
   ]);
 
-  sprite('en_thief', { o: '#100c17', d: '#2f293d', s: '#e8bc96', e: '#ffef70', r: '#b52437', g: '#ffd147' }, [
-    '.....oooooo.....', '....oddddddo....', '...odssssssdo...', '...odeeeeeedo...',
-    '...odrrrrrrdo...', '....ooddddoo....', '...ooddddddoo...', '..oooddggddooo..',
-    '..osooddddooso..', '...ooddddddoo...', '...oodd..ddoo...', '...ooo....ooo...'
-  ]);
+  // Shared upper bodies for 2-frame leg cycle
+  const THIEF_UPPER_BASE       = ['.....oooooo.....', '....oddddddo....', '...odssssssdo...', '...odeeeeeedo...', '...odrrrrrrdo...', '....ooddddoo....', '...ooddddddoo...', '..oooddggddooo..', '..osooddddooso..', '...ooddddddoo...'];
+  const THIEF_UPPER_BANDOLIER  = ['.....oooooo.....', '....oddddddo....', '...odssssssdo...', '...odeeeeeedo...', '...odrrrrrrdo...', '....ooddddoo....', '...oodtddddoo...', '..oooddgtddooo..', '..osoodddtooso..', '...ooddddddoo...'];
+  const THIEF_UPPER_HARNESS    = ['.....oooooo.....', '....oddddddo....', '...odssssssdo...', '...odeeeeeedo...', '...odrrrrrrdo...', '....ooddddoo....', '...oodkddkdoo...', '..oooddggddooo..', '..osodkddkdoso..', '...ooddddddoo...'];
+
+  // Alternating leg walk frames (Option 1)
+  const THIEF_LEGS_ORIG = ['...oodd..ddoo...', '...ooo....ooo...'];
+  const THIEF_LEGS_F0   = ['...oooo..ddoo...', '.........oooo...'];
+  const THIEF_LEGS_F1   = ['...oodd..oooo...', '...oooo.........'];
+
+  const THIEF_PAL = { o: '#100c17', d: '#2f293d', s: '#e8bc96', e: '#ffef70', r: '#b52437', g: '#ffd147' };
+  const THIEF_MOSS = { o: '#0c1210', d: '#243b33', s: '#e8bc96', e: '#f5eb8c', r: '#b52437', g: '#e8c458' };
+  const THIEF_BAND = { o: '#100c17', d: '#292438', s: '#e8bc96', e: '#ffef70', r: '#b52437', g: '#ffd147', t: '#b88a3d' };
+  const THIEF_HARN = { o: '#100c17', d: '#282538', s: '#e8bc96', e: '#ffef70', r: '#b52437', g: '#cfd9e8', k: '#8e9eb5' };
+
+  sprite('en_thief0', THIEF_PAL,  [...THIEF_UPPER_BASE, ...THIEF_LEGS_F0]);
+  sprite('en_thief1', THIEF_PAL,  [...THIEF_UPPER_BASE, ...THIEF_LEGS_F1]);
+  sprite('en_thief_hp_dmg0',  THIEF_MOSS, [...THIEF_UPPER_BASE, ...THIEF_LEGS_F0]);
+  sprite('en_thief_hp_dmg1',  THIEF_MOSS, [...THIEF_UPPER_BASE, ...THIEF_LEGS_F1]);
+  sprite('en_thief_hp_spd0',  THIEF_BAND, [...THIEF_UPPER_BANDOLIER, ...THIEF_LEGS_F0]);
+  sprite('en_thief_hp_spd1',  THIEF_BAND, [...THIEF_UPPER_BANDOLIER, ...THIEF_LEGS_F1]);
+  sprite('en_thief_dmg_spd0', THIEF_HARN, [...THIEF_UPPER_HARNESS, ...THIEF_LEGS_F0]);
+  sprite('en_thief_dmg_spd1', THIEF_HARN, [...THIEF_UPPER_HARNESS, ...THIEF_LEGS_F1]);
   const bat = { o: '#100917', p: '#5c2f6e', b: '#382045', r: '#ff3b52', w: '#ffffff' };
   sprite('en_bat0', bat, [
     '................', '................', 'oo............oo', 'oppo..oooo..oppo',
@@ -315,15 +333,30 @@ export function buildAllSprites() {
     'oggggbggggbggggo', 'oogggbbbbbbgggoo', '.ooggg....gggoo.', '..oggg....gggo..',
     '..oooo....oooo..'
   ]);
-  sprite('en_dynamiter', {
-    o: '#120c0a', h: '#4a3525', g: '#63d2ff', s: '#e8b992',
-    c: '#2e2629', r: '#d9322c', y: '#ffd84d', b: '#78502e', w: '#fff7c2'
-  }, [
-    '.....oooooo.....', '....ohhhhhho....', '...ohssssssho...', '...osggssggso...',
-    '...osssssssso...', '....oossssoo....', '..oooccccccooo..', '.oroccbccbcorwo.',
-    '.oroccbbbbccryo.', '..ooccccccccoo..', '...occrccrcco...', '...occ....cco...',
-    '...obb....bbo...', '...ooo....ooo...'
-  ]);
+  const DM_PAL_BASE = { o: '#0d0912', d: '#231e2c', m: '#474154', l: '#7e7891', b: '#bf8a39', k: '#6e4719', r: '#ff2b3d', v: '#991224', y: '#ffb82e', w: '#fff6bd', t: '#cbbd9c' };
+  const DM_PAL_HP_DMG = DM_PAL_BASE; // Crimson Charge (Base config)
+  const DM_PAL_HP_SPD = { ...DM_PAL_BASE, r: '#ff991f', v: '#9c4b0e', y: '#ffe159', w: '#ffffff' }; // Sulfur Core
+  const DM_PAL_DMG_SPD = { ...DM_PAL_BASE, r: '#b54dff', v: '#5e1a94', y: '#e0a6ff', w: '#f8ebff' }; // Aether Mine
+
+  // Row helpers for tick legs 2-frame patterns
+  const sym = s => s + s.split('').reverse().join('');
+  const makeTickRows = (l9, l10, l11, l12) => [
+    sym('.....ooo'), sym('....omlm'), sym('.oo.obkb'), sym('ol.omvrm'),
+    sym('o..oobkb'), sym('.oo.odmd'), sym('ol..oddd'), sym('o..oodrd'),
+    sym('.oo.oydo'), l9, l10, l11, l12, '........'
+  ];
+
+  sprite('en_dynamiter0', DM_PAL_BASE, makeTickRows(sym('ol..ob.b'), sym('o..o.o..'), sym('..ol....'), sym('..o.....')));
+  sprite('en_dynamiter1', DM_PAL_BASE, makeTickRows(sym('ol..ob.b'), sym('o..ooo..'), sym('..ol..ol'), sym('..o....o')));
+
+  sprite('en_dynamiter_hp_dmg0', DM_PAL_HP_DMG, makeTickRows(sym('ol..ob.b'), sym('o..o.o..'), sym('..ol....'), sym('..o.....')));
+  sprite('en_dynamiter_hp_dmg1', DM_PAL_HP_DMG, makeTickRows(sym('ol..ob.b'), sym('o..ooo..'), sym('..ol..ol'), sym('..o....o')));
+
+  sprite('en_dynamiter_hp_spd0', DM_PAL_HP_SPD, makeTickRows(sym('ol..ob.b'), sym('o..o.o..'), sym('..ol....'), sym('..o.....')));
+  sprite('en_dynamiter_hp_spd1', DM_PAL_HP_SPD, makeTickRows(sym('ol..ob.b'), sym('o..ooo..'), sym('..ol..ol'), sym('..o....o')));
+
+  sprite('en_dynamiter_dmg_spd0', DM_PAL_DMG_SPD, makeTickRows(sym('ol..ob.b'), sym('o..o.o..'), sym('..ol....'), sym('..o.....')));
+  sprite('en_dynamiter_dmg_spd1', DM_PAL_DMG_SPD, makeTickRows(sym('ol..ob.b'), sym('o..ooo..'), sym('..ol..ol'), sym('..o....o')));
   sprite('en_warlock', { o: '#10081c', p: '#5d268c', d: '#1c0f2e', e: '#10081a', c: '#ff4af6', g: '#ffd147' }, [
     '.......oo.......', '......oppo......', '.....oppppo.....', '....oppppppo....',
     '..ooppppppppoo..', '...oddeeeeddo...', '...oddecceddo...', '....ooppppoo....',

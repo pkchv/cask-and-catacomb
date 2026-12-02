@@ -685,7 +685,7 @@ test('Wardens receive exactly two buffs while summons and mini-sludges remain or
   try {
     for(const roll of [0.1,0.5,0.9]) {
       Math.random=()=>roll;
-      for(const type of Object.keys(ENEMY_TYPES).filter(id=>!['vampire','cultist','voidWarlock'].includes(id))) {
+      for(const type of Object.keys(ENEMY_TYPES).filter(id=>!['vampire','cultist','voidWarlock','thief','dynamiter'].includes(id))) {
         const normal=makeEnemy(type,{x:100,y:100},6);
         const boss=makeEnemy(type,{x:100,y:100},6,true);
         assert.equal(new Set(boss.wardenBuffs).size,2);
@@ -1683,7 +1683,7 @@ test('Wardens retain species palettes and bake armor, fangs and weapons once int
   const {gameFixture}=await import('./game-fixture.mjs');const {ENEMY_TYPES}=await import('../src/content.js?v=17');
   const {game,renderer,metrics}=await gameFixture();metrics.captureFills=true;const body=(14*18+9)*4;
   const highs={zombie:[142,186,112],sludge:[138,232,92],spitter:[138,232,92],wolf:[148,104,92],bear:[148,104,92],bat:[148,104,92],ogre:[148,166,134],mummy:[196,184,156],minotaur:[174,142,118],knight:[166,174,188],crossbowman:[166,174,188],thief:[166,174,188],dynamiter:[166,174,188],lich:[194,232,248]};
-  for(const type of Object.keys(ENEMY_TYPES).filter(id=>!['vampire','cultist','voidWarlock'].includes(id))) {
+  for(const type of Object.keys(ENEMY_TYPES).filter(id=>!['vampire','cultist','voidWarlock','thief','dynamiter'].includes(id))) {
     const e=makeEnemy(type,{x:200,y:170},4,true);e.wardenBuffs=['hp','dmg'];e.animT=0;e.hurtFlash=0;
     game.curFloor.enemies=[e];metrics.fills=[];const before=metrics.imageReads;renderer.draw(game);
     assert.equal(metrics.imageReads,before+1,type);const img=metrics.images.at(-1);
@@ -1780,5 +1780,86 @@ test('hurt flashes take priority over bespoke and Vampire frames and reuse their
     assert.equal(metrics.canvasCreates,creates+1);assert(metrics.draws.some(d=>d.source===SPRITES[base]&&d.args.length===2));
     assert.equal(metrics.draws.some(d=>d.source===SPRITES[e.sprite+'_hp_dmg']),false);
     const reads=metrics.imageReads;renderer.draw(game);assert.equal(metrics.canvasCreates,creates+1);assert.equal(metrics.imageReads,reads);
+  }
+});
+
+test('Tick-Drone sprites have symmetric mechanical bodies, three core colors and two distinct leg frames', async () => {
+  const {SPRITES,buildAllSprites}=await import('../src/sprites.js?v=17');const previous=globalThis.document;
+  try {
+    globalThis.document={createElement(){const c={width:0,height:0,pixels:new Map()};const g={fillStyle:'',fillRect(x,y){c.pixels.set(x+','+y,this.fillStyle);}};c.getContext=()=>g;return c;}};
+    buildAllSprites();
+    const px=(s,x,y)=>s.pixels.get(x+','+y);
+    for(const [suffix,core] of [['','#ff2b3d'],['_hp_dmg','#ff2b3d'],['_hp_spd','#ff991f'],['_dmg_spd','#b54dff']]) {
+      const frames=[SPRITES['en_dynamiter'+suffix+'0'],SPRITES['en_dynamiter'+suffix+'1']];
+      for(const s of frames) {
+        assert.equal(s.width,16);assert.equal(s.height,16);assert.equal(px(s,6,3),core);
+        assert.equal(px(s,1,3),'#7e7891');
+        for(let y=0;y<16;y++)for(let x=0;x<8;x++)assert.equal(px(s,x,y),px(s,15-x,y));
+      }
+      for(let y=0;y<10;y++)for(let x=0;x<16;x++)assert.equal(px(frames[0],x,y),px(frames[1],x,y));
+      assert.equal(px(frames[0],4,10),undefined);assert.equal(px(frames[1],4,10),'#0d0912');
+      assert.notDeepEqual([...frames[0].pixels],[...frames[1].pixels]);
+    }
+    assert.equal(SPRITES.en_dynamiter,undefined);
+  } finally {globalThis.document=previous;if(previous)buildAllSprites();}
+});
+
+test('Thief walk variants preserve upper bodies with Moss Cloak, Gilded Bandolier and Silver Harness details', async () => {
+  const {SPRITES,buildAllSprites}=await import('../src/sprites.js?v=17');const previous=globalThis.document;
+  try {
+    globalThis.document={createElement(){const c={width:0,height:0,pixels:new Map()};const g={fillStyle:'',fillRect(x,y){c.pixels.set(x+','+y,this.fillStyle);}};c.getContext=()=>g;return c;}};
+    buildAllSprites();const px=(id,x,y)=>SPRITES[id].pixels.get(x+','+y);
+    for(const [suffix,cloth,outline] of [['','#2f293d','#100c17'],['_hp_dmg','#243b33','#0c1210'],['_hp_spd','#292438','#100c17'],['_dmg_spd','#282538','#100c17']]) {
+      for(const frame of [0,1]) {
+        const id='en_thief'+suffix+frame;assert.equal(SPRITES[id].width,16);assert.equal(SPRITES[id].height,16);
+        assert.equal(px(id,5,1),cloth);
+      }
+      for(let y=0;y<10;y++)for(let x=0;x<16;x++)assert.equal(px('en_thief'+suffix+'0',x,y),px('en_thief'+suffix+'1',x,y));
+      assert.equal(px('en_thief'+suffix+'0',5,10),outline);assert.equal(px('en_thief'+suffix+'1',5,10),cloth);
+      assert.equal(px('en_thief'+suffix+'0',3,11),undefined);assert.equal(px('en_thief'+suffix+'1',3,11),outline);
+    }
+    assert.equal(px('en_thief_hp_spd0',6,6),'#b88a3d');assert.equal(px('en_thief_hp_spd1',6,6),'#b88a3d');
+    assert.equal(px('en_thief_dmg_spd0',6,6),'#8e9eb5');assert.equal(px('en_thief_dmg_spd1',9,6),'#8e9eb5');
+    assert.equal(SPRITES.en_thief,undefined);
+  } finally {globalThis.document=previous;if(previous)buildAllSprites();}
+});
+
+test('Thief and Tick-Drone Wardens select the matching buff and walk frame without runtime recoloring', async () => {
+  const {gameFixture}=await import('./game-fixture.mjs');const {SPRITES}=await import('../src/sprites.js?v=17');
+  const {game,renderer,metrics}=await gameFixture();
+  for(const type of ['thief','dynamiter'])for(const boss of [false,true])for(const [key,buffs] of [['hp_dmg',['hp','dmg']],['hp_spd',['hp','spd']],['dmg_spd',['dmg','spd']]]) {
+    const e=makeEnemy(type,{x:200,y:170},6,true,false,boss);e.wardenBuffs=[...buffs];e.hurtFlash=0;
+    game.curFloor.enemies=[e];const creates=metrics.canvasCreates,reads=metrics.imageReads;
+    for(const [animT,frame] of [[0,0],[0.2,1],[0.4,0]]) {
+      e.animT=animT;e.wardenBuffs.reverse();metrics.draws=[];renderer.draw(game);
+      const s=SPRITES['en_'+type+'_'+key+frame];assert(s);
+      const drawn=metrics.draws.filter(d=>d.source===s);assert.equal(drawn.length,1);
+      assert.deepEqual(drawn[0].args,[Math.floor(-e.size/2),Math.floor(-e.size/2),e.size,e.size]);
+      assert.equal(metrics.draws.filter(d=>d.source===SPRITES.gear_crown).length,boss?1:0);
+    }
+    assert.equal(metrics.canvasCreates,creates);assert.equal(metrics.imageReads,reads);
+  }
+});
+
+test('ordinary Thieves walk at five frames per second and flee at ten; Tick-Drones cycle at six', async () => {
+  const {gameFixture}=await import('./game-fixture.mjs');const {SPRITES}=await import('../src/sprites.js?v=17');
+  const {game,renderer,metrics}=await gameFixture();const creates=metrics.canvasCreates,reads=metrics.imageReads;
+  for(const [type,state,time,frame] of [['thief','chase',0.15,0],['thief','flee',0.15,1],['thief','chase',0.25,1],['thief','flee',0.25,0],['dynamiter','idle',0.1,0],['dynamiter','idle',0.2,1],['dynamiter','idle',0.4,0]]) {
+    const e=makeEnemy(type,{x:200,y:170},6);e.hurtFlash=0;e.state=state;e.animT=time;game.curFloor.enemies=[e];
+    metrics.draws=[];renderer.draw(game);assert(metrics.draws.some(d=>d.source===SPRITES['en_'+type+frame]));
+  }
+  assert.equal(metrics.canvasCreates,creates);assert.equal(metrics.imageReads,reads);
+});
+
+test('Thief and Tick-Drone hurt flashes use each current walk frame and cache each flash once', async () => {
+  const {gameFixture}=await import('./game-fixture.mjs');const {SPRITES}=await import('../src/sprites.js?v=17');
+  const {game,renderer,metrics}=await gameFixture();
+  for(const type of ['thief','dynamiter'])for(const [animT,frame] of [[0,0],[0.2,1]]) {
+    const e=makeEnemy(type,{x:200,y:170},6,true);e.hurtFlash=0.1;e.animT=animT;e.wardenBuffs=['hp','spd'];
+    game.curFloor.enemies=[e];metrics.draws=[];const creates=metrics.canvasCreates;renderer.draw(game);
+    assert.equal(metrics.canvasCreates,creates+1);
+    assert(metrics.draws.some(d=>d.source===SPRITES['en_'+type+frame]&&d.args.length===2));
+    assert.equal(metrics.draws.some(d=>d.source===SPRITES['en_'+type+'_hp_spd'+frame]),false);
+    renderer.draw(game);assert.equal(metrics.canvasCreates,creates+1);
   }
 });

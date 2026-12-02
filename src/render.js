@@ -56,7 +56,7 @@ export function createRenderer(canvas) {
     return c;
   }
 
-  const NO_RECOLOR_WARDENS = new Set(['vampire']);
+  const NO_RECOLOR_WARDENS = new Set(['vampire', 'thief', 'dynamiter']);
   function wardenBuffKey(buffs) {
     const hasHp = buffs.includes('hp');
     const hasDmg = buffs.includes('dmg');
@@ -667,6 +667,12 @@ export function createRenderer(canvas) {
         sprite = Math.floor(enemy.animT * 8) % 2 ? 'en_bat1' : 'en_bat0';
       } else if (enemy.type === 'vampire') {
         sprite = Math.floor(enemy.animT * 3.5) % 2 ? 'en_vampire1' : 'en_vampire';
+      } else if (enemy.type === 'thief') {
+        // Walks faster when running away or moving actively
+        const rate = enemy.state === 'flee' ? 10 : 5;
+        sprite = Math.floor(enemy.animT * rate) % 2 ? 'en_thief1' : 'en_thief0';
+      } else if (enemy.type === 'dynamiter') {
+        sprite = Math.floor(enemy.animT * 6) % 2 ? 'en_dynamiter1' : 'en_dynamiter0';
       }
       ctx.save();
       ctx.translate(Math.floor(enemy.x), Math.floor(enemy.y + bob));
@@ -674,10 +680,19 @@ export function createRenderer(canvas) {
       if (enemy.state === 'materializing') ctx.globalAlpha = 0.45;
       if (enemy.hurtFlash > 0) {
         ctx.drawImage(getFlashSprite(sprite), Math.floor(-s / 2), Math.floor(-s / 2), s, s);
-      } else if (enemy.isInitial && enemy.wardenBuffs?.length && !NO_RECOLOR_WARDENS.has(enemy.type)) {
-        const bespokeKey = sprite + '_' + wardenBuffKey(enemy.wardenBuffs);
-        if (SPRITES[bespokeKey]) {
+      } else if (enemy.isInitial && enemy.wardenBuffs?.length) {
+        const bKey = wardenBuffKey(enemy.wardenBuffs);
+        const isBaseZero = sprite.endsWith('0');
+        const baseName = isBaseZero ? sprite.slice(0, -1) : sprite.slice(0, -1); // Extract base identifier
+        const subFrame = sprite.slice(-1); // "0" or "1"
+
+        const bespokeKey = `${baseName}_${bKey}${subFrame}`;
+        if (SPRITES[bespokeKey] && NO_RECOLOR_WARDENS.has(enemy.type)) {
           drawSprite(bespokeKey, 0, 0, s);
+        } else if (SPRITES[sprite + '_' + bKey]) {
+          drawSprite(sprite + '_' + bKey, 0, 0, s);
+        } else if (NO_RECOLOR_WARDENS.has(enemy.type)) {
+          drawSprite(sprite, 0, 0, s); // Preserves vampire F0/F1
         } else {
           const ws = Math.round(s * 18 / 16);
           ctx.drawImage(getWardenSprite(enemy.type, sprite, enemy.wardenBuffs, !!enemy.isFloorBoss), Math.floor(-ws / 2), Math.floor(-ws / 2), ws, ws);
