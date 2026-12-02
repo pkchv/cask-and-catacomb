@@ -7,9 +7,28 @@ let fixtureId = 0;
 export async function gameFixture({reducedMotion = false} = {}) {
   const noop = () => {};
   const elements = new Map();
-  const metrics = {canvasCreates:0,imageReads:0,imageWrites:0,images:[],draws:[],fills:[]};
-  const context = () => new Proxy({}, { get(target,key) {
+  const metrics = {canvasCreates:0,imageReads:0,imageWrites:0,images:[],draws:[],fills:[],nextContext:0};
+  const context = () => {
+    const id=metrics.nextContext++;
+    let matrix=[1,0,0,1,0,0];
+    const stack=[];
+    return new Proxy({}, { get(target,key) {
     if (key in target) return target[key];
+    if (key === 'contextId') return id;
+    if (key === 'save') return () => stack.push({matrix:[...matrix],state:{...target}});
+    if (key === 'restore') return () => {
+      const saved=stack.pop();if(!saved)return;
+      matrix=saved.matrix;for(const k of Object.keys(target))delete target[k];Object.assign(target,saved.state);
+    };
+    if (key === 'setTransform') return (...args) => {matrix=[...args];};
+    if (key === 'translate') return (x,y) => {
+      matrix[4]+=matrix[0]*x+matrix[2]*y;matrix[5]+=matrix[1]*x+matrix[3]*y;
+    };
+    if (key === 'scale') return (x,y) => {matrix[0]*=x;matrix[1]*=x;matrix[2]*=y;matrix[3]*=y;};
+    if (key === 'rotate') return a => {
+      const [m0,m1,m2,m3]=matrix,c=Math.cos(a),s=Math.sin(a);
+      matrix[0]=m0*c+m2*s;matrix[1]=m1*c+m3*s;matrix[2]=m2*c-m0*s;matrix[3]=m3*c-m1*s;
+    };
     if (key === 'createRadialGradient') return () => ({addColorStop:noop});
     if (key === 'getImageData') return (x,y,w,h) => {
       metrics.imageReads++;
@@ -18,11 +37,12 @@ export async function gameFixture({reducedMotion = false} = {}) {
       return {data,width:w,height:h};
     };
     if (key === 'putImageData') return img => {metrics.imageWrites++;metrics.images.push(img);};
-    if (key === 'drawImage') return (source,...args) => {assert(source, 'Missing sprite');metrics.draws.push({source,args});};
-    if (key === 'fillRect') return (...args) => {if(metrics.captureFills)metrics.fills.push({style:target.fillStyle,args});};
+    if (key === 'drawImage') return (source,...args) => {assert(source, 'Missing sprite');metrics.draws.push({source,args,contextId:id,alpha:target.globalAlpha??1,...(metrics.captureTransforms?{matrix:[...matrix]}:{})});};
+    if (key === 'fillRect') return (...args) => {if(metrics.captureFills)metrics.fills.push({style:target.fillStyle,args,contextId:id,composite:target.globalCompositeOperation??'source-over'});};
     if (key === 'arc') return (x,y,r) => assert(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(r) && r >= 0);
     return noop;
   }});
+  };
   function classList() {
     const values = new Set();
     return {add:v=>values.add(v),remove:v=>values.delete(v),contains:v=>values.has(v),

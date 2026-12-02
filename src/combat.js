@@ -1,10 +1,10 @@
-import { SFX } from './audio.js?v=17';
-import { MAGIC_BONUSES, HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, tierName } from './content.js?v=17';
-import { TILE, clamp, dist, rand, randInt } from './util.js?v=17';
+import { SFX } from './audio.js?v=18';
+import { MAGIC_BONUSES, HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, rollGrassHits, tierName } from './content.js?v=18';
+import { TILE, clamp, dist, rand, randInt } from './util.js?v=18';
 import {
   collidesWorld, findVinePath, freezeFloorArea, getNavigation, hasLineOfSight, isPointOnIce, isPointSolid, makeEnemy, moveWithCollision,
   nearestWalkablePoint, pickFleeHeading, spawnLootAt, tileIndex, tilePoint, updateFloorClearance
-} from './world.js?v=17';
+} from './world.js?v=18';
 
 const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 // Keep oversized boss artwork compatible with the narrowest dungeon corridors.
@@ -19,6 +19,8 @@ function pointToSegment(px, py, x1, y1, x2, y2) {
 }
 
 export function createCombat(game, { particles = () => {}, floatText = () => {}, toast = () => {}, refreshHud = () => {}, gameOver = () => {}, syncMaxHp = () => {} } = {}) {
+  const FLYING_ENEMIES = new Set(['dynamiter', 'wraith', 'vampire', 'bat']);
+
   function checkClearance() {
     const floor = game.curFloor;
     const previous = floor.initialFoes;
@@ -497,8 +499,9 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     if (!game.vines) return;
     if (game.vines.length >= 2) game.vines.shift();
 
-    const critical = Math.random() < critChance;
-    const hitsTotal = (w.baseHits || 1) + (critical ? 1 : 0);
+    const extraCrit = Math.max(0, critChance - (w.crit || 0.22));
+    const hitsTotal = rollGrassHits(w, extraCrit);
+    const critical = hitsTotal >= 2;
     const found = findVineTarget(p, w.range);
     let waypoints;
     let target = null;
@@ -538,12 +541,12 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       coilT: 0,
       hitsLeft: hitsTotal,
       hitsDone: 0,
-      dmg: w.dmg * multiplier * (critical ? 1.45 : 1),
+      dmg: w.dmg * multiplier * (hitsTotal >= 3 ? 1.15 : 1),
       knock: w.knock,
       critical,
-      speed: w.vineSpeed || 240,
+      speed: w.vineSpeed || 504,
       maxRange: w.range,
-      life: 2.2
+      life: 3.0
     });
   }
 
@@ -663,12 +666,14 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
               v.hitsLeft--;
 
               if (v.hitsDone === 2) floatText(v.tipX, v.tipY - 18, 'DOUBLE PIERCE!', '#b9ff78');
-              else if (v.hitsDone >= 3) floatText(v.tipX, v.tipY - 18, 'TRIPLE PIERCE!', '#ffd84d');
+              else if (v.hitsDone === 3) floatText(v.tipX, v.tipY - 18, 'TRIPLE PIERCE!', '#ffd84d');
+              else if (v.hitsDone === 4) floatText(v.tipX, v.tipY - 18, 'QUAD PIERCE!', '#ff9c52');
+              else if (v.hitsDone >= 5) floatText(v.tipX, v.tipY - 18, 'PENTA PIERCE!', '#ffffff');
 
               if (v.hitsLeft > 0) {
                 if (v.target.hp > 0) {
                   v.phase = 'coil';
-                  v.coilT = 0.05;
+                  v.coilT = 0.04;
                 } else {
                   const next = findVineTarget({ x: v.tipX, y: v.tipY }, Math.max(82, v.maxRange * 0.8), v.target);
                   if (next && next.kind === 'enemy') {
@@ -878,7 +883,8 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       if (p.buff?.id !== 'phase' && dist(p.x, p.y, mine.x, mine.y) < mine.r + 3) triggered = true;
       else {
         for (const e of f.enemies) {
-          if (e.hp > 0 && dist(e.x, e.y, mine.x, mine.y) < mine.r + e.size * 0.42) {
+          if (e.hp <= 0 || FLYING_ENEMIES.has(e.type)) continue;
+          if (dist(e.x, e.y, mine.x, mine.y) < mine.r + e.size * 0.42) {
             triggered = true;
             break;
           }
@@ -961,7 +967,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
         if (e.state === 'aiming') {
           speed = 0;
           if ((e.stateT -= dt) <= 0) {
-            enemyShot(e, Math.atan2(e.telegraphY - e.y, e.telegraphX - e.x), 285, 'bolt', '#c5b489');
+            enemyShot(e, Math.atan2(e.telegraphY - e.y, e.telegraphX - e.x), 371, 'bolt', '#c5b489');
             e.state = 'chase';
             e.atkCd = 2.2;
           }

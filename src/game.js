@@ -1,16 +1,16 @@
-import { SFX } from './audio.js?v=17';
-import { createCombat } from './combat.js?v=17';
+import { SFX } from './audio.js?v=18';
+import { createCombat } from './combat.js?v=18';
 import {
   WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL, CROWN_MESSAGES,
   rollPotionColors, rollScrollQuest, rollDungeonTheme, activeWeapon, dashCooldown, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
-} from './content.js?v=17';
-import { bindInputs } from './input.js?v=17';
-import { createRenderer } from './render.js?v=17';
-import { buildAllSprites } from './sprites.js?v=17';
-import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=17';
+} from './content.js?v=18';
+import { bindInputs } from './input.js?v=18';
+import { createRenderer } from './render.js?v=18';
+import { buildAllSprites } from './sprites.js?v=18';
+import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=18';
 import {
   createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth, resolveWallStuck, isPointOnIce, updateFloorIce
-} from './world.js?v=17';
+} from './world.js?v=18';
 
 const ui = Object.fromEntries([
   'gameCanvas', 'hud', 'touchControls', 'titleOverlay', 'endOverlay',

@@ -1,7 +1,7 @@
-import { activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL, DUNGEON_PALETTES } from './content.js?v=17';
-import { SPRITES } from './sprites.js?v=17';
-import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=17';
-import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=17';
+import { activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL, DUNGEON_PALETTES } from './content.js?v=18';
+import { SPRITES } from './sprites.js?v=18';
+import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=18';
+import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=18';
 
 export function createRenderer(canvas) {
   const viewport = canvas.parentElement;
@@ -25,6 +25,24 @@ export function createRenderer(canvas) {
     g.fillStyle = '#ffffff';
     g.fillRect(0, 0, c.width, c.height);
     flashCache.set(name, c);
+    return c;
+  }
+
+  const thermalSpriteCache = new Map();
+  function getThermalSprite(name) {
+    let cached = thermalSpriteCache.get(name);
+    if (cached) return cached;
+    const src = SPRITES[name];
+    if (!src) return null;
+    const c = document.createElement('canvas');
+    c.width = src.width;
+    c.height = src.height;
+    const g = c.getContext('2d');
+    g.drawImage(src, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = '#ff2a3c';
+    g.fillRect(0, 0, c.width, c.height);
+    thermalSpriteCache.set(name, c);
     return c;
   }
 
@@ -64,6 +82,26 @@ export function createRenderer(canvas) {
     if (hasHp && hasDmg) return 'hp_dmg';
     if (hasHp && hasSpd) return 'hp_spd';
     return 'dmg_spd';
+  }
+
+  function getEnemySprite(enemy) {
+    let sprite = enemy.sprite;
+    if (enemy.type === 'bat') {
+      sprite = Math.floor(enemy.animT * 8) % 2 ? 'en_bat1' : 'en_bat0';
+    } else if (enemy.type === 'vampire') {
+      sprite = Math.floor(enemy.animT * 3.5) % 2 ? 'en_vampire1' : 'en_vampire';
+    } else if (enemy.type === 'thief') {
+      // Walks faster when running away or moving actively
+      const rate = enemy.state === 'flee' ? 10 : 5;
+      sprite = Math.floor(enemy.animT * rate) % 2 ? 'en_thief1' : 'en_thief0';
+    } else if (enemy.type === 'dynamiter') {
+      sprite = Math.floor(enemy.animT * 11) % 2 ? 'en_dynamiter1' : 'en_dynamiter0';
+    }
+    return sprite;
+  }
+
+  function getEnemyBob(enemy) {
+    return Math.sin(enemy.animT * 8) * (enemy.ai === 'bat' || enemy.ai === 'lich' ? 2.2 : 1);
   }
 
   const wardenSpriteCache = new Map();
@@ -661,19 +699,8 @@ export function createRenderer(canvas) {
         ctx.stroke();
       }
 
-      const bob = Math.sin(enemy.animT * 8) * (enemy.ai === 'bat' || enemy.ai === 'lich' ? 2.2 : 1);
-      let sprite = enemy.sprite;
-      if (enemy.type === 'bat') {
-        sprite = Math.floor(enemy.animT * 8) % 2 ? 'en_bat1' : 'en_bat0';
-      } else if (enemy.type === 'vampire') {
-        sprite = Math.floor(enemy.animT * 3.5) % 2 ? 'en_vampire1' : 'en_vampire';
-      } else if (enemy.type === 'thief') {
-        // Walks faster when running away or moving actively
-        const rate = enemy.state === 'flee' ? 10 : 5;
-        sprite = Math.floor(enemy.animT * rate) % 2 ? 'en_thief1' : 'en_thief0';
-      } else if (enemy.type === 'dynamiter') {
-        sprite = Math.floor(enemy.animT * 6) % 2 ? 'en_dynamiter1' : 'en_dynamiter0';
-      }
+      const bob = getEnemyBob(enemy);
+      const sprite = getEnemySprite(enemy);
       ctx.save();
       ctx.translate(Math.floor(enemy.x), Math.floor(enemy.y + bob));
       ctx.scale(enemy.facing, 1);
@@ -1015,12 +1042,13 @@ export function createRenderer(canvas) {
     let darkness = floor.depth === 0 ? 0.24 : Math.min(0.88, 0.56 + floor.depth * 0.036);
     if (p.buff?.id === 'eclipse' && !hasFlame) darkness = 0.95;
     if (flicker && !hasFlame) darkness = Math.min(0.95, darkness + 0.16);
-    if (p.buff?.id === 'nightvision') darkness = 0.08;
+    const nightvision = p.buff?.id === 'nightvision';
+    if (nightvision) darkness = 0.24;
     const red = 34 + (reducedMotion.matches ? 0 : Math.floor(Math.sin(time * 7) * 18));
 
     light.globalCompositeOperation = 'source-over';
     light.clearRect(0, 0, w, h);
-    const fog = floor.depth > 0 ? getFloorPalette(game.dungeonTheme, floor.depth).fog : [8, 5, 16];
+    const fog = nightvision ? [4, 24, 10] : (floor.depth > 0 ? getFloorPalette(game.dungeonTheme, floor.depth).fog : [8, 5, 16]);
     light.fillStyle = game.escapeMode
       ? 'rgba(' + red + ',4,12,' + darkness + ')'
       : 'rgba(' + fog[0] + ',' + fog[1] + ',' + fog[2] + ',' + darkness + ')';
@@ -1040,7 +1068,7 @@ export function createRenderer(canvas) {
     if (p.buff?.id === 'eclipse') lamp = 46 + p.lampLevel * 5;
     if (flicker) lamp *= 0.62;
     if (hasFlame) lamp = Math.max(lamp, 112 + p.lampLevel * 18 + (activeWeapon(p).lampBonus || 0));
-    if (p.buff?.id === 'nightvision') lamp = Math.max(lamp, 340);
+    if (nightvision) lamp = Math.max(lamp, 280);
     if (!reducedMotion.matches) lamp += Math.sin(time * 13) * 2.5;
     glow(p.x, p.y, lamp);
     for (const torch of floor.torches) glow(torch.x, torch.y, (floor.depth === 0 ? 110 : 58) + Math.sin(time * 11 + torch.x) * 3, 0.85);
@@ -1051,6 +1079,12 @@ export function createRenderer(canvas) {
     for (const item of floor.pickups) {
       if (item.kind === 'reliquary') glow(item.x, item.y, 88, 0.95);
       else if (item.kind === 'snail') glow(item.x, item.y, 16, 0.45);
+    }
+
+    if (nightvision) {
+      for (const e of floor.enemies) {
+        if (e.hp > 0) glow(e.x, e.y, 34, 0.72);
+      }
     }
 
     light.globalAlpha = 1;
@@ -1162,6 +1196,51 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
+  function applyWorldTransform(x, y, camX, camY) {
+    ctx.translate(x, y);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-camX, -camY);
+  }
+
+  function drawNightvisionEffect(game, x, y, camX, camY) {
+    if (game.player?.buff?.id !== 'nightvision') return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = '#9cf5ad';
+    ctx.fillRect(0, 0, width, height);
+    ctx.globalCompositeOperation = 'screen';
+    ctx.fillStyle = 'rgba(12, 48, 22, 0.26)';
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+
+    // Reuse the world transform, rounding, bob and facing from drawActors.
+    ctx.save();
+    applyWorldTransform(x, y, camX, camY);
+    for (const enemy of game.curFloor.enemies) {
+      if (enemy.hp <= 0) continue;
+      const therm = getThermalSprite(getEnemySprite(enemy));
+      if (!therm) continue;
+      const s = enemy.size;
+      const bob = getEnemyBob(enemy);
+      ctx.save();
+      ctx.translate(Math.floor(enemy.x), Math.floor(enemy.y + bob));
+      ctx.scale(enemy.facing, 1);
+      ctx.globalAlpha = 0.62;
+      ctx.drawImage(therm, Math.floor(-s / 2), Math.floor(-s / 2), s, s);
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Subtle dark-green goggle edge vignette.
+    ctx.save();
+    const vg = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.34, width / 2, height / 2, Math.max(width, height) * 0.68);
+    vg.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vg.addColorStop(1, 'rgba(2, 16, 6, 0.55)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
+
   function draw(game) {
     if (!width || !height) return;
     const f = game.curFloor;
@@ -1173,9 +1252,7 @@ export function createRenderer(canvas) {
     const camX = Math.floor(game.camX), camY = Math.floor(game.camY);
 
     ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(zoom, zoom);
-    ctx.translate(-camX, -camY);
+    applyWorldTransform(x, y, camX, camY);
     drawTiles(f, game.time, game.escapeMode, camX, camY, game.dungeonTheme);
     drawScenery(game);
     drawPickups(f.pickups, game.time, game.potionColors);
@@ -1184,6 +1261,7 @@ export function createRenderer(canvas) {
     ctx.restore();
 
     drawLighting(game, wx => x + (wx - camX) * zoom, wy => y + (wy - camY) * zoom);
+    drawNightvisionEffect(game, x, y, camX, camY);
     if (game.mode === 'play') {
       drawCompass(game);
       drawGlitchEffect(game);

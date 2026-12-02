@@ -197,15 +197,16 @@ export const WEAPONS = {
   },
   grass: {
     id: 'grass', name: 'GRASS SWORD', type: 'melee', minFloor: 2, vine: true,
-    dmg: 4, range: 76, vineSpeed: 360, baseHits: 1, cooldown: 0.30, knock: 115, crit: 0.22,
+    dmg: 6, range: 76, vineSpeed: 504, cooldown: 0.21, knock: 115, crit: 0.22,
+    strikeOdds: [0.55, 0.35, 0.10, 0, 0],
     color: '#5ee663', sprite: 'wpn_grass', sound: 'grassWhip',
-    desc: 'Living grass blade that snakes swiftly around walls to pierce foes. Crits strike twice!',
+    desc: 'Whip-fast living grass blade that snakes around walls. Can chain up to 3 strikes right away!',
     upgrades: [
-      'Tempered: +28 vine reach, faster extension & 10% quicker swings.',
-      'Mystic: +32 vine reach, swifter whip & 10% quicker swings.',
-      'Super: +1 damage, +12% crit chance & faster extension.',
-      'Exalted: +36 vine reach, blistering speed & 15% quicker recovery.',
-      'Legendary: Always strikes twice (thrice on crit!), hyper whip & CONTINUOUS FIRE!'
+      'Tempered: +28 reach, faster whip & higher 2-3 strike crit odds.',
+      'Mystic: +30 reach, swifter whip & unlocks 4-strike crits.',
+      'Super: +30 reach, faster speed, +1 dmg & stronger 3-4 strike odds.',
+      'Exalted: +32 reach, blistering speed, guaranteed 2+ hits & unlocks 5-strike crits!',
+      'Legendary: +32 reach, max speed, +1 dmg, peak 3-5 strike crits & CONTINUOUS FIRE!'
     ]
   },
   "bow": {
@@ -421,7 +422,7 @@ export const MAGIC_BONUSES = [
   { id: 'luck',        name: 'FORTUNE ELIXIR',   desc: 'Heightened luck, crits, and gold for a full minute.', dur: 60, color: '#ffd84d' },
   { id: 'armor',       name: 'IRONSKIN DRAUGHT', desc: 'Hardened skin reduces incoming damage for a full minute.', dur: 60, color: '#8fa8c8' },
   { id: 'nightvision', name: 'OWLSEYE TONIC',    desc: 'Piercing nightvision illuminates the catacomb for a full minute.', dur: 60, color: '#8cff9b' },
-  { id: 'drunk',       name: 'TAVERN MOONSHINE', desc: 'You are hammered! Controls are reversed for 30 seconds.', dur: 30, color: '#ff8a4c' },
+  { id: 'drunk',       name: 'TAVERN MOONSHINE', desc: 'You are hammered! Controls are reversed for 15 seconds.', dur: 15, color: '#ff8a4c' },
   { id: 'heal2',       name: 'MINOR MENDING',    desc: 'A warm draught replenishes +2 HP.', dur: 0, instant: true, heal: 2, color: '#ff5c7a' },
   { id: 'healFull',    name: 'ELIXIR OF LIFE',   desc: 'Pure vitality restores you to full HP!', dur: 0, instant: true, healFull: true, color: '#5effa1' }
 ];
@@ -641,10 +642,10 @@ export const ENEMY_TYPES = {
     "minFloor": 6
   },
   "dynamiter": {
-    "name": "Dynamiter",
+    "name": "Tick-Drone",
     "sprite": "en_dynamiter",
     "hp": 16,
-    "spd": 68,
+    "spd": 136,
     "dmg": 2,
     "coins": 34,
     "ai": "dynamiter",
@@ -810,11 +811,11 @@ export function getWeaponStats(player, weaponId) {
       if (lvl >= 6) { w.dmg += 1; w.cooldown *= 0.88; }
       break;
     case 'grass':
-      if (lvl >= 2) { w.range += 28; w.vineSpeed += 65; w.cooldown *= 0.90; }
-      if (lvl >= 3) { w.range += 32; w.vineSpeed += 70; w.cooldown *= 0.90; }
-      if (lvl >= 4) { w.dmg += 1; w.crit += 0.12; w.vineSpeed += 55; }
-      if (lvl >= 5) { w.range += 36; w.vineSpeed += 80; w.cooldown *= 0.85; }
-      if (lvl >= 6) { w.baseHits = 2; w.range += 24; w.vineSpeed += 85; w.cooldown *= 0.88; }
+      if (lvl >= 2) { w.range += 28; w.vineSpeed += 66; w.cooldown *= 0.92; w.strikeOdds = [0.38, 0.44, 0.18, 0, 0]; }
+      if (lvl >= 3) { w.range += 30; w.vineSpeed += 70; w.cooldown *= 0.92; w.strikeOdds = [0.22, 0.45, 0.25, 0.08, 0]; }
+      if (lvl >= 4) { w.range += 30; w.vineSpeed += 70; w.dmg += 1;         w.strikeOdds = [0.10, 0.40, 0.32, 0.18, 0]; }
+      if (lvl >= 5) { w.range += 32; w.vineSpeed += 75; w.cooldown *= 0.90; w.strikeOdds = [0, 0.34, 0.38, 0.20, 0.08]; }
+      if (lvl >= 6) { w.range += 32; w.vineSpeed += 85; w.dmg += 1;         w.strikeOdds = [0, 0.18, 0.36, 0.28, 0.18]; }
       break;
     case 'bow':
       if (lvl >= 2) w.cooldown *= 0.90;
@@ -840,6 +841,19 @@ export function getWeaponStats(player, weaponId) {
   }
   return w;
 }
+export function rollGrassHits(w, extraCrit = 0) {
+  const odds = w.strikeOdds || [0.55, 0.35, 0.10, 0, 0];
+  const roll = Math.min(0.9999, Math.random() + Math.max(0, extraCrit) * 0.45);
+  let acc = 0;
+  let maxHits = 1;
+  for (let i = 0; i < odds.length; i++) {
+    if (odds[i] > 0) maxHits = i + 1;
+    acc += odds[i];
+    if (roll < acc) return i + 1;
+  }
+  return maxHits;
+}
+
 export function activeWeapon(player) {
   const id = player?.weapons?.[player.activeSlot] || 'sword';
   return getWeaponStats(player, id);
