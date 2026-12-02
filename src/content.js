@@ -348,7 +348,8 @@ export const BARKEEP_RUMORS = [
   "Roller skates turn a narrow hall into a raceway, until you try stopping in front of an ogre's club.",
   "Smearing mud on a monster slows it once, not twice. Save your breath and swing harder.",
   "A crimson blade drinks a drop of life with every cut—handy if you've already bled for my neighbor.",
-  "Never let the stray plasma gun run too hot. It kills everything in the room, yourself included."
+  "Never let the stray plasma gun run too hot. It kills everything in the room, yourself included.",
+  'Keep your eyes on the shadowed corners of the flagstones. A tiny snail with glowing green eyes is worth a hundred gold.'
 ];
 
 export const SHOES = {
@@ -467,6 +468,43 @@ export function rollScrollQuest() {
     found: false,
     delivered: false
   };
+}
+
+export const DUNGEON_PALETTES = [
+  {
+    id: 'ashen', name: 'Ashen Crypt',
+    shallow: { floorA: [36, 33, 44], floorB: [42, 38, 52], wallFace: [48, 41, 56], wallTop: [70, 61, 82], voidBg: [17, 13, 23], pillarBody: [58, 52, 71], pillarTop: [94, 85, 115], accent: [90, 120, 95], fog: [10, 6, 18] },
+    deep:    { floorA: [24, 16, 38], floorB: [32, 20, 48], wallFace: [38, 22, 56], wallTop: [68, 38, 94], voidBg: [11, 6, 18],  pillarBody: [50, 30, 74], pillarTop: [96, 62, 134], accent: [122, 72, 148], fog: [16, 6, 28] }
+  },
+  {
+    id: 'moss', name: 'Sunken Moss',
+    shallow: { floorA: [32, 40, 38], floorB: [38, 47, 44], wallFace: [40, 50, 48], wallTop: [62, 78, 72], voidBg: [12, 18, 17], pillarBody: [48, 62, 58], pillarTop: [80, 102, 94], accent: [92, 145, 96], fog: [6, 14, 14] },
+    deep:    { floorA: [16, 32, 30], floorB: [21, 41, 38], wallFace: [22, 44, 42], wallTop: [38, 76, 70], voidBg: [6, 14, 14],  pillarBody: [28, 58, 54], pillarTop: [54, 104, 94], accent: [86, 178, 124], fog: [4, 20, 18] }
+  },
+  {
+    id: 'bloodstone', name: 'Bloodstone Vault',
+    shallow: { floorA: [42, 33, 35], floorB: [49, 38, 40], wallFace: [54, 40, 42], wallTop: [78, 58, 60], voidBg: [20, 12, 14], pillarBody: [66, 48, 50], pillarTop: [104, 76, 78], accent: [130, 72, 68], fog: [18, 6, 10] },
+    deep:    { floorA: [34, 16, 20], floorB: [44, 20, 26], wallFace: [52, 20, 26], wallTop: [88, 34, 42], voidBg: [16, 5, 8],   pillarBody: [66, 26, 32], pillarTop: [118, 50, 58], accent: [176, 54, 62], fog: [26, 5, 10] }
+  },
+  {
+    id: 'ochre', name: 'Sepulchre Ochre',
+    shallow: { floorA: [44, 39, 32], floorB: [52, 46, 37], wallFace: [56, 48, 38], wallTop: [84, 72, 56], voidBg: [20, 16, 12], pillarBody: [68, 58, 44], pillarTop: [110, 94, 72], accent: [134, 118, 76], fog: [16, 12, 6] },
+    deep:    { floorA: [36, 26, 16], floorB: [46, 34, 21], wallFace: [54, 36, 20], wallTop: [92, 62, 34], voidBg: [16, 10, 5],  pillarBody: [68, 46, 26], pillarTop: [122, 84, 46], accent: [174, 122, 52], fog: [24, 14, 5] }
+  },
+  {
+    id: 'indigo', name: 'Abyssal Indigo',
+    shallow: { floorA: [30, 35, 46], floorB: [36, 42, 55], wallFace: [38, 44, 58], wallTop: [58, 68, 88], voidBg: [11, 14, 22], pillarBody: [48, 56, 74], pillarTop: [80, 94, 122], accent: [88, 122, 152], fog: [6, 10, 22] },
+    deep:    { floorA: [16, 22, 42], floorB: [21, 30, 54], wallFace: [22, 32, 60], wallTop: [40, 58, 104], voidBg: [6, 9, 20],  pillarBody: [30, 44, 80], pillarTop: [60, 86, 142], accent: [74, 142, 198], fog: [5, 10, 30] }
+  },
+  {
+    id: 'basalt', name: 'Sulfur Basalt',
+    shallow: { floorA: [37, 36, 34], floorB: [44, 42, 39], wallFace: [48, 45, 42], wallTop: [72, 67, 60], voidBg: [15, 14, 13], pillarBody: [60, 56, 50], pillarTop: [96, 88, 76], accent: [122, 118, 68], fog: [14, 12, 8] },
+    deep:    { floorA: [26, 24, 20], floorB: [34, 30, 24], wallFace: [42, 32, 24], wallTop: [78, 56, 36], voidBg: [12, 9, 7],   pillarBody: [54, 42, 32], pillarTop: [108, 80, 48], accent: [168, 142, 48], fog: [22, 14, 6] }
+  }
+];
+
+export function rollDungeonTheme() {
+  return DUNGEON_PALETTES[Math.floor(Math.random() * DUNGEON_PALETTES.length)];
 }
 
 export const ENEMY_TYPES = {

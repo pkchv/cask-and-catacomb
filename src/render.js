@@ -1,7 +1,7 @@
-import { activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL } from './content.js?v=15';
-import { SPRITES } from './sprites.js?v=15';
-import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=15';
-import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=15';
+import { activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL, DUNGEON_PALETTES } from './content.js?v=16';
+import { SPRITES } from './sprites.js?v=16';
+import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=16';
+import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=16';
 
 export function createRenderer(canvas) {
   const viewport = canvas.parentElement;
@@ -57,48 +57,94 @@ export function createRenderer(canvas) {
   }
 
   const wardenSpriteCache = new Map();
-  function getWardenSprite(name, buffs, isBoss) {
-    const key = name + '|' + (isBoss ? 'B:' : 'W:') + [...buffs].sort().join('+');
+  function getWardenSprite(enemyType, spriteName, buffs, isBoss) {
+    const key = enemyType + '|' + spriteName + '|' + (isBoss ? 'B:' : 'W:') + [...buffs].sort().join('+');
     let cached = wardenSpriteCache.get(key);
     if (cached) return cached;
 
-    const src = SPRITES[name];
+    const src = SPRITES[spriteName];
     const c = document.createElement('canvas');
-    c.width = src.width;
-    c.height = src.height;
+    c.width = 18;
+    c.height = 18;
     const g = c.getContext('2d');
-    g.drawImage(src, 0, 0);
-    const img = g.getImageData(0, 0, c.width, c.height);
+    g.drawImage(src, 1, 1);
+    const img = g.getImageData(0, 0, 18, 18);
     const d = img.data;
 
-    // Crisp dark-fantasy luminance ramps (zero muddy hue-clashing on green/cyan sprites):
-    // hp+dmg: Blood-Iron (obsidian -> iron crimson -> bone-rose highlight)
-    // hp+spd: Abyssal Violet (pitch black -> night violet -> eerie pale amethyst)
-    // dmg+spd: Spectral Slate (pitch black -> cold gothic blue-slate -> ghostly pale silver)
     const hasHp = buffs.includes('hp');
     const hasDmg = buffs.includes('dmg');
     const hasSpd = buffs.includes('spd');
-
-    let low, mid, high;
-    if (hasHp && hasDmg) {
-      low  = [24, 10, 16];
-      mid  = isBoss ? [150, 26, 44] : [118, 28, 44];
-      high = isBoss ? [232, 134, 146] : [206, 126, 138];
-    } else if (hasHp && hasSpd) {
-      low  = [16, 10, 30];
-      mid  = isBoss ? [102, 42, 168] : [84, 42, 142];
-      high = isBoss ? [204, 152, 248] : [182, 142, 224];
-    } else {
-      low  = [14, 16, 26];
-      mid  = isBoss ? [72, 86, 118] : [64, 76, 104];
-      high = isBoss ? [216, 226, 242] : [188, 198, 218];
-    }
-
+    const buffTrim = hasHp && hasDmg ? '#cf2b42' : hasHp && hasSpd ? '#9b5de5' : '#cfd8e8';
     const lerp = (a, b, t) => Math.round(a + (b - a) * t);
 
-    for (let y = 0; y < c.height; y++) {
-      for (let x = 0; x < c.width; x++) {
-        const i = (y * c.width + x) * 4;
+    // Keep skeletons and ash wraiths on the exact existing gothic luminance-ramp recolor
+    const useClassicRamp = enemyType === 'skeleton' || enemyType === 'dreadSkeleton' || enemyType === 'wraith';
+
+    let low, mid, high;
+    if (useClassicRamp) {
+      if (hasHp && hasDmg) {
+        low  = [24, 10, 16];
+        mid  = isBoss ? [150, 26, 44] : [118, 28, 44];
+        high = isBoss ? [232, 134, 146] : [206, 126, 138];
+      } else if (hasHp && hasSpd) {
+        low  = [16, 10, 30];
+        mid  = isBoss ? [102, 42, 168] : [84, 42, 142];
+        high = isBoss ? [204, 152, 248] : [182, 142, 224];
+      } else {
+        low  = [14, 16, 26];
+        mid  = isBoss ? [72, 86, 118] : [64, 76, 104];
+        high = isBoss ? [216, 226, 242] : [188, 198, 218];
+      }
+    } else if (enemyType === 'zombie') {
+      // Zombies stay rotten green or corpse grey
+      if (hasHp && hasDmg) { low = [16, 28, 14]; mid = [64, 106, 46]; high = [142, 186, 112]; }
+      else if (hasHp && hasSpd) { low = [20, 24, 22]; mid = [82, 92, 88]; high = [164, 174, 168]; }
+      else { low = [18, 26, 18]; mid = [72, 98, 68]; high = [156, 176, 144]; }
+    } else if (enemyType === 'sludge' || enemyType === 'spitter') {
+      // Slimes & crawlers stay toxic green / bilge / dark chitin
+      if (hasHp && hasDmg) { low = [10, 26, 12]; mid = [36, 116, 44]; high = [138, 232, 92]; }
+      else if (hasHp && hasSpd) { low = [8, 22, 20]; mid = [26, 98, 76]; high = [112, 224, 168]; }
+      else { low = [18, 24, 10]; mid = [84, 108, 34]; high = [186, 212, 96]; }
+    } else if (enemyType === 'wolf' || enemyType === 'bear' || enemyType === 'bat') {
+      // Beasts keep dark charcoal / ashen / deep russet pelts
+      if (hasHp && hasDmg) { low = [18, 12, 12]; mid = [72, 42, 36]; high = [148, 104, 92]; }
+      else if (hasHp && hasSpd) { low = [14, 14, 18]; mid = [56, 58, 68]; high = [142, 148, 164]; }
+      else { low = [16, 14, 12]; mid = [66, 56, 46]; high = [156, 142, 122]; }
+    } else if (enemyType === 'ogre') {
+      // Ogres keep bruised slate-moss troll skin
+      low = [16, 22, 18];
+      mid = hasHp && hasDmg ? [64, 82, 54] : [60, 74, 72];
+      high = [148, 166, 134];
+    } else if (enemyType === 'mummy') {
+      // Mummies keep ancient charred / ash burial bandages
+      low = [22, 18, 15];
+      mid = hasHp && hasDmg ? [102, 86, 68] : [96, 92, 84];
+      high = [196, 184, 156];
+    } else if (enemyType === 'minotaur') {
+      // Minotaurs keep obsidian-black / dark iron-bull hide
+      low = [14, 10, 10];
+      mid = hasHp && hasDmg ? [82, 32, 26] : [52, 44, 46];
+      high = [174, 142, 118];
+    } else if (enemyType === 'knight' || enemyType === 'crossbowman' || enemyType === 'thief' || enemyType === 'dynamiter') {
+      // Martial enemies get blackened forged iron / gunmetal armor
+      low = [12, 13, 18];
+      mid = hasHp && hasDmg ? [68, 56, 62] : [58, 64, 76];
+      high = [166, 174, 188];
+    } else if (enemyType === 'lich') {
+      // Lich keeps ancient frost-blackened bone & deep glacial navy
+      low = [8, 14, 24];
+      mid = [40, 76, 110];
+      high = [194, 232, 248];
+    } else {
+      // Vampires, Warlocks, Void Warlocks, Cultists: pitch obsidian robes with subtle tint
+      low = [10, 8, 14];
+      mid = hasHp && hasDmg ? [78, 22, 34] : hasHp && hasSpd ? [54, 28, 86] : [48, 44, 62];
+      high = [198, 182, 196];
+    }
+
+    for (let y = 1; y < 17; y++) {
+      for (let x = 1; x < 17; x++) {
+        const i = (y * 18 + x) * 4;
         if (d[i + 3] < 20) continue;
         const r = d[i], gr = d[i + 1], b = d[i + 2];
         const maxC = Math.max(r, gr, b);
@@ -106,25 +152,19 @@ export function createRenderer(canvas) {
         const lum = (0.299 * r + 0.587 * gr + 0.114 * b) / 255;
         const sat = (maxC - minC) / 255;
 
-        // Keep the haunting blood-red eyes in the upper face zone
-        const inFace = y >= 2 && y <= 7 && x >= 3 && x <= 12;
-        const isEye = inFace && ((sat > 0.34 && lum > 0.20) || (lum > 0.80 && (x === 5 || x === 6 || x === 9 || x === 10)));
+        const inFace = y >= 3 && y <= 8 && x >= 4 && x <= 13;
+        const isEye = inFace && ((sat > 0.34 && lum > 0.20) || (lum > 0.80 && (x === 6 || x === 7 || x === 10 || x === 11)));
         if (isEye) {
           d[i] = isBoss ? 255 : 240;
           d[i + 1] = isBoss ? 24 : 22;
           d[i + 2] = isBoss ? 48 : 42;
           continue;
         }
-
-        // Deep pitch-black gothic outlines
         if (lum < 0.16) {
-          d[i] = 8;
-          d[i + 1] = 5;
-          d[i + 2] = 12;
+          d[i] = 8; d[i + 1] = 5; d[i + 2] = 11;
           continue;
         }
 
-        // Remap luminance onto the chosen 3-stop dark-fantasy ramp
         const t = clamp((lum - 0.16) / 0.84, 0, 1);
         const seg = t < 0.55 ? t / 0.55 : (t - 0.55) / 0.45;
         const from = t < 0.55 ? low : mid;
@@ -134,8 +174,62 @@ export function createRenderer(canvas) {
         d[i + 2] = lerp(from[2], to[2], seg);
       }
     }
-
     g.putImageData(img, 0, 0);
+
+    // Bake distinct species visual modifications directly onto the cached 18x18 sprite
+    const px = (col, x, y, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+    if (!useClassicRamp) {
+      if (enemyType === 'zombie') {
+        // Iron cleaver / spike lodged into the zombie's head + ragged shoulder bone
+        px('#121018', 11, 0, 4, 4);
+        px('#b8c4d4', 12, 1, 2, 2);
+        px('#9e2432', 11, 3, 2, 1);
+        px(buffTrim, 4, 9, 2, 1);
+      } else if (enemyType === 'knight' || enemyType === 'crossbowman') {
+        // Horned gothic helm spikes + buff-colored plume/shoulder trim
+        px('#100c14', 3, 1, 2, 3); px('#d6dce6', 3, 1, 1, 2);
+        px('#100c14', 13, 1, 2, 3); px('#d6dce6', 14, 1, 1, 2);
+        px(buffTrim, 7, 0, 4, 2);
+        px(buffTrim, 2, 8, 2, 2); px(buffTrim, 14, 8, 2, 2);
+      } else if (enemyType === 'ogre') {
+        // Prominent white tusks + spiked iron pauldron
+        px('#f5ebd6', 5, 6, 1, 2); px('#f5ebd6', 12, 6, 1, 2);
+        px('#121018', 0, 7, 3, 4); px('#8b96a6', 1, 7, 2, 2); px(buffTrim, 1, 9, 2, 1);
+      } else if (enemyType === 'minotaur') {
+        // Longer blood-tipped horns + bright brass nose ring
+        px('#f5ebd6', 0, 0, 2, 2); px('#d9263e', 0, 0, 1, 1);
+        px('#f5ebd6', 16, 0, 2, 2); px('#d9263e', 17, 0, 1, 1);
+        px('#ffd84d', 8, 7, 2, 2);
+      } else if (enemyType === 'wolf' || enemyType === 'bear') {
+        // Pale fangs + spiked iron collar with buff gem
+        px('#f5f7fa', 6, 7, 1, 2); px('#f5f7fa', 11, 7, 1, 2);
+        px('#1c1824', 5, 9, 8, 2); px(buffTrim, 8, 9, 2, 2);
+      } else if (enemyType === 'bat') {
+        // Sharp crimson-tipped bat wings
+        px(buffTrim, 0, 3, 2, 2); px(buffTrim, 16, 3, 2, 2);
+      } else if (enemyType === 'sludge' || enemyType === 'spitter') {
+        // Toxic dorsal spines & glowing poison bubbles
+        px('#b8ff6b', 6, 1, 1, 2); px('#b8ff6b', 11, 1, 1, 2);
+        px(buffTrim, 4, 8, 2, 2); px(buffTrim, 12, 9, 2, 2);
+      } else if (enemyType === 'mummy') {
+        // Tarnished gold funerary collar & tattered aura wrap
+        px('#d9a841', 5, 8, 8, 2); px(buffTrim, 8, 8, 2, 2);
+      } else if (enemyType === 'thief' || enemyType === 'dynamiter') {
+        // Buff-colored bandana/goggle trim & dagger/fuse glint
+        px(buffTrim, 4, 6, 10, 1);
+        px('#ffe866', 15, 7, 2, 2);
+      } else if (enemyType === 'vampire' || enemyType === 'warlock' || enemyType === 'voidWarlock' || enemyType === 'cultist') {
+        // High gothic collar peaks & occult buff rune on chest
+        px('#100a14', 2, 5, 2, 4); px(buffTrim, 3, 6, 1, 3);
+        px('#100a14', 14, 5, 2, 4); px(buffTrim, 14, 6, 1, 3);
+        px(buffTrim, 8, 10, 2, 2);
+      } else if (enemyType === 'lich') {
+        // Extra jagged frost-iron crown prongs
+        px('#4ef5ff', 3, 0, 1, 2); px('#4ef5ff', 13, 0, 1, 2);
+        px(buffTrim, 8, 11, 2, 2);
+      }
+    }
+
     wardenSpriteCache.set(key, c);
     return c;
   }
@@ -149,6 +243,37 @@ export function createRenderer(canvas) {
   baseGrad.addColorStop(1, 'rgba(0,0,0,0)');
   glowCtx.fillStyle = baseGrad;
   glowCtx.fillRect(0, 0, 128, 128);
+  const floorPaletteCache = new Map();
+  function getFloorPalette(theme, depth) {
+    const th = theme || DUNGEON_PALETTES[0];
+    const key = th.id + ':' + depth;
+    let cached = floorPaletteCache.get(key);
+    if (cached) return cached;
+    const t = clamp((depth - 1) / Math.max(1, FINAL_DEPTH - 1), 0, 1);
+    const mix = (a, b) => [
+      Math.round(a[0] + (b[0] - a[0]) * t),
+      Math.round(a[1] + (b[1] - a[1]) * t),
+      Math.round(a[2] + (b[2] - a[2]) * t)
+    ];
+    const rgb = c => 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
+    const rgba = (c, a) => 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
+    const s = th.shallow, d = th.deep;
+    const fog = mix(s.fog, d.fog);
+    cached = {
+      floorA: rgb(mix(s.floorA, d.floorA)),
+      floorB: rgb(mix(s.floorB, d.floorB)),
+      wallFace: rgb(mix(s.wallFace, d.wallFace)),
+      wallTop: rgb(mix(s.wallTop, d.wallTop)),
+      voidBg: rgb(mix(s.voidBg, d.voidBg)),
+      pillarBody: rgb(mix(s.pillarBody, d.pillarBody)),
+      pillarTop: rgb(mix(s.pillarTop, d.pillarTop)),
+      accent: rgba(mix(s.accent, d.accent), 0.18 + t * 0.14),
+      fog
+    };
+    floorPaletteCache.set(key, cached);
+    return cached;
+  }
+
   let width = 0, height = 0, pixelRatio, zoom;
 
   function resize() {
@@ -205,7 +330,7 @@ export function createRenderer(canvas) {
     ctx.drawImage(SPRITES[name], Math.floor(x - w / 2), Math.floor(y - h / 2), w, h);
   }
 
-  function drawTiles(floor, time, escape, camX, camY) {
+  function drawTiles(floor, time, escape, camX, camY, theme) {
     const tavern = floor.depth === 0;
     const halfW = width / zoom * 0.56;
     const halfH = height / zoom * 0.56;
@@ -213,8 +338,8 @@ export function createRenderer(canvas) {
     const maxX = Math.min(floor.w - 1, Math.ceil((camX + halfW) / TILE));
     const minY = Math.max(0, Math.floor((camY - halfH) / TILE));
     const maxY = Math.min(floor.h - 1, Math.ceil((camY + halfH) / TILE));
-    const deep = floor.depth >= 7;
-    const colors = tavern ? ['#6e4529', '#633c23'] : deep ? ['#1c1626', '#21192e'] : ['#23202b', '#292533'];
+    const pal = tavern ? null : getFloorPalette(theme, floor.depth);
+    const colors = tavern ? ['#6e4529', '#633c23'] : [pal.floorA, pal.floorB];
 
     for (let ty = minY; ty <= maxY; ty++) {
       for (let tx = minX; tx <= maxX; tx++) {
@@ -222,12 +347,12 @@ export function createRenderer(canvas) {
         const x = tx * TILE, y = ty * TILE;
         if (tile === T.WALL) {
           if (floor.grid[ty + 1]?.[tx] !== undefined && floor.grid[ty + 1][tx] !== T.WALL) {
-            rect(tavern ? '#4a2e20' : deep ? '#261b33' : '#2e2736', x, y, TILE, TILE);
-            rect(tavern ? '#6b422a' : deep ? '#3d2c4f' : '#453b52', x, y, TILE, 7);
+            rect(tavern ? '#4a2e20' : pal.wallFace, x, y, TILE, TILE);
+            rect(tavern ? '#6b422a' : pal.wallTop, x, y, TILE, 7);
             rect('#0006', x, y + 13, TILE, 1);
             rect('#0006', x + (tx % 2 ? 10 : 16), y + 7, 1, 6);
             rect('#0006', x + (tx % 2 ? 18 : 6), y + 14, 1, 10);
-          } else rect(tavern ? '#211410' : '#110d17', x, y, TILE, TILE);
+          } else rect(tavern ? '#211410' : pal.voidBg, x, y, TILE, TILE);
           continue;
         }
 
@@ -239,7 +364,7 @@ export function createRenderer(canvas) {
         } else {
           rect('#0004', x, y, TILE, 1);
           rect('#0004', x, y, 1, TILE);
-          if (hash === 0) rect('#5a785f29', x + 4, y + 5, 5, 3);
+          if (hash === 0) rect(pal.accent, x + 4, y + 5, 5, 3);
         }
 
         if (floor.hasIce) {
@@ -276,8 +401,8 @@ export function createRenderer(canvas) {
 
         switch (tile) {
           case T.PILLAR:
-            rect(tavern ? '#52321e' : '#3a3447', x + 3, y + 2, TILE - 6, TILE - 4);
-            rect(tavern ? '#8a5938' : '#5e5573', x + 3, y + 2, TILE - 6, 6);
+            rect(tavern ? '#52321e' : pal.pillarBody, x + 3, y + 2, TILE - 6, TILE - 4);
+            rect(tavern ? '#8a5938' : pal.pillarTop, x + 3, y + 2, TILE - 6, 6);
             rect('#b8863b', x + 3, y + 10, TILE - 6, 2);
             break;
           case T.BAR:
@@ -433,6 +558,16 @@ export function createRenderer(canvas) {
           circle('rgba(107, 232, 255, 0.32)', x, y + 1, 11 + Math.sin(time * 5) * 2);
           drawSprite('scroll_quest', x, bobbedY);
           break;
+        case 'snail': {
+          drawSprite('snail', x, y + 3, 10, 8);
+          const glowPulse = 0.55 + 0.45 * Math.sin(time * 5 + x);
+          ctx.save();
+          ctx.globalAlpha = glowPulse;
+          rect('#b8ff8a', Math.floor(x + 2), Math.floor(y - 1), 1, 1);
+          rect('#b8ff8a', Math.floor(x + 4), Math.floor(y - 1), 1, 1);
+          ctx.restore();
+          break;
+        }
         case 'lamp':
           drawSprite('item_lamp', x, bobbedY);
           break;
@@ -525,7 +660,8 @@ export function createRenderer(canvas) {
       if (enemy.hurtFlash > 0) {
         ctx.drawImage(getFlashSprite(sprite), Math.floor(-s / 2), Math.floor(-s / 2), s, s);
       } else if (enemy.isInitial && enemy.wardenBuffs?.length) {
-        ctx.drawImage(getWardenSprite(sprite, enemy.wardenBuffs, !!enemy.isFloorBoss), Math.floor(-s / 2), Math.floor(-s / 2), s, s);
+        const ws = Math.round(s * 18 / 16);
+        ctx.drawImage(getWardenSprite(enemy.type, sprite, enemy.wardenBuffs, !!enemy.isFloorBoss), Math.floor(-ws / 2), Math.floor(-ws / 2), ws, ws);
       } else {
         drawSprite(sprite, 0, 0, s);
       }
@@ -849,7 +985,10 @@ export function createRenderer(canvas) {
 
     light.globalCompositeOperation = 'source-over';
     light.clearRect(0, 0, w, h);
-    light.fillStyle = game.escapeMode ? 'rgba(' + red + ',4,12,' + darkness + ')' : 'rgba(8,5,16,' + darkness + ')';
+    const fog = floor.depth > 0 ? getFloorPalette(game.dungeonTheme, floor.depth).fog : [8, 5, 16];
+    light.fillStyle = game.escapeMode
+      ? 'rgba(' + red + ',4,12,' + darkness + ')'
+      : 'rgba(' + fog[0] + ',' + fog[1] + ',' + fog[2] + ',' + darkness + ')';
     light.fillRect(0, 0, w, h);
     light.globalCompositeOperation = 'destination-out';
 
@@ -876,6 +1015,7 @@ export function createRenderer(canvas) {
     for (const shot of game.projectiles) glow(shot.x, shot.y, shot.kind === 'voidOrb' ? 48 : 28, shot.kind === 'voidOrb' ? 0.85 : 0.65);
     for (const item of floor.pickups) {
       if (item.kind === 'reliquary') glow(item.x, item.y, 88, 0.95);
+      else if (item.kind === 'snail') glow(item.x, item.y, 16, 0.45);
     }
 
     light.globalAlpha = 1;
@@ -1001,7 +1141,7 @@ export function createRenderer(canvas) {
     ctx.translate(x, y);
     ctx.scale(zoom, zoom);
     ctx.translate(-camX, -camY);
-    drawTiles(f, game.time, game.escapeMode, camX, camY);
+    drawTiles(f, game.time, game.escapeMode, camX, camY, game.dungeonTheme);
     drawScenery(game);
     drawPickups(f.pickups, game.time, game.potionColors);
     drawActors(game);

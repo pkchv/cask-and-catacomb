@@ -521,4 +521,18 @@ export function buildAllSprites() {
     '...110......1100........'
   ], 24, 24);
 
+  sprite('snail', {
+    o: '#1a120a', d: '#4f2c14', b: '#875024', l: '#b87a42',
+    y: '#f2e8a4', s: '#d4c474', e: '#9cff6b'
+  }, [
+    '.......e.e',
+    '..oooo..y.',
+    '.odbbdo.y.',
+    'odblbmdoy.',
+    'odbdbldyyo',
+    'odbbldyyyo',
+    '.ooyyyyyo.',
+    '..osssso..'
+  ].map(r => r.replace(/m/g, 'd')), 8, 10);
+
 }

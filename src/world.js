@@ -1,5 +1,5 @@
-import { BARKEEP_RUMORS, MAGIC_BONUSES, ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=15';
-import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=15';
+import { BARKEEP_RUMORS, MAGIC_BONUSES, ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=16';
+import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=16';
 
 export const T = { WALL: 0, FLOOR: 1, PILLAR: 2, BAR: 3, FIRE: 4, DOWN: 5, UP: 6, BOARD: 7 };
 const WALKABLE = new Set([T.FLOOR, T.DOWN, T.UP]);
@@ -90,7 +90,7 @@ export function createTavernFloor() {
   };
 }
 
-export function generateDungeonFloor(depth, player = null, scrollTargetFloor = null) {
+export function generateDungeonFloor(depth, player = null, scrollTargetFloor = null, snailTargetFloor = null) {
   const w = 34 + Math.min(8, depth);
   const h = 26 + Math.min(6, depth);
   const grid = Array.from({ length: h }, () => Array(w).fill(T.WALL));
@@ -237,6 +237,30 @@ export function generateDungeonFloor(depth, player = null, scrollTargetFloor = n
   for (let l = 0; l < floorLootCount && freeLootTiles.length; l++) {
     const [pt] = freeLootTiles.splice(randInt(0, freeLootTiles.length - 1), 1);
     spawnLootAt(pickups, pt.x, pt.y, depth, player, true);
+  }
+
+  if (snailTargetFloor && depth === snailTargetFloor) {
+    const edgeCandidates = [];
+    rooms.forEach((room, index) => {
+      if (index === 0) return;
+      for (let ty = room.y + 1; ty < room.y + room.h - 1; ty++) {
+        for (let tx = room.x + 1; tx < room.x + room.w - 1; tx++) {
+          const onEdge = tx === room.x + 1 || tx === room.x + room.w - 2 || ty === room.y + 1 || ty === room.y + room.h - 2;
+          if (!onEdge || grid[ty][tx] !== T.FLOOR || (tx === room.cx && ty === room.cy)) continue;
+          if (room === end && tx === room.cx && ty === room.cy + 1) continue;
+          const pt = center(tx, ty);
+          if (!collidesWorld({ w, h, grid }, pt.x, pt.y, 9) &&
+              !pickups.some(i => i.x === pt.x && i.y === pt.y) &&
+              !props.some(pr => pr.x === pt.x && pr.y === pt.y)) {
+            edgeCandidates.push(pt);
+          }
+        }
+      }
+    });
+    const snailSpot = edgeCandidates.length ? pick(edgeCandidates) : (freeLootTiles.length ? pick(freeLootTiles) : null);
+    if (snailSpot) {
+      pickups.push({ kind: 'snail', x: snailSpot.x, y: snailSpot.y, bob: 0 });
+    }
   }
 
   if (isVault) {

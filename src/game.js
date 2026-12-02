@@ -1,16 +1,16 @@
-import { SFX } from './audio.js?v=15';
-import { createCombat } from './combat.js?v=15';
+import { SFX } from './audio.js?v=16';
+import { createCombat } from './combat.js?v=16';
 import {
   WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL, CROWN_MESSAGES,
-  rollPotionColors, rollScrollQuest, activeWeapon, dashCooldown, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
-} from './content.js?v=15';
-import { bindInputs } from './input.js?v=15';
-import { createRenderer } from './render.js?v=15';
-import { buildAllSprites } from './sprites.js?v=15';
-import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=15';
+  rollPotionColors, rollScrollQuest, rollDungeonTheme, activeWeapon, dashCooldown, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
+} from './content.js?v=16';
+import { bindInputs } from './input.js?v=16';
+import { createRenderer } from './render.js?v=16';
+import { buildAllSprites } from './sprites.js?v=16';
+import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=16';
 import {
   createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth, resolveWallStuck, isPointOnIce, updateFloorIce
-} from './world.js?v=15';
+} from './world.js?v=16';
 
 const ui = Object.fromEntries([
   'gameCanvas', 'hud', 'touchControls', 'titleOverlay', 'endOverlay',
@@ -28,7 +28,7 @@ const game = {
   toastTimer: 0, horrorFlicker: 0, nextInteraction: 0,
   floors: [], curFloor: null, player: null,
   camX: 0, camY: 0,
-  potionColors: rollPotionColors(), scrollQuest: rollScrollQuest(),
+  potionColors: rollPotionColors(), scrollQuest: rollScrollQuest(), dungeonTheme: rollDungeonTheme(), snailFloor: randInt(1, FINAL_DEPTH), snailFound: false,
   crownTributeLevel: 0,
   floatingTexts: [], particles: [], slashes: [], beams: [], projectiles: [],
   puddles: [], hexes: [], iceBursts: [], vines: [], explosions: [], mines: [], spawners: [], horrorEyes: []
@@ -123,7 +123,7 @@ function enterFloor(depth, ascending) {
   p.grabbedBy = null;
   p.glitchTimer = 0;
   game.maxDepth = Math.max(game.maxDepth, depth);
-  game.floors[depth] ??= depth === 0 ? createTavernFloor() : generateDungeonFloor(depth, p, game.scrollQuest?.targetFloor);
+  game.floors[depth] ??= depth === 0 ? createTavernFloor() : generateDungeonFloor(depth, p, game.scrollQuest?.targetFloor, game.snailFound ? null : game.snailFloor);
   const f = game.curFloor = game.floors[depth];
   for (const group of ['projectiles', 'puddles', 'hexes', 'iceBursts', 'vines', 'explosions', 'mines', 'slashes', 'beams', 'spawners', 'particles', 'floatingTexts', 'horrorEyes']) {
     game[group].length = 0;
@@ -215,7 +215,7 @@ function startNewRun() {
   input.reset();
   Object.assign(game, {
     mode: 'play', time: 0, hitStop: 0, shake: 0, maxDepth: 0, escapeMode: false,
-    coins: 0, kills: 0, crownTributeLevel: 0, potionColors: rollPotionColors(), scrollQuest: rollScrollQuest(), floors: [], player: createPlayer()
+    coins: 0, kills: 0, crownTributeLevel: 0, potionColors: rollPotionColors(), scrollQuest: rollScrollQuest(), dungeonTheme: rollDungeonTheme(), snailFloor: randInt(1, FINAL_DEPTH), snailFound: false, floors: [], player: createPlayer()
   });
   ui.titleOverlay.classList.add('hidden');
   ui.endOverlay.classList.add('hidden');
@@ -821,6 +821,19 @@ function updatePickups(dt) {
     }
 
     const d = dist(p.x, p.y, item.x, item.y);
+    if (item.kind === 'snail') {
+      if (d < 13 && hasLineOfSight(f, p.x, p.y, item.x, item.y)) {
+        game.snailFound = true;
+        game.coins += 100;
+        SFX.unlock();
+        spawnParticles(item.x, item.y, '#9cff6b', 14, 85);
+        floatText(item.x, item.y - 12, 'YOU FOUND THE SNAIL! +100g', '#9cff6b');
+        toast('YOU FOUND THE SNAIL!', '+100 coins!');
+        f.pickups.splice(i, 1);
+        refreshHud();
+      }
+      continue;
+    }
     if (d >= magnet || !hasLineOfSight(f, p.x, p.y, item.x, item.y)) continue;
     if (item.kind === 'coin' || item.kind === 'gem' || item.kind === 'diamond') {
       if (d < 13) {
