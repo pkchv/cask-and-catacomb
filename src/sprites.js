@@ -239,29 +239,49 @@ export function buildAllSprites() {
     '...ooo....ooo...'
   ]);
 
-  // Shared upper bodies for 2-frame leg cycle
-  const THIEF_UPPER_BASE       = ['.....oooooo.....', '....oddddddo....', '...odssssssdo...', '...odeeeeeedo...', '...odrrrrrrdo...', '....ooddddoo....', '...ooddddddoo...', '..oooddggddooo..', '..osooddddooso..', '...ooddddddoo...'];
-  const THIEF_UPPER_BANDOLIER  = ['.....oooooo.....', '....oddddddo....', '...odssssssdo...', '...odeeeeeedo...', '...odrrrrrrdo...', '....ooddddoo....', '...oodtddddoo...', '..oooddgtddooo..', '..osoodddtooso..', '...ooddddddoo...'];
-  const THIEF_UPPER_HARNESS    = ['.....oooooo.....', '....oddddddo....', '...odssssssdo...', '...odeeeeeedo...', '...odrrrrrrdo...', '....ooddddoo....', '...oodkddkdoo...', '..oooddggddooo..', '..osodkddkdoso..', '...ooddddddoo...'];
+  const THIEF_UPPER_BASE = [
+    '.....oooooo.....', '....oddddddo....', '...odssssssdo...', '...odeeeeeedo...',
+    '...odrrrrrrdo...', '....ooddddoo....', '...ooddddddoo...', '..oooddggddooo..',
+    '..osooddddooso..', '...ooddddddoo...'
+  ];
+  const THIEF_UPPER_BANDOLIER = [
+    '.....oooooo.....', '....oddddddo....', '...odssssssdo...', '...odeeeeeedo...',
+    '...odrrrrrrdo...', '....ooddddoo....', '...oodtddddoo...', '..oooddgtddooo..',
+    '..osoodddtooso..', '...ooddddddoo...'
+  ];
+  const THIEF_UPPER_HARNESS = [
+    '.....oooooo.....', '....oddddddo....', '...odssssssdo...', '...odeeeeeedo...',
+    '...odrrrrrrdo...', '....ooddddoo....', '...oodkddkdoo...', '..oooddggddooo..',
+    '..osodkddkdoso..', '...ooddddddoo...'
+  ];
 
-  // Alternating leg walk frames (Option 1)
-  const THIEF_LEGS_ORIG = ['...oodd..ddoo...', '...ooo....ooo...'];
-  const THIEF_LEGS_F0   = ['...oooo..ddoo...', '.........oooo...'];
-  const THIEF_LEGS_F1   = ['...oodd..oooo...', '...oooo.........'];
+  // Option A: Sleek Seated Magic Carpet (2-frame fluttering corner tassels)
+  const THIEF_CARPET_F0 = [
+    '.ooooddddddoooo.',
+    'ofpccccppccccpfo',
+    '.ofoooooooooofo.'
+  ];
+  const THIEF_CARPET_F1 = [
+    'f.oooddddddooo.f',
+    'oopccccppccccpoo',
+    '..oooooooooooo..'
+  ];
 
-  const THIEF_PAL = { o: '#100c17', d: '#2f293d', s: '#e8bc96', e: '#ffef70', r: '#b52437', g: '#ffd147' };
-  const THIEF_MOSS = { o: '#0c1210', d: '#243b33', s: '#e8bc96', e: '#f5eb8c', r: '#b52437', g: '#e8c458' };
-  const THIEF_BAND = { o: '#100c17', d: '#292438', s: '#e8bc96', e: '#ffef70', r: '#b52437', g: '#ffd147', t: '#b88a3d' };
-  const THIEF_HARN = { o: '#100c17', d: '#282538', s: '#e8bc96', e: '#ffef70', r: '#b52437', g: '#cfd9e8', k: '#8e9eb5' };
+  const THIEF_CARPET_PAL = { c: '#6e192a', p: '#a82c42', f: '#d9a841' };
+  const THIEF_PAL  = { o: '#100c17', d: '#2f293d', s: '#e8bc96', e: '#ffef70', r: '#b52437', g: '#ffd147', ...THIEF_CARPET_PAL };
+  const THIEF_MOSS = { o: '#0c1210', d: '#243b33', s: '#e8bc96', e: '#f5eb8c', r: '#b52437', g: '#e8c458', ...THIEF_CARPET_PAL };
+  const THIEF_BAND = { o: '#100c17', d: '#292438', s: '#e8bc96', e: '#ffef70', r: '#b52437', g: '#ffd147', t: '#b88a3d', ...THIEF_CARPET_PAL };
+  const THIEF_HARN = { o: '#100c17', d: '#282538', s: '#e8bc96', e: '#ffef70', r: '#b52437', g: '#cfd9e8', k: '#8e9eb5', ...THIEF_CARPET_PAL };
 
-  sprite('en_thief0', THIEF_PAL,  [...THIEF_UPPER_BASE, ...THIEF_LEGS_F0]);
-  sprite('en_thief1', THIEF_PAL,  [...THIEF_UPPER_BASE, ...THIEF_LEGS_F1]);
-  sprite('en_thief_hp_dmg0',  THIEF_MOSS, [...THIEF_UPPER_BASE, ...THIEF_LEGS_F0]);
-  sprite('en_thief_hp_dmg1',  THIEF_MOSS, [...THIEF_UPPER_BASE, ...THIEF_LEGS_F1]);
-  sprite('en_thief_hp_spd0',  THIEF_BAND, [...THIEF_UPPER_BANDOLIER, ...THIEF_LEGS_F0]);
-  sprite('en_thief_hp_spd1',  THIEF_BAND, [...THIEF_UPPER_BANDOLIER, ...THIEF_LEGS_F1]);
-  sprite('en_thief_dmg_spd0', THIEF_HARN, [...THIEF_UPPER_HARNESS, ...THIEF_LEGS_F0]);
-  sprite('en_thief_dmg_spd1', THIEF_HARN, [...THIEF_UPPER_HARNESS, ...THIEF_LEGS_F1]);
+  sprite('en_thief',          THIEF_PAL,  [...THIEF_UPPER_BASE,      ...THIEF_CARPET_F0]);
+  sprite('en_thief0',         THIEF_PAL,  [...THIEF_UPPER_BASE,      ...THIEF_CARPET_F0]);
+  sprite('en_thief1',         THIEF_PAL,  [...THIEF_UPPER_BASE,      ...THIEF_CARPET_F1]);
+  sprite('en_thief_hp_dmg0',  THIEF_MOSS, [...THIEF_UPPER_BASE,      ...THIEF_CARPET_F0]);
+  sprite('en_thief_hp_dmg1',  THIEF_MOSS, [...THIEF_UPPER_BASE,      ...THIEF_CARPET_F1]);
+  sprite('en_thief_hp_spd0',  THIEF_BAND, [...THIEF_UPPER_BANDOLIER, ...THIEF_CARPET_F0]);
+  sprite('en_thief_hp_spd1',  THIEF_BAND, [...THIEF_UPPER_BANDOLIER, ...THIEF_CARPET_F1]);
+  sprite('en_thief_dmg_spd0', THIEF_HARN, [...THIEF_UPPER_HARNESS,   ...THIEF_CARPET_F0]);
+  sprite('en_thief_dmg_spd1', THIEF_HARN, [...THIEF_UPPER_HARNESS,   ...THIEF_CARPET_F1]);
   const bat = { o: '#100917', p: '#5c2f6e', b: '#382045', r: '#ff3b52', w: '#ffffff' };
   sprite('en_bat0', bat, [
     '................', '................', 'oo............oo', 'oppo..oooo..oppo',

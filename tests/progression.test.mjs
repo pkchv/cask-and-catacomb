@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createCombat } from '../src/combat.js?v=20';
+import { createCombat } from '../src/combat.js?v=21';
 import {
   T, collidesWorld, generateDungeonFloor, getNavigation, makeEnemy,
   tileIndex, updateFloorClearance, freezeFloorArea, isPointOnIce, updateFloorIce
-} from '../src/world.js?v=20';
+} from '../src/world.js?v=21';
 
 test('every generated defender and exit is reachable', () => {
   const random = Math.random;
@@ -446,7 +446,7 @@ test('organic floor loot has one or two unobstructed drops and no fixed item int
 test('item upgrades persist through swapping, cap at Lv.6 and salvage duplicates', async () => {
   const {gameFixture} = await import('./game-fixture.mjs');
   const {game,createPlayer,usePickup,updatePlayer,updatePickups,applyMagicBonus,renderer,input,elements,refreshHud} = await gameFixture();
-  const content = await import('../src/content.js?v=20');
+  const content = await import('../src/content.js?v=21');
   game.mode = 'play'; game.player = createPlayer();
   const p = game.player;
   function pickup(kind, id) {
@@ -519,7 +519,7 @@ test('item upgrades persist through swapping, cap at Lv.6 and salvage duplicates
 });
 
 test('wall recovery handles shallow clipping, deep embedding, and safe positions', async () => {
-  const {resolveWallStuck} = await import('../src/world.js?v=20');
+  const {resolveWallStuck} = await import('../src/world.js?v=21');
   const {game} = meleeFixture('sword');
   const f = game.curFloor;
   for(let y=1;y<f.h-1;y++) f.grid[y][7]=T.WALL;
@@ -537,7 +537,7 @@ test('wall recovery handles shallow clipping, deep embedding, and safe positions
 });
 
 test('fast diagonal movement and icy enemies retain movement on the open axis', async () => {
-  const {moveWithCollision} = await import('../src/world.js?v=20');
+  const {moveWithCollision} = await import('../src/world.js?v=21');
   const {player,enemy,game,combat} = meleeFixture('sword');
   const f=game.curFloor;
   for(let y=1;y<f.h-1;y++)f.grid[y][7]=T.WALL;
@@ -557,7 +557,7 @@ test('fast diagonal movement and icy enemies retain movement on the open axis', 
 });
 
 test('tier labels and colors clamp correctly, and Ghostraffe keeps its nerfed base stats', async () => {
-  const {tierName,tierColor,getWeaponStats}=await import('../src/content.js?v=20');
+  const {tierName,tierColor,getWeaponStats}=await import('../src/content.js?v=21');
   assert.equal(tierName('SWORD',-4),'SWORD');
   assert.equal(tierColor(1),'');
   assert.equal(tierName('SWORD',2),'TEMPERED SWORD');
@@ -571,7 +571,7 @@ test('tier labels and colors clamp correctly, and Ghostraffe keeps its nerfed ba
 });
 
 test('reduced resonance and luck thresholds do not force excess equipment drops', async () => {
-  const {spawnLootAt}=await import('../src/world.js?v=20');
+  const {spawnLootAt}=await import('../src/world.js?v=21');
   const random=Math.random;
   const player={weapons:['sword'],headgear:'hat',itemLevels:{hat:2},lampLevel:4};
   function loot(sequence){
@@ -615,7 +615,7 @@ test('Void Warlock orbs take exactly three separate swings while normal shots br
 });
 
 test('Tavern merchant rolls every offer class at its prescribed blood cost', async () => {
-  const {createTavernFloor}=await import('../src/world.js?v=20');
+  const {createTavernFloor}=await import('../src/world.js?v=21');
   const random=Math.random;
   const groups=[[0.1,3,4],[0.6,7,5],[0.85,3,8],[0.95,7,6]];
   const ids=new Set();
@@ -659,7 +659,7 @@ test('merchant refuses lethal pacts, sells once, upgrades duplicates and persist
 test('merchant delivers every reward kind and applies elixirs without leaving vial pickups', async () => {
   const {gameFixture}=await import('./game-fixture.mjs');
   const {game,createPlayer,interact,renderer}=await gameFixture();
-  const {makeEnemy}=await import('../src/world.js?v=20');
+  const {makeEnemy}=await import('../src/world.js?v=21');
   const offers=[['weapon','ghostraffe'],['gear','hood'],['shoes','hazmat'],['lamp','lamp'],['elixir','elixir']];
   for(const [kind,id] of offers) {
     game.mode='play';game.player=createPlayer();
@@ -682,7 +682,7 @@ test('merchant delivers every reward kind and applies elixirs without leaving vi
 });
 
 test('Wardens receive exactly two buffs while summons and mini-sludges remain ordinary', async () => {
-  const {ENEMY_TYPES}=await import('../src/content.js?v=20');
+  const {ENEMY_TYPES}=await import('../src/content.js?v=21');
   const random=Math.random;
   try {
     for(const roll of [0.1,0.5,0.9]) {
@@ -832,7 +832,7 @@ test('every floor has one crowned boss, regular Wardens use 20% buffs and bosses
 });
 
 test('Crowns drop once from stage bosses and never appear in random or resonance loot', async () => {
-  const {spawnLootAt,createTavernFloor}=await import('../src/world.js?v=20');
+  const {spawnLootAt,createTavernFloor}=await import('../src/world.js?v=21');
   const random=Math.random;
   try {
     let state=17;
@@ -913,8 +913,8 @@ test('oversized crowned Liches can traverse the narrowest dungeon corridors', ()
 
 test('collectible Crowns preserve hats, showcase briefly, stay at Legendary and reset per run', async () => {
   const {gameFixture}=await import('./game-fixture.mjs');
-  const {SPRITES}=await import('../src/sprites.js?v=20');
-  const {HEADGEAR,CROWN_MESSAGES}=await import('../src/content.js?v=20');
+  const {SPRITES}=await import('../src/sprites.js?v=21');
+  const {HEADGEAR,CROWN_MESSAGES}=await import('../src/content.js?v=21');
   const {game,createPlayer,usePickup,updatePlayer,refreshHud,renderer,elements,metrics,startNewRun}=await gameFixture();
   assert.equal(HEADGEAR.crown,undefined);assert.equal(CROWN_MESSAGES.length,6);
   game.mode='play';game.player=createPlayer();const p=game.player;
@@ -942,7 +942,7 @@ test('collectible Crowns preserve hats, showcase briefly, stay at Legendary and 
 });
 
 test('the Barkeep shares one of 24 rumors consistently through healing and Tavern revisits', async () => {
-  const {BARKEEP_RUMORS}=await import('../src/content.js?v=20');
+  const {BARKEEP_RUMORS}=await import('../src/content.js?v=21');
   const {gameFixture}=await import('./game-fixture.mjs');
   const {game,createPlayer,interact,enterFloor,startNewRun,elements}=await gameFixture();
   assert.equal(BARKEEP_RUMORS.length,24);assert.equal(new Set(BARKEEP_RUMORS).size,24);
@@ -993,7 +993,7 @@ test('Ash Wraith recolors use luminance ramps rather than its old green-cyan hue
 });
 
 test('floor ice skips solid scenery, covers stairs, refreshes safely and melts completely', async () => {
-  const {createTavernFloor}=await import('../src/world.js?v=20');
+  const {createTavernFloor}=await import('../src/world.js?v=21');
   const floor=createTavernFloor();
   assert(floor.iceTimers instanceof Float32Array);
   assert(floor.iceStyle instanceof Uint8Array);
@@ -1127,7 +1127,7 @@ test('floor ice and impact bursts age in the game loop and remain isolated betwe
 
 test('ice renders with cached 24px floor tiles and prison sprites, leaving solid scenery bare', async () => {
   const {gameFixture}=await import('./game-fixture.mjs');
-  const {SPRITES}=await import('../src/sprites.js?v=20');
+  const {SPRITES}=await import('../src/sprites.js?v=21');
   const {game,renderer,metrics}=await gameFixture();
   const floor=game.curFloor;game.player.x=game.camX=204;game.player.y=game.camY=156;
   const frozen=makeEnemy('zombie',{x:220,y:170},1);frozen.freezeT=7;floor.enemies=[frozen];
@@ -1160,7 +1160,7 @@ test('ice renders with cached 24px floor tiles and prison sprites, leaving solid
 });
 
 test('Ice Hammer freezes exactly one impact tile, falls back beside walls and expands at Mystic and Legendary', async () => {
-  const {getWeaponStats}=await import('../src/content.js?v=20');
+  const {getWeaponStats}=await import('../src/content.js?v=21');
   for(const [level,radius,duration,damage] of [[1,12,16,8.5],[2,12,16,8.5],[3,30,22,8.5],[6,48,22,11.5]]) {
     const {player,game,combat}=meleeFixture('icehammer');
     player.itemLevels={icehammer:level};game.curFloor.enemies=[];
@@ -1182,14 +1182,14 @@ test('Ice Hammer freezes exactly one impact tile, falls back beside walls and ex
 });
 
 test('Grass Sword replaces Rime Staff in content, loot and the merchant, with its own upgrade curve', async () => {
-  const {WEAPONS,BARKEEP_RUMORS,getWeaponStats}=await import('../src/content.js?v=20');
-  const {spawnLootAt,createTavernFloor}=await import('../src/world.js?v=20');
+  const {WEAPONS,BARKEEP_RUMORS,getWeaponStats}=await import('../src/content.js?v=21');
+  const {spawnLootAt,createTavernFloor}=await import('../src/world.js?v=21');
   assert.equal(WEAPONS.frost,undefined);assert.equal(WEAPONS.grass.type,'melee');
-  const ranges=[76,104,134,164,196,228],speeds=[504,570,640,710,785,870];
+  const ranges=[76,102,130,158,188,218],speeds=[504,564,628,692,762,837];
   for(let level=1;level<=6;level++) {
     const w=getWeaponStats({itemLevels:{grass:level}},'grass');
     assert.equal(w.range,ranges[level-1]);assert.equal(w.vineSpeed,speeds[level-1]);
-    assert.equal(w.baseHits,undefined);assert.equal(w.dmg,level===6?8:level>=4?7:6);
+    assert.equal(w.baseHits,undefined);assert.equal(w.dmg,level===6?7:6);
     assert.equal(w.crit,0.22);
   }
   assert(BARKEEP_RUMORS[1].startsWith('A living blade of grass'));
@@ -1209,7 +1209,7 @@ function advanceVine(combat, game, maxFrames=180) {
   let hits=0;
   for(let frame=0;frame<maxFrames&&game.vines?.length;frame++) {
     combat.updateVines(1/60);
-    for(const v of game.vines) {assert(v.points.length<=32);hits=Math.max(hits,v.hitsDone);}
+    for(const v of game.vines) {assert(v.points.length<=28);hits=Math.max(hits,v.hitsDone);}
   }
   return hits;
 }
@@ -1223,17 +1223,17 @@ test('Grass Sword rolls one through five strikes with the matching critical flag
       Math.random=()=>roll;
       combat.attack();const vine=game.vines[0];
       assert.equal(game.slashes.length,0);assert.equal(game.projectiles.length,0);
-      assert.equal(vine.hitsLeft,hits);assert.equal(vine.critical,hits>=2);assert.equal(vine.life,3);
+      assert.equal(vine.hitsLeft,hits);assert.equal(vine.critical,hits>=2);assert.equal(vine.life,2.2);
       assert.equal(advanceVine(combat,game),hits);
-      const damage=level===6?8:level>=4?7:6,perHit=Math.round(damage*(hits>=3?1.15:1)*10)/10;
-      assert(Math.abs(enemy.hp-(200-perHit*hits))<1e-8);
+      const damage=level===6?7:6,total=[1,.8,.68,.58,.5].slice(0,hits).reduce((sum,m)=>sum+Math.round(damage*m*10)/10,0);
+      assert(Math.abs(enemy.hp-(200-total))<1e-8);
       assert.equal(game.vines.length,0);
     }
   } finally {Math.random=random;}
 });
 
 test('Grass vines follow walkable routes around pillars, retarget on kills and respect bounded path searches', async () => {
-  const {findVinePath,hasLineOfSight,isPointSolid}=await import('../src/world.js?v=20');
+  const {findVinePath,hasLineOfSight,isPointSolid}=await import('../src/world.js?v=21');
   const {player:p,enemy,game,combat}=meleeFixture('grass');const f=game.curFloor;
   p.itemLevels={grass:6};p.x=9.5*24;p.y=10.5*24;
   enemy.x=11.5*24;enemy.y=p.y;f.grid[10][10]=T.PILLAR;
@@ -1261,14 +1261,14 @@ test('Grass vines follow walkable routes around pillars, retarget on kills and r
   } finally {Math.random=random;}
 });
 
-test('Grass vines break nearby props, stop blind lashes at walls, expire, cap at two and guard optional arrays', () => {
+test('Grass vines break nearby props, stop blind lashes at walls, expire, cap at three and guard optional arrays', () => {
   const {player:p,game,combat}=meleeFixture('grass');const f=game.curFloor;
   f.enemies=[];const prop={type:'barrel',x:p.x+40,y:p.y,hp:1};f.props=[prop];
   combat.attack();advanceVine(combat,game);assert.equal(prop.hp,0);
   f.props=[];f.grid[10][11]=T.WALL;
   p.fx=1;p.fy=0;p.atkCd=game.hitStop=0;combat.attack();
   assert(game.vines[0].waypoints[0].x<11*24);
-  for(let i=0;i<5;i++){p.atkCd=game.hitStop=0;combat.attack();assert(game.vines.length<=2);}
+  for(let i=0;i<5;i++){p.atkCd=game.hitStop=0;combat.attack();assert(game.vines.length<=3);}
   combat.updateVines(3);assert.equal(game.vines.length,0);
   delete game.projectiles;delete f.props;p.atkCd=0;
   assert.doesNotThrow(()=>combat.attack());assert.doesNotThrow(()=>combat.updateVines(1/60));
@@ -1289,7 +1289,7 @@ test('Grass tip cuts enemy shots while preserving player shots and cracks durabl
 
 test('game loop updates and clears vines, with large hammer pickup and held sizes and hidden extended grass', async () => {
   const {gameFixture}=await import('./game-fixture.mjs');
-  const {SPRITES}=await import('../src/sprites.js?v=20');
+  const {SPRITES}=await import('../src/sprites.js?v=21');
   const {game,createPlayer,enterFloor,combat,update,renderer,metrics,input}=await gameFixture();
   game.mode='play';game.player=createPlayer();enterFloor(0,false);
   const p=game.player;p.x=200;p.y=170;p.weapons=['grass',null];
@@ -1312,7 +1312,7 @@ test('game loop updates and clears vines, with large hammer pickup and held size
 });
 
 test('Grass vine retargets a moving enemy around a new corner without entering solid tiles', async () => {
-  const {isPointSolid,hasLineOfSight}=await import('../src/world.js?v=20');
+  const {isPointSolid,hasLineOfSight}=await import('../src/world.js?v=21');
   const {player:p,enemy,game,combat}=meleeFixture('grass');const f=game.curFloor;
   p.itemLevels={grass:6};p.x=228;p.y=252;enemy.x=276;enemy.y=252;f.grid[10][10]=T.PILLAR;
   const random=Math.random;
@@ -1332,7 +1332,7 @@ test('Grass vine retargets a moving enemy around a new corner without entering s
 });
 
 test('all twelve potions get a unique shuffled flask color, stable within a run and rerolled between runs', async () => {
-  const {MAGIC_BONUSES,POTION_FLASK_PALETTES,rollPotionColors}=await import('../src/content.js?v=20');
+  const {MAGIC_BONUSES,POTION_FLASK_PALETTES,rollPotionColors}=await import('../src/content.js?v=21');
   assert.equal(MAGIC_BONUSES.length,12);assert.equal(new Set(MAGIC_BONUSES.map(b=>b.id)).size,12);
   assert.equal(POTION_FLASK_PALETTES.length,12);
   const random=Math.random;
@@ -1354,7 +1354,7 @@ test('all twelve potions get a unique shuffled flask color, stable within a run 
 test('identified vials apply their exact effect, instant heals preserve timed buffs and Wizard Hat extends new potions', async () => {
   const {gameFixture}=await import('./game-fixture.mjs');
   const {game,createPlayer,enterFloor,applyMagicBonus,updatePickups,updatePlayer}=await gameFixture();
-  const {MAGIC_BONUSES}=await import('../src/content.js?v=20');
+  const {MAGIC_BONUSES}=await import('../src/content.js?v=21');
   game.mode='play';game.player=createPlayer();enterFloor(0,false);const p=game.player;
   p.x=200;p.y=170;
   for(const bonus of MAGIC_BONUSES.filter(b=>!b.instant)) {
@@ -1371,7 +1371,7 @@ test('identified vials apply their exact effect, instant heals preserve timed bu
 });
 
 test('Fortune boosts equipment luck, gold and crits, while Ironskin reduces damage with or without a helm', async () => {
-  const {helmetArmor,playerLuck,goldMultiplier}=await import('../src/content.js?v=20');
+  const {helmetArmor,playerLuck,goldMultiplier}=await import('../src/content.js?v=21');
   const p={headgear:'hat',shoes:'nokia3310',itemLevels:{hat:6,nokia3310:6},buff:{id:'luck'}};
   assert.equal(playerLuck(p),0.5);assert(Math.abs(goldMultiplier(p)-1.55)<1e-8);
   assert.equal(helmetArmor({buff:{id:'armor'}}),0.3);
@@ -1443,7 +1443,7 @@ test('Arbalist bolts glitch only on a landed hit and the timer fades', async () 
 });
 
 test('scroll quest rolls all name forms within inclusive floor and coin bounds, hiding exactly one normal chest', async () => {
-  const {rollScrollQuest}=await import('../src/content.js?v=20');const random=Math.random;
+  const {rollScrollQuest}=await import('../src/content.js?v=21');const random=Math.random;
   try {
     Math.random=()=>0;assert.deepEqual(rollScrollQuest(),{itemName:'Scroll of Magic Glaciers',reward:7,targetFloor:4,found:false,delivered:false});
     Math.random=()=>0.999999;assert.deepEqual(rollScrollQuest(),{itemName:'Book of Humongous Oddities',reward:3999,targetFloor:8,found:false,delivered:false});
@@ -1515,8 +1515,8 @@ test('deep-floor hearts become Diamonds at the one-third boundary, and Diamonds 
 });
 
 test('room, random loot, barrel and enemy vials all carry a valid bonus identity, with optional quest state safe', async () => {
-  const {MAGIC_BONUSES}=await import('../src/content.js?v=20');const ids=new Set(MAGIC_BONUSES.map(b=>b.id));
-  const {spawnLootAt}=await import('../src/world.js?v=20');let rooms=0;
+  const {MAGIC_BONUSES}=await import('../src/content.js?v=21');const ids=new Set(MAGIC_BONUSES.map(b=>b.id));
+  const {spawnLootAt}=await import('../src/world.js?v=21');let rooms=0;
   for(let depth=1;depth<=10;depth++)for(const pk of generateDungeonFloor(depth).pickups) {
     if(pk.kind==='vial'){rooms++;assert(ids.has(pk.bonusId));}
   }
@@ -1537,8 +1537,8 @@ test('room, random loot, barrel and enemy vials all carry a valid bonus identity
 });
 
 test('flask colors cache once per palette, Archivist and relic pickups render, and Owlseye expands the lamp', async () => {
-  const {gameFixture}=await import('./game-fixture.mjs');const {MAGIC_BONUSES}=await import('../src/content.js?v=20');
-  const {SPRITES}=await import('../src/sprites.js?v=20');const {game,renderer,metrics}=await gameFixture();
+  const {gameFixture}=await import('./game-fixture.mjs');const {MAGIC_BONUSES}=await import('../src/content.js?v=21');
+  const {SPRITES}=await import('../src/sprites.js?v=21');const {game,renderer,metrics}=await gameFixture();
   game.mode='play';game.curFloor.enemies=[];game.player.x=game.camX=200;game.player.y=game.camY=170;
   game.curFloor.pickups=MAGIC_BONUSES.map((b,i)=>({kind:'vial',bonusId:b.id,x:150+i*5,y:180,bob:0}));
   game.curFloor.pickups.push({kind:'diamond',x:200,y:200},{kind:'scroll',x:220,y:200});
@@ -1570,7 +1570,7 @@ test('glitch reuses a half-resolution buffer and reduced-motion mode uses a stat
     } else {
       assert.equal(reads.length,1);
       assert.deepEqual(reads[0].args,[0,0,Math.round(canvas.width/2),Math.round(canvas.height/2)]);
-      const slices=metrics.draws.filter(d=>d.source.width===Math.round(canvas.width/2)&&d.source.height===Math.round(canvas.height/2));
+      const slices=metrics.draws.filter(d=>d.source.getContext?.('2d').contextId===reads[0].contextId);
       assert.equal(slices.length,8);
     }
     for(let i=0;i<20;i++){game.time=i/60;renderer.draw(game);}
@@ -1581,7 +1581,7 @@ test('glitch reuses a half-resolution buffer and reduced-motion mode uses a stat
 });
 
 test('all six dungeon themes can roll and the selected theme and Snail floor persist until a new run', async () => {
-  const {DUNGEON_PALETTES,rollDungeonTheme}=await import('../src/content.js?v=20');const random=Math.random;
+  const {DUNGEON_PALETTES,rollDungeonTheme}=await import('../src/content.js?v=21');const random=Math.random;
   assert.equal(DUNGEON_PALETTES.length,6);assert.equal(new Set(DUNGEON_PALETTES.map(th=>th.id)).size,6);
   try {
     for(let i=0;i<6;i++){Math.random=()=>(i+0.5)/6;assert.equal(rollDungeonTheme(),DUNGEON_PALETTES[i]);}
@@ -1596,7 +1596,7 @@ test('all six dungeon themes can roll and the selected theme and Snail floor per
 });
 
 test('dungeon themes interpolate floors, walls, pillars, flecks and fog through depth while the Tavern stays warm', async () => {
-  const {DUNGEON_PALETTES}=await import('../src/content.js?v=20');const {gameFixture}=await import('./game-fixture.mjs');
+  const {DUNGEON_PALETTES}=await import('../src/content.js?v=21');const {gameFixture}=await import('./game-fixture.mjs');
   const {game,renderer,metrics}=await gameFixture();metrics.captureFills=true;
   game.curFloor.enemies=[];game.player.x=game.camX=204;game.player.y=game.camY=156;
   const rgb=c=>'rgb('+c.join(',')+')';
@@ -1614,7 +1614,7 @@ test('dungeon themes interpolate floors, walls, pillars, flecks and fog through 
 });
 
 test('floor palettes are computed once for each theme and depth and cached for tiles and lighting together', async () => {
-  const {DUNGEON_PALETTES}=await import('../src/content.js?v=20');const {gameFixture}=await import('./game-fixture.mjs');
+  const {DUNGEON_PALETTES}=await import('../src/content.js?v=21');const {gameFixture}=await import('./game-fixture.mjs');
   const {game,renderer,metrics}=await gameFixture();const base=DUNGEON_PALETTES[0];let reads=0;
   game.dungeonTheme={id:'cache-probe',get shallow(){reads++;return base.shallow;},get deep(){reads++;return base.deep;}};
   game.curFloor.depth=4;game.curFloor.enemies=[];
@@ -1668,21 +1668,21 @@ test('the hidden Snail ignores magnet pull and walls, pays exactly 100g once, an
 });
 
 test('Snail stays tiny and floor-bound with a faint glimmer and reuses its compiled sprite', async () => {
-  const {gameFixture}=await import('./game-fixture.mjs');const {SPRITES}=await import('../src/sprites.js?v=20');
+  const {gameFixture}=await import('./game-fixture.mjs');const {SPRITES}=await import('../src/sprites.js?v=21');
   const {game,renderer,metrics}=await gameFixture();const snail={kind:'snail',x:200,y:170,bob:0};game.curFloor.pickups=[snail];
   game.player.x=game.camX=200;game.player.y=game.camY=170;
   assert.equal(SPRITES.snail.width,10);assert.equal(SPRITES.snail.height,8);
   const creates=metrics.canvasCreates;metrics.draws=[];renderer.draw(game);
   const sprite=metrics.draws.find(d=>d.source===SPRITES.snail);assert.deepEqual(sprite.args,[195,169,10,8]);
   const glowSizes=metrics.draws.filter(d=>d.source.width===128&&d.source.height===128).map(d=>d.args[2]);
-  assert(glowSizes.some(s=>s<20));
+  const expected=16*(375/240)*(Math.round(375*.5)/375)*2;assert(glowSizes.some(s=>Math.abs(s-expected)<1e-8));
   snail.bob=3;game.time=1;metrics.draws=[];renderer.draw(game);
   assert.deepEqual(metrics.draws.find(d=>d.source===SPRITES.snail).args,sprite.args);
   assert.equal(metrics.canvasCreates,creates);
 });
 
 test('Wardens retain species palettes and bake armor, fangs and weapons once into padded sprites', async () => {
-  const {gameFixture}=await import('./game-fixture.mjs');const {ENEMY_TYPES}=await import('../src/content.js?v=20');
+  const {gameFixture}=await import('./game-fixture.mjs');const {ENEMY_TYPES}=await import('../src/content.js?v=21');
   const {game,renderer,metrics}=await gameFixture();metrics.captureFills=true;const body=(14*18+9)*4;
   const highs={zombie:[142,186,112],sludge:[138,232,92],spitter:[138,232,92],wolf:[148,104,92],bear:[148,104,92],bat:[148,104,92],ogre:[148,166,134],mummy:[196,184,156],minotaur:[174,142,118],knight:[166,174,188],crossbowman:[166,174,188],thief:[166,174,188],dynamiter:[166,174,188],lich:[194,232,248]};
   for(const type of Object.keys(ENEMY_TYPES).filter(id=>!['vampire','knight','skeleton','cultist','voidWarlock','thief','dynamiter'].includes(id))) {
@@ -1702,7 +1702,7 @@ test('Wardens retain species palettes and bake armor, fangs and weapons once int
 });
 
 test('bespoke Cultist palettes and Void Warlock weave are compiled exactly, with the original Vampire frame preserved', async () => {
-  const {SPRITES,buildAllSprites}=await import('../src/sprites.js?v=20');
+  const {SPRITES,buildAllSprites}=await import('../src/sprites.js?v=21');
   const previous=globalThis.document;
   try {
     globalThis.document={createElement(){
@@ -1734,7 +1734,7 @@ test('bespoke Cultist palettes and Void Warlock weave are compiled exactly, with
 });
 
 test('Cultist and Void Warlock Wardens use every bespoke pair at ordinary and Crowned sizes without recolor work', async () => {
-  const {gameFixture}=await import('./game-fixture.mjs');const {SPRITES}=await import('../src/sprites.js?v=20');
+  const {gameFixture}=await import('./game-fixture.mjs');const {SPRITES}=await import('../src/sprites.js?v=21');
   const {game,renderer,metrics}=await gameFixture();
   const pairs=[['hp_dmg',['hp','dmg']],['hp_spd',['hp','spd']],['dmg_spd',['dmg','spd']]];
   for(const type of ['cultist','voidWarlock'])for(const boss of [false,true])for(const [key,buffs] of pairs) {
@@ -1756,7 +1756,7 @@ test('Cultist and Void Warlock Wardens use every bespoke pair at ordinary and Cr
 });
 
 test('Vampires animate Closed and Tight Bite without any Warden recolor, while bat timing stays unchanged', async () => {
-  const {gameFixture}=await import('./game-fixture.mjs');const {SPRITES}=await import('../src/sprites.js?v=20');
+  const {gameFixture}=await import('./game-fixture.mjs');const {SPRITES}=await import('../src/sprites.js?v=21');
   const {game,renderer,metrics}=await gameFixture();
   for(const initial of [false,true])for(const boss of [false,true])for(const buffs of [['hp','dmg'],['hp','spd'],['dmg','spd']]) {
     const e=makeEnemy('vampire',{x:200,y:170},5,initial,false,boss);e.wardenBuffs=buffs;e.hurtFlash=0;
@@ -1774,7 +1774,7 @@ test('Vampires animate Closed and Tight Bite without any Warden recolor, while b
 });
 
 test('hurt flashes take priority over bespoke and Vampire frames and reuse their cached flash canvases', async () => {
-  const {gameFixture}=await import('./game-fixture.mjs');const {SPRITES}=await import('../src/sprites.js?v=20');
+  const {gameFixture}=await import('./game-fixture.mjs');const {SPRITES}=await import('../src/sprites.js?v=21');
   const {game,renderer,metrics}=await gameFixture();
   for(const [type,base,animT] of [['cultist','en_cultist',0],['voidWarlock','en_void_warlock',0],['vampire','en_vampire1',0.3]]) {
     const e=makeEnemy(type,{x:200,y:170},8,true);e.wardenBuffs=['hp','dmg'];e.hurtFlash=0.1;e.animT=animT;
@@ -1786,7 +1786,7 @@ test('hurt flashes take priority over bespoke and Vampire frames and reuse their
 });
 
 test('Tick-Drone sprites have symmetric mechanical bodies, three core colors and two distinct leg frames', async () => {
-  const {SPRITES,buildAllSprites}=await import('../src/sprites.js?v=20');const previous=globalThis.document;
+  const {SPRITES,buildAllSprites}=await import('../src/sprites.js?v=21');const previous=globalThis.document;
   try {
     globalThis.document={createElement(){const c={width:0,height:0,pixels:new Map()};const g={fillStyle:'',fillRect(x,y){c.pixels.set(x+','+y,this.fillStyle);}};c.getContext=()=>g;return c;}};
     buildAllSprites();
@@ -1806,8 +1806,8 @@ test('Tick-Drone sprites have symmetric mechanical bodies, three core colors and
   } finally {globalThis.document=previous;if(previous)buildAllSprites();}
 });
 
-test('Thief walk variants preserve upper bodies with Moss Cloak, Gilded Bandolier and Silver Harness details', async () => {
-  const {SPRITES,buildAllSprites}=await import('../src/sprites.js?v=20');const previous=globalThis.document;
+test('Thief carpet variants preserve upper bodies with Moss Cloak, Gilded Bandolier and Silver Harness details', async () => {
+  const {SPRITES,buildAllSprites}=await import('../src/sprites.js?v=21');const previous=globalThis.document;
   try {
     globalThis.document={createElement(){const c={width:0,height:0,pixels:new Map()};const g={fillStyle:'',fillRect(x,y){c.pixels.set(x+','+y,this.fillStyle);}};c.getContext=()=>g;return c;}};
     buildAllSprites();const px=(id,x,y)=>SPRITES[id].pixels.get(x+','+y);
@@ -1817,17 +1817,17 @@ test('Thief walk variants preserve upper bodies with Moss Cloak, Gilded Bandolie
         assert.equal(px(id,5,1),cloth);
       }
       for(let y=0;y<10;y++)for(let x=0;x<16;x++)assert.equal(px('en_thief'+suffix+'0',x,y),px('en_thief'+suffix+'1',x,y));
-      assert.equal(px('en_thief'+suffix+'0',5,10),outline);assert.equal(px('en_thief'+suffix+'1',5,10),cloth);
-      assert.equal(px('en_thief'+suffix+'0',3,11),undefined);assert.equal(px('en_thief'+suffix+'1',3,11),outline);
+      assert.equal(px('en_thief'+suffix+'0',1,11),'#d9a841');assert.equal(px('en_thief'+suffix+'1',0,10),'#d9a841');
+      assert.equal(px('en_thief'+suffix+'0',3,11),'#6e192a');assert.equal(px('en_thief'+suffix+'1',3,11),'#6e192a');
     }
     assert.equal(px('en_thief_hp_spd0',6,6),'#b88a3d');assert.equal(px('en_thief_hp_spd1',6,6),'#b88a3d');
     assert.equal(px('en_thief_dmg_spd0',6,6),'#8e9eb5');assert.equal(px('en_thief_dmg_spd1',9,6),'#8e9eb5');
-    assert.equal(SPRITES.en_thief,undefined);
+    assert.deepEqual([...SPRITES.en_thief.pixels],[...SPRITES.en_thief0.pixels]);
   } finally {globalThis.document=previous;if(previous)buildAllSprites();}
 });
 
 test('Thief and Tick-Drone Wardens select the matching buff and walk frame without runtime recoloring', async () => {
-  const {gameFixture}=await import('./game-fixture.mjs');const {SPRITES}=await import('../src/sprites.js?v=20');
+  const {gameFixture}=await import('./game-fixture.mjs');const {SPRITES}=await import('../src/sprites.js?v=21');
   const {game,renderer,metrics}=await gameFixture();
   for(const type of ['thief','dynamiter'])for(const boss of [false,true])for(const [key,buffs] of [['hp_dmg',['hp','dmg']],['hp_spd',['hp','spd']],['dmg_spd',['dmg','spd']]]) {
     const e=makeEnemy(type,{x:200,y:170},6,true,false,boss);e.wardenBuffs=[...buffs];e.hurtFlash=0;
@@ -1844,7 +1844,7 @@ test('Thief and Tick-Drone Wardens select the matching buff and walk frame witho
 });
 
 test('ordinary Thieves walk at five frames per second and flee at ten; Tick-Drones cycle at eleven', async () => {
-  const {gameFixture}=await import('./game-fixture.mjs');const {SPRITES}=await import('../src/sprites.js?v=20');
+  const {gameFixture}=await import('./game-fixture.mjs');const {SPRITES}=await import('../src/sprites.js?v=21');
   const {game,renderer,metrics}=await gameFixture();const creates=metrics.canvasCreates,reads=metrics.imageReads;
   for(const [type,state,time,frame] of [['thief','chase',0.15,0],['thief','flee',0.15,1],['thief','chase',0.25,1],['thief','flee',0.25,0],['dynamiter','idle',0.05,0],['dynamiter','idle',0.1,1],['dynamiter','idle',0.2,0]]) {
     const e=makeEnemy(type,{x:200,y:170},6);e.hurtFlash=0;e.state=state;e.animT=time;game.curFloor.enemies=[e];
@@ -1854,7 +1854,7 @@ test('ordinary Thieves walk at five frames per second and flee at ten; Tick-Dron
 });
 
 test('Thief and Tick-Drone hurt flashes use each current walk frame and cache each flash once', async () => {
-  const {gameFixture}=await import('./game-fixture.mjs');const {SPRITES}=await import('../src/sprites.js?v=20');
+  const {gameFixture}=await import('./game-fixture.mjs');const {SPRITES}=await import('../src/sprites.js?v=21');
   const {game,renderer,metrics}=await gameFixture();
   for(const type of ['thief','dynamiter'])for(const [animT,frame] of [[0,0],[type==='dynamiter'?0.1:0.2,1]]) {
     const e=makeEnemy(type,{x:200,y:170},6,true);e.hurtFlash=0.1;e.animT=animT;e.wardenBuffs=['hp','spd'];
@@ -1867,8 +1867,8 @@ test('Thief and Tick-Drone hurt flashes use each current walk frame and cache ea
 });
 
 test('Grass strike odds preserve every tier bucket and gear luck shifts rolls without unlocking higher tiers', async () => {
-  const {getWeaponStats,rollGrassHits}=await import('../src/content.js?v=20');
-  const tables=[[.55,.35,.10,0,0],[.38,.44,.18,0,0],[.22,.45,.25,.08,0],[.10,.40,.32,.18,0],[0,.34,.38,.20,.08],[0,.18,.36,.28,.18]];
+  const {getWeaponStats,rollGrassHits}=await import('../src/content.js?v=21');
+  const tables=[[.55,.35,.10,0,0],[.40,.44,.16,0,0],[.24,.46,.23,.07,0],[.12,.42,.30,.16,0],[0,.36,.38,.19,.07],[0,.22,.38,.26,.14]];
   const random=Math.random;
   try {
     for(let level=1;level<=6;level++) {
@@ -1895,23 +1895,23 @@ test('five-hit Grass chains emit each milestone, use short coils and retain Bers
     const {player,enemy,game}=meleeFixture('grass');player.itemLevels={grass:6};player.buff={id:'berserk'};
     enemy.x=player.x+40;const labels=[];
     const combat=createCombat(game,{floatText(x,y,text,color){labels.push([text,color]);}});
-    Math.random=()=>.99;combat.attack();assert.equal(game.vines[0].dmg,8*2*1.15);
+    Math.random=()=>.99;combat.attack();assert.equal(game.vines[0].dmg,7*2);
     let coils=0;
     for(let i=0;i<180&&game.vines.length;i++) {
       combat.updateVines(1/60);
       if(game.vines[0]?.coilT===.04)coils++;
     }
     assert.equal(game.vines.length,0);assert(coils>=4);
-    assert(Math.abs(enemy.hp-(200-18.4*5))<1e-8);
+    assert(Math.abs(enemy.hp-(200-[14,11.2,9.5,8.1,7].reduce((a,b)=>a+b,0)))<1e-8);
     for(const entry of [['DOUBLE PIERCE!','#b9ff78'],['TRIPLE PIERCE!','#ffd84d'],['QUAD PIERCE!','#ff9c52'],['PENTA PIERCE!','#ffffff']])assert(labels.some(l=>l[0]===entry[0]&&l[1]===entry[1]));
   } finally {Math.random=random;}
 });
 
 test('flying enemies cannot trigger mines but remain vulnerable to a grounded-triggered blast', () => {
-  for(const type of ['dynamiter','wraith','vampire','bat','zombie','skeleton','knight']) {
+  for(const type of ['dynamiter','wraith','vampire','bat','thief','zombie','skeleton','knight']) {
     const {player,enemy,game,combat}=meleeFixture('sword',type);player.x=100;player.y=100;
     game.mines=[{x:enemy.x,y:enemy.y,r:12,blastR:44,armT:0,life:28,ownerName:'Dynamiter Mine'}];
-    const flying=['dynamiter','wraith','vampire','bat'].includes(type);
+    const flying=['dynamiter','wraith','vampire','bat','thief'].includes(type);
     combat.updateMines(1/60);assert.equal(game.mines.length,flying?1:0,type);
     if(flying) {
       const grounded=makeEnemy('zombie',{x:enemy.x+2,y:enemy.y},1);game.curFloor.enemies.push(grounded);
@@ -1921,7 +1921,7 @@ test('flying enemies cannot trigger mines but remain vulnerable to a grounded-tr
 });
 
 test('Tick-Drone speed, faster Arbalist bolts and fifteen-second Moonshine apply in gameplay', async () => {
-  const {ENEMY_TYPES,MAGIC_BONUSES}=await import('../src/content.js?v=20');
+  const {ENEMY_TYPES,MAGIC_BONUSES}=await import('../src/content.js?v=21');
   assert.equal(ENEMY_TYPES.dynamiter.spd,136);assert.equal(ENEMY_TYPES.dynamiter.name,'Tick-Drone');
   assert.equal(makeEnemy('dynamiter',{x:100,y:100},6).spd,136*1.075);
   const {enemy,game,combat}=meleeFixture('sword','crossbowman');enemy.state='aiming';enemy.stateT=0;
@@ -1933,7 +1933,7 @@ test('Tick-Drone speed, faster Arbalist bolts and fifteen-second Moonshine apply
 });
 
 test('Owlseye thermal frames cache without pixel scans and align exactly with animated actors under shake', async () => {
-  const {gameFixture}=await import('./game-fixture.mjs');const {SPRITES}=await import('../src/sprites.js?v=20');
+  const {gameFixture}=await import('./game-fixture.mjs');const {SPRITES}=await import('../src/sprites.js?v=21');
   const {game,renderer,metrics,elements}=await gameFixture();game.mode='play';game.curFloor.pickups=[];
   game.player.buff={id:'nightvision'};game.camX=200.7;game.camY=175.3;game.shake=8;
   metrics.captureTransforms=true;metrics.captureFills=true;
@@ -1963,7 +1963,7 @@ test('Owlseye thermal frames cache without pixel scans and align exactly with an
 });
 
 test('Iron-Claw frames and silvery Skeleton Wardens use the exact palettes with dripping blood only on HP+DMG', async () => {
-  const {SPRITES,buildAllSprites}=await import('../src/sprites.js?v=20');const previous=globalThis.document;
+  const {SPRITES,buildAllSprites}=await import('../src/sprites.js?v=21');const previous=globalThis.document;
   try {
     globalThis.document={createElement(){const c={width:0,height:0,pixels:new Map()};c.getContext=()=>({fillStyle:'',fillRect(x,y){c.pixels.set(x+','+y,this.fillStyle);}});return c;}};
     buildAllSprites();const px=(id,x,y)=>SPRITES[id].pixels.get(x+','+y);
@@ -1986,7 +1986,7 @@ test('Iron-Claw frames and silvery Skeleton Wardens use the exact palettes with 
 });
 
 test('Knight grip frames bypass all Warden recolors and match thermal frames, while Skeletons use pre-baked pairs', async () => {
-  const {gameFixture}=await import('./game-fixture.mjs');const {SPRITES}=await import('../src/sprites.js?v=20');
+  const {gameFixture}=await import('./game-fixture.mjs');const {SPRITES}=await import('../src/sprites.js?v=21');
   const {game,renderer,metrics,elements}=await gameFixture();metrics.captureTransforms=true;
   const mainId=elements.get('gameCanvas').getContext('2d').contextId;game.mode='play';
   for(const boss of [false,true])for(const buffs of [['hp','dmg'],['hp','spd'],['dmg','spd']]) {
@@ -2012,7 +2012,7 @@ test('Knight grip frames bypass all Warden recolors and match thermal frames, wh
 });
 
 test('five eerie Archivist requests show real quest values without floor numbers and stay stable during each visit', async () => {
-  const {gameFixture}=await import('./game-fixture.mjs');const {TAVERN_NPC_LINES,BARKEEP_RUMORS}=await import('../src/content.js?v=20');
+  const {gameFixture}=await import('./game-fixture.mjs');const {TAVERN_NPC_LINES,BARKEEP_RUMORS}=await import('../src/content.js?v=21');
   assert.equal(TAVERN_NPC_LINES.length,5);const samples=new Set(TAVERN_NPC_LINES.map(line=>line('Book of Bizarre Glaciers','3999 coins')));assert.equal(samples.size,5);
   assert(BARKEEP_RUMORS.every(line=>!(/Floor\s*-?\d/i.test(line))));
   const {game,startNewRun,enterFloor,interact,elements,update}=await gameFixture();startNewRun();
@@ -2079,6 +2079,92 @@ test('pause shortcuts, touch controls and auto-pause work on repeat and visibili
 
 test('game and input modules import safely in a DOM-free Node process', async () => {
   const {execFileSync}=await import('node:child_process');
-  const result=execFileSync(process.execPath,['--input-type=module','-e',"await import('./src/game.js?v=20'); const {bindInputs}=await import('./src/input.js?v=20'); const i=bindInputs({}); i.reset(); if(i.attacking() || i.movement().x || i.movement().y)process.exit(1);"],{cwd:new URL('..',import.meta.url),encoding:'utf8'});
+  const result=execFileSync(process.execPath,['--input-type=module','-e',"await import('./src/game.js?v=21'); const {bindInputs}=await import('./src/input.js?v=21'); const {createRenderer}=await import('./src/render.js?v=21'); createRenderer(null).draw({}); const i=bindInputs({}); i.reset(); if(i.attacking() || i.movement().x || i.movement().y)process.exit(1);"],{cwd:new URL('..',import.meta.url),encoding:'utf8'});
   assert.equal(result,'');
+});
+
+test('Grass allows three active vines below Legendary and four at Legendary, evicting retracting vines first', () => {
+  for(const level of [1,5,6]) {
+    const {player,game,combat}=meleeFixture('grass');game.curFloor.enemies=[];player.itemLevels={grass:level};
+    const cap=level===6?4:3;
+    const launch=()=>{player.atkCd=game.hitStop=0;combat.attack();};
+    for(let i=0;i<cap;i++)launch();assert.equal(game.vines.length,cap);
+    const originals=[...game.vines];originals[1].phase='retract';launch();
+    assert.equal(game.vines.length,cap);assert(game.vines.includes(originals[0]));assert(!game.vines.includes(originals[1]));
+    const oldest=game.vines[0];for(const v of game.vines)v.phase='extend';launch();
+    assert.equal(game.vines.length,cap);assert(!game.vines.includes(oldest));
+    game.vines.push(...originals);launch();assert.equal(game.vines.length,cap);
+    assert(game.vines.every(v=>v.life===2.2));
+  }
+});
+
+test('vine trails store points at least seven pixels apart and stay within 28 points without losing the player anchor', () => {
+  const {player,game,combat}=meleeFixture('grass');player.x=60;player.y=60;game.curFloor.enemies=[];
+  combat.attack();const v=game.vines[0];v.waypoints=[{x:420,y:60}];v.speed=60;v.life=100;
+  let capped=false;
+  for(let i=0;i<330;i++) {
+    combat.updateVines(1/60);assert.equal(game.vines[0],v);assert(v.points.length<=28);
+    assert.deepEqual(v.points[0],{x:player.x,y:player.y});
+    for(let j=1;j<v.points.length;j++) {
+      const dx=v.points[j].x-v.points[j-1].x,dy=v.points[j].y-v.points[j-1].y;
+      assert(dx*dx+dy*dy>=49);
+    }
+    if(v.points.length===28)capped=true;
+  }
+  assert(capped);assert(v.points[1].x>68);assert.equal(v.phase,'extend');
+  const count=v.points.length;v.waypoints=[{x:v.tipX+3,y:v.tipY}];
+  // Put the last stored point at the current tip to exercise a short final waypoint.
+  v.points[v.points.length-1]={x:v.tipX,y:v.tipY};combat.updateVines(1/60);assert.equal(v.points.length,count);
+});
+
+test('Grass hit particles use five leaves and follow-up strikes taper without the old three-hit damage bonus', () => {
+  const random=Math.random;
+  try {
+    const {player,enemy,game}=meleeFixture('grass');player.itemLevels={grass:6};enemy.x=player.x+40;
+    const bursts=[];const combat=createCombat(game,{particles(x,y,color,count){bursts.push({color,count});}});
+    Math.random=()=>.99;combat.attack();assert.equal(game.vines[0].dmg,7);
+    const damages=[];let hp=enemy.hp;
+    for(let frame=0;frame<180&&game.vines.length;frame++) {
+      combat.updateVines(1/60);
+      if(enemy.hp!==hp){damages.push(Math.round((hp-enemy.hp)*10)/10);hp=enemy.hp;}
+    }
+    assert.deepEqual(damages,[7,5.6,4.8,4.1,3.5]);
+    const leaves=bursts.filter(b=>b.color==='#5ee663');assert.equal(leaves.length,6);assert(leaves.every(b=>b.count===5));
+  } finally {Math.random=random;}
+});
+
+test('crowded combat never exceeds 140 particles or 28 floating labels and retains the newest text', async () => {
+  const {gameFixture}=await import('./game-fixture.mjs');const {game,spawnParticles,floatText}=await gameFixture();
+  for(let i=0;i<1000;i++){spawnParticles(100,100,'#5ee663',5,85);floatText(100,100,'hit '+i,'#ffffff');}
+  assert.equal(game.particles.length,140);assert.equal(game.floatingTexts.length,28);
+  assert.equal(game.floatingTexts[0].text,'hit 972');assert.equal(game.floatingTexts.at(-1).text,'hit 999');
+});
+
+test('lighting reuses one white glow stamp on a half-CSS-resolution buffer, caps Retina DPR and restores crisp sprite sampling', async () => {
+  const {gameFixture}=await import('./game-fixture.mjs');
+  for(const dpr of [1,1.25,2,3]) {
+    const {game,renderer,metrics,elements}=await gameFixture({width:401,height:653,devicePixelRatio:dpr});
+    const canvas=elements.get('gameCanvas');assert.equal(canvas.width,Math.round(401*Math.min(dpr,1.5)));assert.equal(canvas.height,Math.round(653*Math.min(dpr,1.5)));
+    const gradient=metrics.gradients[0];assert.deepEqual(gradient.args,[64,64,0,64,64,64]);
+    assert.deepEqual(gradient.stops,[[0,'rgba(255, 255, 255, 1)'],[.45,'rgba(255, 255, 255, 0.45)'],[1,'rgba(255, 255, 255, 0)']]);
+    const creates=metrics.canvasCreates,gradients=metrics.gradients.length;metrics.draws=[];
+    for(let i=0;i<60;i++){game.time=i/60;renderer.draw(game);}
+    assert.equal(metrics.canvasCreates,creates);assert.equal(metrics.gradients.length,gradients);
+    const mainId=canvas.getContext('2d').contextId;
+    const lightDraw=metrics.draws.find(d=>d.contextId===mainId&&d.source.width===201&&d.source.height===327);
+    assert(lightDraw);assert.equal(lightDraw.smoothing,true);assert.equal(canvas.getContext('2d').imageSmoothingEnabled,false);
+    assert.deepEqual(lightDraw.args,[0,0,401,653]);
+    const stamps=metrics.draws.filter(d=>d.source.width===128&&d.source.height===128);
+    assert(stamps.length>0);assert(stamps.every(d=>d.source===stamps[0].source));
+  }
+});
+
+test('Grass rendering uses only two bevel-joined strokes per vine without gradients or blur', async () => {
+  const {gameFixture}=await import('./game-fixture.mjs');const {game,renderer,metrics}=await gameFixture();
+  game.curFloor.enemies=[];game.vines=[false,true].map(critical=>({points:[{x:200,y:170},{x:220,y:170},{x:240,y:180}],tipX:250,tipY:180,critical}));
+  metrics.captureStrokes=true;const gradients=metrics.gradients.length,creates=metrics.canvasCreates;renderer.draw(game);
+  const strokes=metrics.strokes.filter(s=>['rgba(72, 230, 96, 0.28)','#d6ff9e','#6dff72'].includes(s.style));
+  assert.equal(strokes.length,4);assert(strokes.every(s=>s.join==='bevel'));assert.deepEqual(strokes.map(s=>s.width),[6,2.4,6,2.4]);
+  assert.equal(metrics.gradients.length,gradients);assert.equal(metrics.canvasCreates,creates);
+  const {readFile}=await import('node:fs/promises');const source=await readFile(new URL('../src/render.js',import.meta.url),'utf8');assert.equal(source.includes('shadowBlur'),false);
 });

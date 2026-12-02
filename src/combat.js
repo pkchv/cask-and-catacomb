@@ -1,10 +1,10 @@
-import { SFX } from './audio.js?v=20';
-import { MAGIC_BONUSES, HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, rollGrassHits, tierName } from './content.js?v=20';
-import { TILE, clamp, dist, rand, randInt } from './util.js?v=20';
+import { SFX } from './audio.js?v=21';
+import { MAGIC_BONUSES, HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, rollGrassHits, tierName } from './content.js?v=21';
+import { TILE, clamp, dist, rand, randInt } from './util.js?v=21';
 import {
   collidesWorld, findVinePath, freezeFloorArea, getNavigation, hasLineOfSight, isPointOnIce, isPointSolid, makeEnemy, moveWithCollision,
   nearestWalkablePoint, pickFleeHeading, spawnLootAt, tileIndex, tilePoint, updateFloorClearance
-} from './world.js?v=20';
+} from './world.js?v=21';
 
 const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 // Keep oversized boss artwork compatible with the narrowest dungeon corridors.
@@ -19,7 +19,7 @@ function pointToSegment(px, py, x1, y1, x2, y2) {
 }
 
 export function createCombat(game, { particles = () => {}, floatText = () => {}, toast = () => {}, refreshHud = () => {}, gameOver = () => {}, syncMaxHp = () => {} } = {}) {
-  const FLYING_ENEMIES = new Set(['dynamiter', 'wraith', 'vampire', 'bat']);
+  const FLYING_ENEMIES = new Set(['dynamiter', 'wraith', 'vampire', 'bat', 'thief']);
 
   function checkClearance() {
     const floor = game.curFloor;
@@ -429,12 +429,16 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     if (game.mode === 'play') nova(84, 14 * multiplier, 4, true);
   }
 
+  const VINE_CHAIN_MULT = [1.0, 0.80, 0.68, 0.58, 0.50];
+
   function findVineTarget(fromPt, maxRange, exclude = null) {
     const f = game.curFloor;
     const p = game.player;
     const maxTiles = Math.ceil(maxRange / TILE) + 1;
     const nav = getNavigation(f, p);
-    const fromPlayer = dist(fromPt.x, fromPt.y, p.x, p.y) < 12;
+    const px = fromPt.x - p.x, py = fromPt.y - p.y;
+    const fromPlayer = px * px + py * py < 144;
+    const maxDistanceSq = (maxRange + 14) * (maxRange + 14);
 
     let bestEnemy = null;
     let bestCost = Infinity;
@@ -442,8 +446,9 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
 
     for (const e of f.enemies) {
       if (e.hp <= 0 || e === exclude) continue;
-      const straight = dist(fromPt.x, fromPt.y, e.x, e.y);
-      if (straight > maxRange + 14) continue;
+      const dx = fromPt.x - e.x, dy = fromPt.y - e.y;
+      const straight = dx * dx + dy * dy;
+      if (straight > maxDistanceSq) continue;
       if (hasLineOfSight(f, fromPt.x, fromPt.y, e.x, e.y, 2)) {
         if (straight < bestCost) {
           bestCost = straight;
@@ -456,7 +461,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
         const eIdx = tileIndex(f, e);
         const steps = nav.cost[eIdx];
         if (steps >= 0 && steps * TILE <= maxRange + 14) {
-          const score = steps * TILE;
+          const score = (steps * TILE) ** 2;
           if (score < bestCost) {
             const path = [];
             let cur = eIdx;
@@ -474,8 +479,8 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
         }
       } else {
         const path = findVinePath(f, fromPt, e, maxTiles);
-        if (path && path.length * TILE <= maxRange + 14 && path.length * TILE < bestCost) {
-          bestCost = path.length * TILE;
+        if (path && path.length * TILE <= maxRange + 14 && (path.length * TILE) ** 2 < bestCost) {
+          bestCost = (path.length * TILE) ** 2;
           bestEnemy = e;
           bestPath = path;
         }
@@ -486,7 +491,8 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     // Fallback: snake to a nearby breakable barrel/chest
     for (const prop of (f.props || [])) {
       if (prop.hp <= 0) continue;
-      if (dist(fromPt.x, fromPt.y, prop.x, prop.y) > Math.min(maxRange, 88)) continue;
+      const dx = fromPt.x - prop.x, dy = fromPt.y - prop.y;
+      if (dx * dx + dy * dy > Math.min(maxRange, 88) ** 2) continue;
       const path = findVinePath(f, fromPt, prop, Math.ceil(Math.min(maxRange, 88) / TILE));
       if (path) return { kind: 'prop', target: prop, path };
     }
@@ -497,7 +503,11 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     const p = game.player;
     const f = game.curFloor;
     if (!game.vines) return;
-    if (game.vines.length >= 2) game.vines.shift();
+    const maxVines = itemLevel(p, 'grass') >= 6 ? 4 : 3;
+    while (game.vines.length >= maxVines) {
+      const retracting = game.vines.findIndex(v => v.phase === 'retract');
+      game.vines.splice(retracting >= 0 ? retracting : 0, 1);
+    }
 
     const extraCrit = Math.max(0, critChance - (w.crit || 0.22));
     const hitsTotal = rollGrassHits(w, extraCrit);
@@ -541,13 +551,22 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       coilT: 0,
       hitsLeft: hitsTotal,
       hitsDone: 0,
-      dmg: w.dmg * multiplier * (hitsTotal >= 3 ? 1.15 : 1),
+      dmg: w.dmg * multiplier,
       knock: w.knock,
       critical,
       speed: w.vineSpeed || 504,
       maxRange: w.range,
-      life: 3.0
+      life: 2.2
     });
+  }
+
+  function recordVinePoint(v) {
+    const last = v.points[v.points.length - 1];
+    const dx = v.tipX - last.x, dy = v.tipY - last.y;
+    if (dx * dx + dy * dy < 49) return;
+    v.points.push({ x: v.tipX, y: v.tipY });
+    // Preserve the player's anchor and discard the oldest intermediate point.
+    if (v.points.length > 28) v.points.splice(1, 1);
   }
 
   function updateVines(dt) {
@@ -607,16 +626,17 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
         for (let j = (game.projectiles || []).length - 1; j >= 0; j--) {
           const shot = game.projectiles[j];
           if (shot.from !== 'enemy') continue;
-          if (dist(v.tipX, v.tipY, shot.x, shot.y) > 15) continue;
+          const sx = v.tipX - shot.x, sy = v.tipY - shot.y;
+          if (sx * sx + sy * sy > 225) continue;
           shot.hp = (shot.hp || 1) - 1;
           if (shot.hp <= 0) {
-            particles(shot.x, shot.y, '#b9ff78', 6, 85);
+            particles(shot.x, shot.y, '#b9ff78', 4, 85);
             game.projectiles.splice(j, 1);
             SFX.parry();
             floatText(shot.x, shot.y - 12, 'CUT!', '#b9ff78');
           } else {
             shot.hitFlash = 0.14;
-            particles(shot.x, shot.y, '#e2a8ff', 4, 65);
+            particles(shot.x, shot.y, '#e2a8ff', 3, 65);
             SFX.parry();
             floatText(shot.x, shot.y - 12, 'CRACK! (' + shot.hp + ')', '#e2a8ff');
           }
@@ -647,21 +667,21 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
         }
 
         const dx = wp.x - v.tipX, dy = wp.y - v.tipY;
-        const d = Math.hypot(dx, dy);
+        const distanceSq = dx * dx + dy * dy;
         const step = v.speed * dt;
 
-        if (d <= step + 4) {
+        if (distanceSq <= (step + 4) ** 2) {
           v.tipX = wp.x;
           v.tipY = wp.y;
           v.waypoints.shift();
-          if (v.points.length < 32) v.points.push({ x: v.tipX, y: v.tipY });
-          else v.points[v.points.length - 1] = { x: v.tipX, y: v.tipY };
+          recordVinePoint(v);
 
           if (v.waypoints.length === 0) {
             if (v.targetKind === 'enemy' && v.target && v.target.hp > 0) {
               const ang = Math.atan2(v.target.y - p.y, v.target.x - p.x);
-              damageEnemy(v.target, v.dmg, Math.cos(ang) * v.knock, Math.sin(ang) * v.knock, v.critical);
-              particles(v.tipX, v.tipY, '#5ee663', 8, 85);
+              const hitDmg = v.dmg * VINE_CHAIN_MULT[Math.min(v.hitsDone, VINE_CHAIN_MULT.length - 1)];
+              damageEnemy(v.target, hitDmg, Math.cos(ang) * v.knock, Math.sin(ang) * v.knock, v.critical);
+              particles(v.tipX, v.tipY, '#5ee663', 5, 85);
               v.hitsDone++;
               v.hitsLeft--;
 
@@ -696,12 +716,10 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
             }
           }
         } else {
+          const d = Math.sqrt(distanceSq);
           v.tipX += (dx / d) * step;
           v.tipY += (dy / d) * step;
-          const last = v.points[v.points.length - 1];
-          if (dist(last.x, last.y, v.tipX, v.tipY) >= 9 && v.points.length < 32) {
-            v.points.push({ x: v.tipX, y: v.tipY });
-          }
+          recordVinePoint(v);
         }
       } else {
         // Retract phase: zip smoothly back along the vine trail into the player's hand
@@ -722,8 +740,8 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
           }
         }
         if (v.points.length <= 1) {
-          const d = dist(v.tipX, v.tipY, p.x, p.y);
-          if (d <= 12) {
+          const dx = v.tipX - p.x, dy = v.tipY - p.y;
+          if (dx * dx + dy * dy <= 144) {
             game.vines.splice(i, 1);
           } else {
             const ang = Math.atan2(p.y - v.tipY, p.x - v.tipX);

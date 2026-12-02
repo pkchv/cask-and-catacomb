@@ -197,16 +197,16 @@ export const WEAPONS = {
   },
   grass: {
     id: 'grass', name: 'GRASS SWORD', type: 'melee', minFloor: 2, vine: true,
-    dmg: 6, range: 76, vineSpeed: 504, cooldown: 0.21, knock: 115, crit: 0.22,
+    dmg: 6, range: 76, vineSpeed: 504, cooldown: 0.22, knock: 115, crit: 0.22,
     strikeOdds: [0.55, 0.35, 0.10, 0, 0],
     color: '#5ee663', sprite: 'wpn_grass', sound: 'grassWhip',
     desc: 'Whip-fast living grass blade that snakes around walls. Can chain up to 3 strikes right away!',
     upgrades: [
-      'Tempered: +28 reach, faster whip & higher 2-3 strike crit odds.',
-      'Mystic: +30 reach, swifter whip & unlocks 4-strike crits.',
-      'Super: +30 reach, faster speed, +1 dmg & stronger 3-4 strike odds.',
-      'Exalted: +32 reach, blistering speed, guaranteed 2+ hits & unlocks 5-strike crits!',
-      'Legendary: +32 reach, max speed, +1 dmg, peak 3-5 strike crits & CONTINUOUS FIRE!'
+      'Tempered: +26 reach, faster whip & higher 2-3 strike crit odds.',
+      'Mystic: +28 reach, swifter whip & unlocks 4-strike crits.',
+      'Super: +28 reach, faster whip & stronger 3-4 strike odds.',
+      'Exalted: +30 reach, blistering speed, guaranteed 2+ hits & unlocks 5-strike crits!',
+      'Legendary: +30 reach, max speed, +1 dmg, peak 3-5 strike crits & CONTINUOUS FIRE!'
     ]
   },
   "bow": {
@@ -819,11 +819,11 @@ export function getWeaponStats(player, weaponId) {
       if (lvl >= 6) { w.dmg += 1; w.cooldown *= 0.88; }
       break;
     case 'grass':
-      if (lvl >= 2) { w.range += 28; w.vineSpeed += 66; w.cooldown *= 0.92; w.strikeOdds = [0.38, 0.44, 0.18, 0, 0]; }
-      if (lvl >= 3) { w.range += 30; w.vineSpeed += 70; w.cooldown *= 0.92; w.strikeOdds = [0.22, 0.45, 0.25, 0.08, 0]; }
-      if (lvl >= 4) { w.range += 30; w.vineSpeed += 70; w.dmg += 1;         w.strikeOdds = [0.10, 0.40, 0.32, 0.18, 0]; }
-      if (lvl >= 5) { w.range += 32; w.vineSpeed += 75; w.cooldown *= 0.90; w.strikeOdds = [0, 0.34, 0.38, 0.20, 0.08]; }
-      if (lvl >= 6) { w.range += 32; w.vineSpeed += 85; w.dmg += 1;         w.strikeOdds = [0, 0.18, 0.36, 0.28, 0.18]; }
+      if (lvl >= 2) { w.range += 26; w.vineSpeed += 60; w.cooldown *= 0.96; w.strikeOdds = [0.40, 0.44, 0.16, 0, 0]; }
+      if (lvl >= 3) { w.range += 28; w.vineSpeed += 64; w.cooldown *= 0.96; w.strikeOdds = [0.24, 0.46, 0.23, 0.07, 0]; }
+      if (lvl >= 4) { w.range += 28; w.vineSpeed += 64;                    w.strikeOdds = [0.12, 0.42, 0.30, 0.16, 0]; }
+      if (lvl >= 5) { w.range += 30; w.vineSpeed += 70; w.cooldown *= 0.95; w.strikeOdds = [0, 0.36, 0.38, 0.19, 0.07]; }
+      if (lvl >= 6) { w.range += 30; w.vineSpeed += 75; w.dmg += 1;         w.strikeOdds = [0, 0.22, 0.38, 0.26, 0.14]; }
       break;
     case 'bow':
       if (lvl >= 2) w.cooldown *= 0.90;

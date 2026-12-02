@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 let fixtureId = 0;
 
 // A small DOM/canvas host runs the actual game module without an animation loop.
-export async function gameFixture({reducedMotion = false} = {}) {
+export async function gameFixture({reducedMotion = false, devicePixelRatio = 1, width = 375, height = 634} = {}) {
   const noop = () => {};
   const elements = new Map();
-  const metrics = {canvasCreates:0,imageReads:0,imageWrites:0,images:[],draws:[],fills:[],nextContext:0};
+  const metrics = {canvasCreates:0,imageReads:0,imageWrites:0,images:[],draws:[],fills:[],gradients:[],strokes:[],nextContext:0};
   const context = () => {
     const id=metrics.nextContext++;
     let matrix=[1,0,0,1,0,0];
@@ -29,7 +29,11 @@ export async function gameFixture({reducedMotion = false} = {}) {
       const [m0,m1,m2,m3]=matrix,c=Math.cos(a),s=Math.sin(a);
       matrix[0]=m0*c+m2*s;matrix[1]=m1*c+m3*s;matrix[2]=m2*c-m0*s;matrix[3]=m3*c-m1*s;
     };
-    if (key === 'createRadialGradient') return () => ({addColorStop:noop});
+    if (key === 'createRadialGradient') return (...args) => {
+      const gradient={contextId:id,args,stops:[]};metrics.gradients.push(gradient);
+      return {addColorStop:(offset,color)=>gradient.stops.push([offset,color])};
+    };
+    if (key === 'stroke') return () => {if(metrics.captureStrokes)metrics.strokes.push({contextId:id,style:target.strokeStyle,width:target.lineWidth,join:target.lineJoin});};
     if (key === 'getImageData') return (x,y,w,h) => {
       metrics.imageReads++;
       const data=metrics.pixelSource ? metrics.pixelSource(w,h) : new Uint8ClampedArray(w*h*4).fill(255);
@@ -37,7 +41,7 @@ export async function gameFixture({reducedMotion = false} = {}) {
       return {data,width:w,height:h};
     };
     if (key === 'putImageData') return img => {metrics.imageWrites++;metrics.images.push(img);};
-    if (key === 'drawImage') return (source,...args) => {assert(source, 'Missing sprite');metrics.draws.push({source,args,contextId:id,alpha:target.globalAlpha??1,...(metrics.captureTransforms?{matrix:[...matrix]}:{})});};
+    if (key === 'drawImage') return (source,...args) => {assert(source, 'Missing sprite');metrics.draws.push({source,args,contextId:id,alpha:target.globalAlpha??1,smoothing:target.imageSmoothingEnabled,...(metrics.captureTransforms?{matrix:[...matrix]}:{})});};
     if (key === 'fillRect') return (...args) => {if(metrics.captureFills)metrics.fills.push({style:target.fillStyle,args,contextId:id,composite:target.globalCompositeOperation??'source-over'});};
     if (key === 'arc') return (x,y,r) => assert(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(r) && r >= 0);
     return noop;
@@ -66,7 +70,7 @@ export async function gameFixture({reducedMotion = false} = {}) {
     const ctx = context();
     const attributes=new Map(), captures=new Set();
     const el=eventTarget({style:{},classList:classList(),textContent:'',
-      parentElement:{clientWidth:375,clientHeight:634,classList:classList()},getContext:()=>ctx,
+      parentElement:{clientWidth:width,clientHeight:height,classList:classList()},getContext:()=>ctx,
       focus() {document.activeElement=el;}, blur() {if(document.activeElement===el)document.activeElement={blur:noop};},
       setAttribute:(key,value)=>attributes.set(key,value),getAttribute:key=>attributes.get(key),
       setPointerCapture:id=>captures.add(id),hasPointerCapture:id=>captures.has(id),releasePointerCapture:id=>captures.delete(id),
@@ -75,12 +79,12 @@ export async function gameFixture({reducedMotion = false} = {}) {
   }
   globalThis.document = eventTarget({activeElement:{blur:noop},hidden:false,createElement:()=>{metrics.canvasCreates++;return element();},
     getElementById(id) {if(!elements.has(id))elements.set(id,element());return elements.get(id);}});
-  globalThis.window = eventTarget({matchMedia:()=>({matches:reducedMotion})});
+  globalThis.window = eventTarget({devicePixelRatio,matchMedia:()=>({matches:reducedMotion})});
   const dom=document, browser=window;
   globalThis.requestAnimationFrame = noop;
   const url = new URL('../src/game.js', import.meta.url);
   const source = (await readFile(url,'utf8')).replace(/from '(\.\/[^']+)'/g,
     (_,path)=>'from '+JSON.stringify(new URL(path,url).href));
-  const exports = '\nexport {game,createPlayer,usePickup,updatePlayer,updatePickups,applyMagicBonus,renderer,input,refreshHud,enterFloor,interact,findInteraction,startNewRun,combat,update,finishRun,frame};';
+  const exports = '\nexport {game,createPlayer,usePickup,updatePlayer,updatePickups,applyMagicBonus,renderer,input,refreshHud,enterFloor,interact,findInteraction,startNewRun,combat,update,finishRun,frame,spawnParticles,floatText};';
   return {...await import('data:text/javascript;base64,'+Buffer.from(source+exports+'\n// fixture '+(++fixtureId)).toString('base64')),elements,metrics,dom,browser};
 }

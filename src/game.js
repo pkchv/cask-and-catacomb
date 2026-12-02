@@ -1,16 +1,16 @@
-import { SFX } from './audio.js?v=20';
-import { createCombat } from './combat.js?v=20';
+import { SFX } from './audio.js?v=21';
+import { createCombat } from './combat.js?v=21';
 import {
   WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL, CROWN_MESSAGES, TAVERN_NPC_LINES,
   rollPotionColors, rollScrollQuest, rollDungeonTheme, activeWeapon, dashCooldown, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
-} from './content.js?v=20';
-import { bindInputs } from './input.js?v=20';
-import { createRenderer } from './render.js?v=20';
-import { buildAllSprites } from './sprites.js?v=20';
-import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=20';
+} from './content.js?v=21';
+import { bindInputs } from './input.js?v=21';
+import { createRenderer } from './render.js?v=21';
+import { buildAllSprites } from './sprites.js?v=21';
+import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=21';
 import {
   createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth, resolveWallStuck, isPointOnIce, updateFloorIce
-} from './world.js?v=20';
+} from './world.js?v=21';
 
 const hasDOM = typeof document !== 'undefined';
 const ui = Object.fromEntries([
@@ -129,6 +129,7 @@ function spawnParticles(x, y, color, count, speed) {
 }
 
 function floatText(x, y, text, color) {
+  if (game.floatingTexts.length >= 28) game.floatingTexts.shift();
   game.floatingTexts.push({ x, y, text, color, life: 0.85, maxLife: 0.85 });
 }
 

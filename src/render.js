@@ -1,16 +1,22 @@
-import { activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL, DUNGEON_PALETTES } from './content.js?v=20';
-import { SPRITES } from './sprites.js?v=20';
-import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=20';
-import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=20';
+import { activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL, DUNGEON_PALETTES } from './content.js?v=21';
+import { SPRITES } from './sprites.js?v=21';
+import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=21';
+import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=21';
 
 export function createRenderer(canvas) {
+  if (typeof document === 'undefined' || typeof window === 'undefined' || !canvas?.getContext) {
+    return { draw() {} };
+  }
   const viewport = canvas.parentElement;
   const ctx = canvas.getContext('2d');
+  if (!ctx || !viewport) return { draw() {} };
   const lightCanvas = document.createElement('canvas');
   const light = lightCanvas.getContext('2d');
   const glitchCanvas = document.createElement('canvas');
   const glitchCtx = glitchCanvas.getContext('2d');
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  if (!light || !glitchCtx) return { draw() {} };
+  const LIGHT_SCALE = 0.5;
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)') || { matches: false };
   const flashCache = new Map();
   function getFlashSprite(name) {
     let cached = flashCache.get(name);
@@ -284,13 +290,13 @@ export function createRenderer(canvas) {
     return c;
   }
 
-  const glowSprite = document.createElement('canvas');
-  glowSprite.width = glowSprite.height = 128;
-  const glowCtx = glowSprite.getContext('2d');
-  const baseGrad = glowCtx.createRadialGradient(64, 64, 10, 64, 64, 64);
-  baseGrad.addColorStop(0, 'rgba(0,0,0,1)');
-  baseGrad.addColorStop(0.65, 'rgba(0,0,0,0.55)');
-  baseGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  const glowStamp = document.createElement('canvas');
+  glowStamp.width = glowStamp.height = 128;
+  const glowCtx = glowStamp.getContext('2d');
+  const baseGrad = glowCtx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  baseGrad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  baseGrad.addColorStop(0.45, 'rgba(255, 255, 255, 0.45)');
+  baseGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
   glowCtx.fillStyle = baseGrad;
   glowCtx.fillRect(0, 0, 128, 128);
   const floorPaletteCache = new Map();
@@ -328,7 +334,7 @@ export function createRenderer(canvas) {
 
   function resize() {
     const { clientWidth, clientHeight } = viewport;
-    const dpr = 1;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     if (!clientWidth || !clientHeight) return;
     if (width === clientWidth && height === clientHeight && pixelRatio === dpr) return;
 
@@ -343,8 +349,8 @@ export function createRenderer(canvas) {
     canvas.height = Math.max(1, Math.round(height * dpr));
     ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    lightCanvas.width = Math.max(1, Math.round(width * 0.25));
-    lightCanvas.height = Math.max(1, Math.round(height * 0.25));
+    lightCanvas.width = Math.max(1, Math.round(width * LIGHT_SCALE));
+    lightCanvas.height = Math.max(1, Math.round(height * LIGHT_SCALE));
     glitchCanvas.width = Math.max(1, Math.round(width * 0.5));
     glitchCanvas.height = Math.max(1, Math.round(height * 0.5));
     glitchCtx.imageSmoothingEnabled = true;
@@ -897,19 +903,16 @@ export function createRenderer(canvas) {
       if (pts.length < 2) continue;
 
       ctx.save();
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
+      ctx.lineCap = 'butt';
+      ctx.lineJoin = 'bevel';
       ctx.beginPath();
       ctx.moveTo(pts[0].x, pts[0].y);
       for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
-      ctx.strokeStyle = '#0e2914';
-      ctx.lineWidth = 4.5;
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = 'rgba(72, 230, 96, 0.28)';
       ctx.stroke();
-      ctx.strokeStyle = v.critical ? '#7bff70' : '#3ec74b';
       ctx.lineWidth = 2.4;
-      ctx.stroke();
-      ctx.strokeStyle = '#d4ff9c';
-      ctx.lineWidth = 0.9;
+      ctx.strokeStyle = v.critical ? '#d6ff9e' : '#6dff72';
       ctx.stroke();
 
       // Tiny pixel grass thorns sprouting along the vine
@@ -1058,7 +1061,8 @@ export function createRenderer(canvas) {
       const r = radius * zoom * scaleX;
       if (sx + r < 0 || sx - r > w || sy + r < 0 || sy - r > h) return;
       light.globalAlpha = opacity;
-      light.drawImage(glowSprite, sx - r, sy - r, r * 2, r * 2);
+      light.drawImage(glowStamp, sx - r, sy - r, r * 2, r * 2);
+      light.globalAlpha = 1;
     }
 
     let lamp = 72 + p.lampLevel * 18;
@@ -1086,7 +1090,9 @@ export function createRenderer(canvas) {
     }
 
     light.globalAlpha = 1;
+    ctx.imageSmoothingEnabled = true;
     ctx.drawImage(lightCanvas, 0, 0, width, height);
+    ctx.imageSmoothingEnabled = false;
     for (const eye of game.horrorEyes) {
       const x = screenX(eye.x), y = screenY(eye.y);
       rect(eye.color, x - 5, y, 3, 3);
