@@ -1,6 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
+import { lootLocker } from '../src/lootlocker-config.js';
+
+// Simulated runs must stay offline even when a developer has configured a game key.
+lootLocker.gameKey = '';
 let fixtureId = 0;
 
 // A small DOM/canvas host runs the actual game module without an animation loop.
@@ -70,7 +74,11 @@ export async function gameFixture({reducedMotion = false, devicePixelRatio = 1, 
   function element() {
     const ctx = context();
     const attributes=new Map(), captures=new Set();
-    const el=eventTarget({style:{},classList:classList(),textContent:'',
+    const el=eventTarget({style:{},classList:classList(),textContent:'',children:[],
+      append(...nodes) { this.children.push(...nodes); },
+      prepend(...nodes) { this.children.unshift(...nodes); },
+      replaceChildren(...nodes) { this.children = nodes; },
+      showModal() { this.open = true; },
       parentElement:{clientWidth:width,clientHeight:height,classList:classList()},getContext:()=>ctx,
       focus() {document.activeElement=el;}, blur() {if(document.activeElement===el)document.activeElement={blur:noop};},
       setAttribute:(key,value)=>attributes.set(key,value),getAttribute:key=>attributes.get(key),

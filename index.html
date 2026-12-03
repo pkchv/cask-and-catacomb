@@ -8,46 +8,43 @@
   <link rel="icon" href="data:,">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=VT323&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./style.css?v=26">
-  <script type="module" src="./src/game.js?v=26"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&amp;family=VT323&amp;display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="./style.css?v=88">
+  <script id="gameModule" type="module" src="./src/game.js?v=87"></script>
 </head>
 <body>
   <main id="game-root">
     <canvas id="gameCanvas" aria-label="Cask and Catacomb game world"></canvas>
 
+    <button id="btnMute" class="icon-btn" type="button" aria-label="Audio" title="Mute audio" aria-pressed="true">
+      <img class="audio-on" src="./assets/hud-audio-on.png" alt="">
+      <img class="audio-off" src="./assets/hud-audio-off.png" alt="">
+    </button>
+
     <section id="hud" class="hidden" aria-label="Player status">
       <div class="hud-row">
-        <div class="hud-panel hp-wrap">
-          <div class="hp-label-row"><span>HP</span><span id="hpText">12/12</span></div>
-          <div class="bar-track"><div id="hpBarFill" class="bar-fill"></div></div>
+        <div class="vitals-panel">
+          <div class="vital-line"><img class="vital-icon" src="./assets/hud-heart.png?v=3" alt="Health"><span id="hpText">12 (12)</span></div>
+          <div class="vital-line"><img class="vital-icon" src="./assets/hud-coin.png?v=2" alt="Gold"><span id="coinText">0</span></div>
+          <div class="vital-line"><img class="vital-icon" src="./assets/hud-floor.png" alt="Current floor"><span id="currentFloor">0</span></div>
+          <div class="vital-line"><img class="vital-icon" src="./assets/hud-clock.png" alt="Dungeon time"><span id="dungeonTime">00:00:00</span></div>
         </div>
-        <div id="floorBadge" class="hud-panel floor-badge">
-          <div id="floorTitle">TAVERN (0)</div>
-          <div id="floorSub">SANCTUARY</div>
-        </div>
-        <div class="hud-panel score-panel">
-          <div class="coin-line">COINS: <span id="coinText">0</span></div>
-          <div class="best-line">BEST: <span id="bestText">0</span></div>
-        </div>
+        <span id="fpsCounter" hidden></span>
+        <button id="btn-pause" class="icon-btn hidden" type="button" aria-label="Pause game" title="Pause (P / Esc)" aria-pressed="false">
+          <img src="./assets/hud-pause.png" alt="">
+        </button>
       </div>
-      <div class="hud-sub-row">
-        <div class="hud-panel weapon-hud">
-          <span id="weaponNameHud">IRON SWORD</span>
+      <div class="hud-loadout" role="group" aria-label="Equipped loadout">
+        <div class="weapon-hud">
+          <span id="weaponSlot" class="hud-slot"></span>
           <div id="weaponMeterWrap"><div id="weaponMeterFill"></div></div>
-          <span id="weaponAmmoText">6/6</span>
+          <span id="weaponAmmoText"></span>
         </div>
-        <div class="equipment-row">
-          <div class="gear-badges">
-            <span id="lampPill" class="gear-pill">LAMP 1</span>
-            <span id="headPill" class="gear-pill">NO HAT</span>
-            <span id="shoePill" class="gear-pill">NO SHOES</span>
-            <span id="crownPill" class="gear-pill" style="display:none"></span>
-            <span id="jewelPill" class="gear-pill" style="display:none"></span>
-          </div>
-          <button id="btn-pause" class="icon-btn hidden" type="button" aria-label="Pause game" title="Pause (P / Esc)" aria-pressed="false">❚❚</button>
-          <button id="btnMute" class="icon-btn" type="button" title="Toggle sound" aria-label="Sound effects" aria-pressed="true">SFX ON</button>
-        </div>
+        <span id="lampPill" class="hud-slot"></span>
+        <span id="headPill" class="hud-slot"></span>
+        <span id="shoePill" class="hud-slot"></span>
+        <span id="crownPill" class="hud-slot" style="display:none"></span>
+        <span id="jewelPill" style="display:none"></span>
       </div>
       <div id="buffBanner" class="hud-panel">
         <div id="buffName"></div>
@@ -55,12 +52,19 @@
       </div>
     </section>
 
-    <div id="toastBanner" role="status">
-      <div id="toastTitle"></div>
-      <div id="toastDesc"></div>
+    <div id="toastBanner">
+      <div role="status" aria-atomic="true">
+        <div id="toastTitle"></div>
+        <div id="toastDesc"></div>
+      </div>
+      <div id="shady-confirm" class="pact-choices hidden" role="group" aria-labelledby="toastDesc">
+        <button id="shadyYes" type="button">Yes</button><button id="shadyNo" type="button">No</button>
+      </div>
     </div>
     <div id="ach-toast" role="status" aria-live="polite"><span id="ach-glyph" aria-hidden="true"></span><span id="ach-title"></span><span id="ach-points"></span></div>
-    <div id="groundPrompt"></div>
+    <button id="btnInteract" type="button" hidden>
+      <kbd id="interactKey" aria-hidden="true">E</kbd><span id="interactLabel"></span>
+    </button>
 
     <div id="touchControls" class="hidden">
       <div id="joystickZone" aria-hidden="true">
@@ -68,11 +72,24 @@
       </div>
       <div id="actionCluster">
         <button id="btnSwap" class="act-btn" type="button" aria-label="Swap weapon">ARMS</button>
-        <button id="btnInteract" class="act-btn" type="button" aria-label="Interact">USE</button>
         <button id="btnDash" class="act-btn" type="button" aria-label="Dash">
           <span>DASH</span><span id="dashCooldownOverlay"></span>
         </button>
-        <button id="btnAttack" class="act-btn" type="button" aria-label="Attack">STRIKE</button>
+        <button id="btnAttack" class="act-btn" type="button" aria-label="Attack">
+          <span class="strike-label">STRIKE</span>
+          <svg class="skull-flame-svg" viewBox="0 0 32 32" aria-hidden="true">
+            <path fill="#ff4d1a" d="M16 1c3 5 9 7 9 14 0 5-4 9-9 9s-9-4-9-9c0-5 4-8 6-11 0 3 2 4 3 4 0-3 0-5 0-7z"/>
+            <path fill="#ffbe2e" d="M16 5c2 4 6 6 6 11 0 4-3 7-6 7s-6-3-6-7c0-4 3-6 4-8 0 2 1 3 2 3 0-2 0-4 0-6z"/>
+            <path fill="#fff4d6" d="M10 15c0-3.5 2.7-6 6-6s6 2.5 6 6c0 2.3-1.2 4-2.5 4.8V23h-7v-3.2C11.2 19 10 17.3 10 15z"/>
+            <rect fill="#14090d" x="12" y="14" width="2.8" height="2.8" rx="0.6"/>
+            <rect fill="#14090d" x="17.2" y="14" width="2.8" height="2.8" rx="0.6"/>
+            <rect fill="#14090d" x="15.2" y="17.5" width="1.6" height="1.8"/>
+            <rect fill="#14090d" x="13.5" y="21" width="1.2" height="2"/>
+            <rect fill="#14090d" x="15.4" y="21" width="1.2" height="2"/>
+            <rect fill="#14090d" x="17.3" y="21" width="1.2" height="2"/>
+          </svg>
+          <span class="auto-tag">AUTO</span>
+        </button>
       </div>
     </div>
 
@@ -89,44 +106,189 @@
           <div class="stat-k">THE TAVERN LEDGER</div>
           <div id="titleBestScore" class="stat-v">0 POINTS</div>
         </div>
-        <button id="title-trophies" class="primary-btn" type="button">🏆 TROPHIES</button>
-        <button id="btnStartGame" class="primary-btn" type="button">ENTER THE TAVERN</button>
-        <p class="controls-hint">Touch: Stick + Buttons<br>Keyboard: WASD / Arrows, Space, Shift, E, Q · P / Esc to pause</p>
+        <label class="name-field">Player name<input id="playerName" maxlength="24" autocomplete="off" spellcheck="false"></label>
+        <div class="menu-actions">
+          <button id="btnStartGame" class="primary-btn is-selected" type="button" autofocus>ENTER THE TAVERN</button>
+          <button id="title-trophies" class="primary-btn" type="button">🏆 TROPHIES</button>
+        </div>
+        <p class="controls-hint">Touch: Stick + Buttons<br><span id="keyboardHint"></span></p>
         <noscript><p class="controls-hint">Enable JavaScript to play.</p></noscript>
       </section>
     </div>
 
+    <script>
+      // The welcome controls can receive input before the game module finishes loading.
+      (() => {
+        const start = document.getElementById('btnStartGame');
+        const trophies = document.getElementById('title-trophies');
+        const name = document.getElementById('playerName');
+        const menu = start.parentElement;
+        let pendingButton;
+
+        function rememberClick(event) {
+          const button = event.target.closest('button');
+          if (button) {
+            event.stopImmediatePropagation();
+            pendingButton = button;
+          }
+        }
+        menu.addEventListener('click', rememberClick, true);
+        document.getElementById('gameModule').addEventListener('load', () => {
+          menu.removeEventListener('click', rememberClick, true);
+          pendingButton?.click();
+        }, {once: true});
+
+        function select(button) {
+          start.classList.toggle('is-selected', button === start);
+          trophies.classList.toggle('is-selected', button === trophies);
+        }
+        menu.addEventListener('focusin', event => select(event.target));
+        menu.addEventListener('focusout', event => {
+          if (!menu.contains(event.relatedTarget)) select(start);
+        });
+        for (const button of [start, trophies]) {
+          button.addEventListener('pointerenter', event => {
+            if (event.pointerType !== 'mouse') return;
+            if (document.activeElement !== name) button.focus({preventScroll: true});
+            select(button);
+          });
+        }
+        menu.addEventListener('pointerleave', () => select(document.activeElement === trophies ? trophies : start));
+        document.addEventListener('keydown', event => {
+          if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+          const onPage = event.target === document.body && !document.getElementById('titleOverlay').classList.contains('hidden')
+            && document.getElementById('trophy-modal').classList.contains('hidden');
+          if (!onPage && !menu.contains(event.target)) return;
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            (event.key === 'ArrowDown' ? trophies : start).focus();
+          } else if (onPage && event.key === 'Enter' && !event.repeat) {
+            event.preventDefault();
+            start.click();
+          }
+        });
+        name.addEventListener('keydown', event => {
+          if (event.key === 'Enter' && !event.repeat && !event.isComposing) {
+            event.preventDefault();
+            start.click();
+          }
+          event.stopPropagation();
+        });
+      })();
+    </script>
+
     <div id="pause-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+      <button id="resumeIcon" class="icon-btn" type="button" aria-label="Resume game" title="Resume game">
+        <img src="./assets/hud-play.png" alt="">
+      </button>
       <section class="overlay-card pause-card">
         <h1 id="pause-title">PAUSED</h1>
         <p id="pause-hint">Press P or Esc to resume</p>
-        <div id="shrine-confirm" class="hidden">
+        <div id="shrine-confirm" class="menu-actions hidden">
           <p>Snail wants to go in. Let him?</p>
           <button id="btn-shrine-accept" class="primary-btn" type="button">LET HIM IN</button>
           <button id="btn-shrine-cancel" class="primary-btn" type="button">NOT YET</button>
         </div>
-        <button id="pause-trophies" class="primary-btn" type="button">🏆 TROPHIES</button>
-        <button id="btn-resume" class="primary-btn" type="button">RESUME</button>
+        <div class="menu-actions">
+          <button id="btn-resume" class="primary-btn" type="button">RESUME</button>
+          <button id="pauseSettings" class="primary-btn" type="button" aria-haspopup="dialog" aria-controls="endSettings">Settings</button>
+          <button id="pauseHighScore" class="primary-btn" type="button" aria-haspopup="dialog" aria-controls="ledger">High scores</button>
+          <button id="pause-trophies" class="primary-btn" type="button">🏆 TROPHIES</button>
+        </div>
       </section>
     </div>
 
     <div id="endOverlay" class="overlay-screen hidden">
       <section class="overlay-card" aria-labelledby="endTitle">
-        <h1 id="endTitle" class="game-logo"></h1>
-        <p id="endSubtitle" class="game-subtitle"></p>
-        <p id="sovereignBadge" class="feature-box hidden">♦ SOVEREIGN VAULT CONQUERED ♦</p>
-        <div class="stats-grid">
-          <div class="stat-tile"><div class="stat-k">FINAL SCORE</div><div id="endScore" class="stat-v"></div></div>
-          <div class="stat-tile"><div class="stat-k">HIGH SCORE</div><div id="endBest" class="stat-v"></div></div>
-          <div class="stat-tile"><div class="stat-k">DEEPEST FLOOR</div><div id="endDepth" class="stat-v"></div></div>
-          <div class="stat-tile"><div class="stat-k">FOES SLAIN</div><div id="endKills" class="stat-v"></div></div>
+        <div class="end-record">
+          <h1 id="endTitle" class="game-logo" tabindex="-1"></h1>
+          <p id="endSubtitle" class="game-subtitle"></p>
+          <p id="sovereignBadge" class="feature-box hidden">♦ SOVEREIGN VAULT CONQUERED ♦</p>
+          <dl class="stats-grid">
+            <div class="stat-tile end-standing"><dt class="stat-k">MODE</dt><dd id="endMode"></dd></div>
+            <div class="stat-tile end-standing"><dt class="stat-k">RANK</dt><dd id="endRank" aria-live="polite"></dd></div>
+            <div class="stat-tile"><dt class="stat-k">FLOORS</dt><dd id="endFloors"></dd></div>
+            <div class="stat-tile"><dt class="stat-k">DEPTH</dt><dd id="endDepth"></dd></div>
+            <div class="stat-tile"><dt class="stat-k">TIME</dt><dd id="endTime"></dd></div>
+            <div class="stat-tile"><dt class="stat-k">GOLD</dt><dd id="endGold"></dd></div>
+            <div class="stat-tile end-loadout"><dt class="stat-k">LOADOUT</dt><dd id="endLoadout"></dd></div>
+          </dl>
+          <div class="run-points">
+            <span>Score <strong id="endScore"></strong></span> · <span>Personal best <strong id="endBest"></strong></span>
+            <div id="endAchievements"></div>
+            <div id="newHighScore" class="hidden">NEW HIGH SCORE!</div>
+          </div>
+          <div id="run-trophies" class="trophy-list"></div>
+          <div id="endNote" class="feature-box"></div>
         </div>
-        <div id="endCoins"></div><div id="endAchievements"></div><div id="newHighScore" class="hidden">NEW HIGH SCORE!</div>
-        <div id="run-trophies" class="trophy-list"></div>
-        <div id="endNote" class="feature-box"></div>
-        <button id="btnPlayAgain" class="primary-btn" type="button">RISE AGAIN</button>
+        <div class="menu-actions">
+          <button id="btnPlayAgain" class="primary-btn" type="button">RISE AGAIN</button>
+          <button id="endSettingsToggle" class="primary-btn" type="button" aria-haspopup="dialog" aria-controls="endSettings">Settings</button>
+        </div>
       </section>
     </div>
+    <dialog id="endSettings" aria-labelledby="settingsTitle">
+      <header class="dialog-heading">
+        <h1 id="settingsTitle">Settings</h1>
+        <button id="closeSettings" class="dialog-close" type="button" aria-label="Close settings">×</button>
+      </header>
+      <div class="board-switch" role="tablist" aria-label="Settings">
+          <button type="button" id="tabPlayer" role="tab" aria-controls="panelPlayer" aria-selected="true" tabindex="0">Main</button>
+          <button type="button" id="tabGraphics" role="tab" aria-controls="panelGraphics" aria-selected="false" tabindex="-1">Graphics</button>
+          <button type="button" id="tabAudio" role="tab" aria-controls="panelAudio" aria-selected="false" tabindex="-1">Audio</button>
+          <button type="button" id="tabControls" hidden role="tab" aria-controls="panelControls" aria-selected="false" tabindex="-1">Controls</button>
+      </div>
+      <form id="settingsForm" method="dialog">
+        <div class="settings-content">
+          <section id="panelPlayer" role="tabpanel" aria-labelledby="tabPlayer">
+            <label class="name-field">Player name<input id="nextName" maxlength="24" autocomplete="off" spellcheck="false"></label>
+            <label class="check-setting"><span>Ultra-nightmare only</span><input id="ultraOnly" type="checkbox"></label>
+            <label class="check-setting"><span>Compass arrows</span><input id="compassArrows" type="checkbox" checked></label>
+            <label class="check-setting"><span>Show FPS</span><input id="showFps" type="checkbox"></label>
+          </section>
+          <section id="panelGraphics" role="tabpanel" aria-labelledby="tabGraphics" hidden>
+            <canvas id="graphicsPreview" width="640" height="180" aria-label="Graphics preview"></canvas>
+            <label class="slider-setting">Brightness <input id="brightness" type="range" min="0.5" max="1.5" step="0.01"><output for="brightness" id="brightnessValue"></output></label>
+            <label class="slider-setting">Contrast <input id="contrast" type="range" min="0.5" max="1.5" step="0.01"><output for="contrast" id="contrastValue"></output></label>
+            <label class="slider-setting">Field of view <input id="fieldOfView" type="range" min="1" max="4" step="0.05"><output for="fieldOfView" id="fieldOfViewValue"></output></label>
+          </section>
+          <section id="panelAudio" role="tabpanel" aria-labelledby="tabAudio" hidden>
+            <label class="check-setting"><span>Sound effects</span><input id="soundEffects" type="checkbox"></label>
+          </section>
+          <section id="panelControls" role="tabpanel" aria-labelledby="tabControls" hidden>
+            <div id="keyBindings">
+              <fieldset><legend>Actions</legend><div id="actionBindings"></div></fieldset>
+              <fieldset><legend>Directions</legend><div id="directionBindings"></div></fieldset>
+            </div>
+            <p id="bindingStatus" role="status" hidden></p>
+            <button type="button" id="resetControls" class="ledger-link">Restore default controls</button>
+          </section>
+        </div>
+        <div class="menu-actions settings-actions">
+          <button id="settingsSave" class="primary-btn" type="submit">Save</button>
+          <button id="settingsBack" class="primary-btn" type="button">Back</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="ledger" aria-labelledby="ledgerTitle">
+      <header class="dialog-heading"><h2 id="ledgerTitle">High scores</h2><button id="closeLedger" class="dialog-close" type="button" aria-label="Close high scores">×</button></header>
+      <div class="board-switch" role="tablist" aria-label="High score boards">
+        <button id="normiesBoard" type="button" role="tab" aria-controls="ledgerResults" aria-selected="true" tabindex="0">Classic</button>
+        <button id="ultraBoard" type="button" role="tab" aria-controls="ledgerResults" aria-selected="false" tabindex="-1">Ultra-nightmare</button>
+        <button id="personalBoard" type="button" role="tab" aria-controls="ledgerResults" aria-selected="false" tabindex="-1">Personal</button>
+      </div>
+      <div id="ledgerResults" role="tabpanel" aria-labelledby="normiesBoard">
+        <div class="ledger-columns" aria-hidden="true"><span>#</span><span>Player</span><span>Fate</span><span>Loadout</span><span>Floors</span><span>Depth</span><span>Time</span><span>Gold</span></div>
+        <ol id="ledgerRows" aria-label="Ranked runs"></ol>
+        <p id="ledgerStatus" role="status" hidden></p>
+        <p id="ledgerEmpty">No names yet</p>
+      </div>
+      <nav id="ledgerPager" aria-label="Scoreboard pages" hidden>
+        <button id="ledgerPrev" type="button" aria-label="Previous page" title="Previous page (↑)">↑</button>
+        <span id="ledgerPage" aria-live="polite"></span>
+        <button id="ledgerNext" type="button" aria-label="Next page" title="Next page (↓)">↓</button>
+      </nav>
+    </dialog>
     <div id="trophy-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="trophy-heading"><section class="overlay-card"><h1 id="trophy-heading">TROPHIES</h1><p id="trophy-best"></p><p id="trophy-empty">Nothing strange has happened yet.</p><div id="lifetime-trophies" class="trophy-list"></div><button id="trophy-close" class="primary-btn" type="button">CLOSE</button></section></div>
   </main>
 </body>
