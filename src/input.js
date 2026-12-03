@@ -1,7 +1,7 @@
 // Pointer capture keeps the joystick and attack hold independent during multitouch.
 export function bindInputs({ playing, attack, dash, interact, swap, enableSound, paused = () => false, togglePause = () => {}, resume = () => {}, confirming = () => false, cancelConfirmation = () => {} }) {
   if (typeof document === 'undefined' || typeof window === 'undefined') {
-    return { reset() {}, attacking: () => false, movement: () => ({ x: 0, y: 0 }) };
+    return { reset() {}, consumeDash() {}, attacking: () => false, movement: () => ({ x: 0, y: 0 }) };
   }
   const keys = new Set();
   const zone = document.getElementById('joystickZone');
@@ -9,10 +9,13 @@ export function bindInputs({ playing, attack, dash, interact, swap, enableSound,
   const attackButton = document.getElementById('btnAttack');
   const stick = { id: null, x: 0, y: 0 };
   let attackPointer = null;
+  let dashQueued = false;
+  const actionPointers = new Map();
+  const queueDash = () => { dashQueued = true; };
 
   const actions = {
     Space: attack, KeyJ: attack,
-    ShiftLeft: dash, ShiftRight: dash, KeyK: dash,
+    ShiftLeft: queueDash, ShiftRight: queueDash, KeyK: queueDash,
     KeyE: interact, Enter: interact, KeyQ: swap
   };
   const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
@@ -80,6 +83,7 @@ export function bindInputs({ playing, attack, dash, interact, swap, enableSound,
   zone.addEventListener('pointerdown', event => {
     if (!playing() || stick.id !== null || event.button !== 0) return;
     event.preventDefault();
+    event.stopPropagation();
     enableSound();
     stick.id = event.pointerId;
     zone.setPointerCapture(stick.id);
@@ -97,6 +101,7 @@ export function bindInputs({ playing, attack, dash, interact, swap, enableSound,
   attackButton.addEventListener('pointerdown', event => {
     if (!playing() || attackPointer !== null || event.button !== 0) return;
     event.preventDefault();
+    event.stopPropagation();
     enableSound();
     attackPointer = event.pointerId;
     attackButton.setPointerCapture(attackPointer);
@@ -121,17 +126,44 @@ export function bindInputs({ playing, attack, dash, interact, swap, enableSound,
       attack();
     }
   });
-  for (const [id, action] of [['btnDash', dash], ['btnSwap', swap], ['btnInteract', interact]]) {
-    document.getElementById(id).addEventListener('click', () => {
-      if (playing()) {
-        enableSound();
-        action();
-      }
+  // Every action owns its own finger. Never gate on isPrimary: the stick
+  // normally owns that pointer while another finger presses an action button.
+  for (const [id, action] of [['btnDash', queueDash], ['btnSwap', swap], ['btnInteract', interact]]) {
+    const button = document.getElementById(id);
+    button.addEventListener('pointerdown', event => {
+      if (!playing() || actionPointers.has(id) || event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      enableSound();
+      actionPointers.set(id, event.pointerId);
+      button.setPointerCapture(event.pointerId);
+      button.classList.add('pressed');
+      action();
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      button.addEventListener(type, event => {
+        if (actionPointers.get(id) !== event.pointerId) return;
+        actionPointers.delete(id);
+        button.classList.remove('pressed');
+        if (button.hasPointerCapture(event.pointerId)) button.releasePointerCapture(event.pointerId);
+        // Releasing this finger must not clear either the queued dash or stick.
+      });
+    }
+    button.addEventListener('click', event => {
+      // Keyboard/assistive activation only; ignore synthesized touch/mouse clicks.
+      if (playing() && event.detail === 0) { enableSound(); action(); }
     });
   }
 
   function reset() {
     keys.clear();
+    dashQueued = false;
+    for (const [id, pointerId] of actionPointers) {
+      const button = document.getElementById(id);
+      button.classList.remove('pressed');
+      actionPointers.delete(id);
+      if (button.hasPointerCapture(pointerId)) button.releasePointerCapture(pointerId);
+    }
     releaseStick();
     releaseAttack();
   }
@@ -142,6 +174,11 @@ export function bindInputs({ playing, attack, dash, interact, swap, enableSound,
 
   return {
     reset,
+    consumeDash() {
+      if (!dashQueued) return;
+      dashQueued = false;
+      if (playing()) dash(); // The game callback reads the live joystick vector.
+    },
     attacking() {
       return attackPointer !== null || keys.has('Space') || keys.has('KeyJ');
     },

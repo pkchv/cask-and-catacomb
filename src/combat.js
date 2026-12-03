@@ -1,11 +1,11 @@
-import { recordAchievementEvent } from './achievements.js?v=25';
-import { SFX } from './audio.js?v=25';
-import { MAX_CROWN_JEWELS, CROWN_VAULT_FLOORS, canSpawnCrownJewel, MAGIC_BONUSES, HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, rollGrassHits, tierName } from './content.js?v=25';
-import { TILE, clamp, dist, rand, randInt } from './util.js?v=25';
+import { recordAchievementEvent } from './achievements.js?v=26';
+import { SFX } from './audio.js?v=26';
+import { MAX_CROWN_JEWELS, CROWN_VAULT_FLOORS, canSpawnCrownJewel, MAGIC_BONUSES, HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, rollGrassHits, tierName } from './content.js?v=26';
+import { TILE, clamp, dist, rand, randInt } from './util.js?v=26';
 import {
   stampBlightCluster, raycastBeam, isWalkableTile, collidesWorld, findVinePath, freezeFloorArea, getNavigation, hasLineOfSight, isPointOnIce, isPointSolid, makeEnemy, moveWithCollision,
   nearestWalkablePoint, pickFleeHeading, spawnLootAt, spawnVaultLootAt, tileIndex, tilePoint, updateFloorClearance
-} from './world.js?v=25';
+} from './world.js?v=26';
 
 const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 // Keep oversized boss artwork compatible with the narrowest dungeon corridors.

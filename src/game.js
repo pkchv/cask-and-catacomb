@@ -1,18 +1,18 @@
-import { createAchievementState, recordAchievementEvent, tickAchievementTimers, getRunAchievementPoints, getHighScore } from './achievements.js?v=25';
-import { createAchievementUI } from './ui.js?v=25';
-import { SFX } from './audio.js?v=25';
-import { createCombat } from './combat.js?v=25';
+import { createAchievementState, recordAchievementEvent, tickAchievementTimers, getRunAchievementPoints, getHighScore } from './achievements.js?v=26';
+import { createAchievementUI } from './ui.js?v=26';
+import { SFX } from './audio.js?v=26';
+import { createCombat } from './combat.js?v=26';
 import {
   WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL, MAX_CROWN_JEWELS, MAX_BONUS_DEPTH, CROWN_VAULT_FLOORS, isWearingLegendaryCrown, CROWN_MESSAGES, TAVERN_NPC_LINES, hasCollectedSnail, consumeSnailForShrine,
   rollPotionColors, rollScrollQuest, rollDungeonTheme, activeWeapon, dashCooldown, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
-} from './content.js?v=25';
-import { bindInputs } from './input.js?v=25';
-import { createRenderer } from './render.js?v=25';
-import { buildAllSprites } from './sprites.js?v=25';
-import { TILE, FINAL_DEPTH, clamp, dist, pick, rand, randInt } from './util.js?v=25';
+} from './content.js?v=26';
+import { bindInputs } from './input.js?v=26';
+import { createRenderer } from './render.js?v=26';
+import { buildAllSprites } from './sprites.js?v=26';
+import { TILE, FINAL_DEPTH, clamp, dist, pick, rand, randInt } from './util.js?v=26';
 import {
   createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth, resolveWallStuck, isPointOnIce, updateFloorIce
-} from './world.js?v=25';
+} from './world.js?v=26';
 
 const hasDOM = typeof document !== 'undefined';
 const ui = Object.fromEntries([
@@ -771,6 +771,7 @@ function updatePlayer(dt) {
     }
   }
 
+  input.consumeDash();
   const rawMove = input.movement();
   const drunk = p.buff?.id === 'drunk';
   const x = drunk ? -rawMove.x : rawMove.x;

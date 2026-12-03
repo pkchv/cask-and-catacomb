@@ -1,7 +1,7 @@
-import { CROWN_VAULT_FLOORS, isWearingLegendaryCrown, activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL, DUNGEON_PALETTES } from './content.js?v=25';
-import { SPRITES } from './sprites.js?v=25';
-import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=25';
-import { T, isWalkableTile, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=25';
+import { CROWN_VAULT_FLOORS, isWearingLegendaryCrown, activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL, DUNGEON_PALETTES } from './content.js?v=26';
+import { SPRITES } from './sprites.js?v=26';
+import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=26';
+import { T, isWalkableTile, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=26';
 
 export function createRenderer(canvas) {
   if (typeof document === 'undefined' || typeof window === 'undefined' || !canvas?.getContext) {
