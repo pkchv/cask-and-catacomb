@@ -752,7 +752,7 @@ export const ENEMY_TYPES = {
 
 // Encounter-only variants use the game's Grave Arbalist (crossbowman) definition.
 Object.assign(ENEMY_TYPES, {
-  gravelord: { name: 'THE GRAVELORD', sprite: 'en_gravelord0', hp: ENEMY_TYPES.lich.hp * 10,
+  gravelord: { name: 'THE GRAVELORD', sprite: 'en_gravelord0', hp: Math.round(ENEMY_TYPES.lich.hp * 15),
     spd: 15, dmg: 4, size: 64, knockResist: 0.9, coins: 0, ai: 'gravelord', minFloor: 99, specialOnly: true, isGravelord: true },
   glArbalist: { name: 'Gravelord Arbalist', sprite: 'en_gl_arbalist', hp: Math.round(ENEMY_TYPES.crossbowman.hp * 2),
     spd: Math.round(ENEMY_TYPES.crossbowman.spd * 1.5), dmg: ENEMY_TYPES.crossbowman.dmg, size: ENEMY_TYPES.crossbowman.size,

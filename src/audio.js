@@ -185,6 +185,14 @@ export const SFX = {
     this.tone('sine', 82.4, 61.7, 1.4, 0.09, 0.12);
     this.tone('sine', 1568, 784, 0.7, 0.06, 0.15);
   },
+  gravelordCharge() {
+    this.tone('triangle', 52, 180, 0.75, 0.10);
+    this.tone('sine', 82, 240, 0.65, 0.07, 0.08);
+  },
+  gravelordBeam() {
+    this.noise(0.45, 0.16, 1100, 5400);
+    this.tone('sawtooth', 210, 48, 0.32, 0.10);
+  },
   gravelordRoar() {
     this.noise(0.7, 0.23, 45, 1000);
     this.tone('sawtooth', 82, 28, 0.8, 0.17);

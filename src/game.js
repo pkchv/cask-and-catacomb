@@ -1,16 +1,16 @@
-import { SFX } from './audio.js?v=23';
-import { createCombat } from './combat.js?v=23';
+import { SFX } from './audio.js?v=24';
+import { createCombat } from './combat.js?v=24';
 import {
   WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL, MAX_CROWN_JEWELS, MAX_BONUS_DEPTH, CROWN_VAULT_FLOORS, isWearingLegendaryCrown, CROWN_MESSAGES, TAVERN_NPC_LINES, hasCollectedSnail, consumeSnailForShrine,
   rollPotionColors, rollScrollQuest, rollDungeonTheme, activeWeapon, dashCooldown, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
-} from './content.js?v=23';
-import { bindInputs } from './input.js?v=23';
-import { createRenderer } from './render.js?v=23';
-import { buildAllSprites } from './sprites.js?v=23';
-import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=23';
+} from './content.js?v=24';
+import { bindInputs } from './input.js?v=24';
+import { createRenderer } from './render.js?v=24';
+import { buildAllSprites } from './sprites.js?v=24';
+import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=24';
 import {
   createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth, resolveWallStuck, isPointOnIce, updateFloorIce
-} from './world.js?v=23';
+} from './world.js?v=24';
 
 const hasDOM = typeof document !== 'undefined';
 const ui = Object.fromEntries([
@@ -1123,7 +1123,7 @@ function update(dt) {
   combat.updateMines(dt);
   if (game.mode !== 'play') return;
   combat.updateVines(dt);
-  combat.updatePoisonPools(dt);
+  combat.updateBlightTiles(dt);
   combat.updateEmberVents(dt);
   if (game.mode !== 'play') return;
 

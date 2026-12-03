@@ -1,10 +1,10 @@
-import { SFX } from './audio.js?v=23';
-import { MAX_CROWN_JEWELS, CROWN_VAULT_FLOORS, canSpawnCrownJewel, MAGIC_BONUSES, HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, rollGrassHits, tierName } from './content.js?v=23';
-import { TILE, clamp, dist, rand, randInt } from './util.js?v=23';
+import { SFX } from './audio.js?v=24';
+import { MAX_CROWN_JEWELS, CROWN_VAULT_FLOORS, canSpawnCrownJewel, MAGIC_BONUSES, HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, rollGrassHits, tierName } from './content.js?v=24';
+import { TILE, clamp, dist, rand, randInt } from './util.js?v=24';
 import {
-  collidesWorld, findVinePath, freezeFloorArea, getNavigation, hasLineOfSight, isPointOnIce, isPointSolid, makeEnemy, moveWithCollision,
+  stampBlightCluster, raycastBeam, isWalkableTile, collidesWorld, findVinePath, freezeFloorArea, getNavigation, hasLineOfSight, isPointOnIce, isPointSolid, makeEnemy, moveWithCollision,
   nearestWalkablePoint, pickFleeHeading, spawnLootAt, spawnVaultLootAt, tileIndex, tilePoint, updateFloorClearance
-} from './world.js?v=23';
+} from './world.js?v=24';
 
 const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 // Keep oversized boss artwork compatible with the narrowest dungeon corridors.
@@ -16,6 +16,13 @@ function pointToSegment(px, py, x1, y1, x2, y2) {
   if (lengthSq === 0) return dist(px, py, x1, y1);
   const t = clamp(((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / lengthSq, 0, 1);
   return dist(px, py, x1 + t * (x2 - x1), y1 + t * (y2 - y1));
+}
+
+function pointToSegmentSq(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const lengthSq = dx * dx + dy * dy;
+  const t = lengthSq ? clamp(((px - x1) * dx + (py - y1) * dy) / lengthSq, 0, 1) : 0;
+  return (px - x1 - t * dx) ** 2 + (py - y1 - t * dy) ** 2;
 }
 
 export function createCombat(game, { particles = () => {}, floatText = () => {}, toast = () => {}, refreshHud = () => {}, gameOver = () => {}, syncMaxHp = () => {} } = {}) {
@@ -964,17 +971,12 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
 
   const GRAVELORD_MINIONS = new Set(['glArbalist', 'glSludge', 'glTickDrone']);
 
-  function addCursedPool(x, y, radius = 42) {
-    const pools = game.curFloor.poisonPools ||= [];
-    if (pools.length >= 7) pools.shift();
-    pools.push({ x, y, r: radius, life: 7.5, maxLife: 7.5, dmg: 1 });
-  }
-
-  function findGravelordSpawn(origin, minRadius = 48, maxRadius = 96) {
+  function findGravelordSpawn(origin, minRadius = 56, maxRadius = 104) {
     const f = game.curFloor;
     const valid = pt => {
       const d2 = (pt.x - origin.x) ** 2 + (pt.y - origin.y) ** 2;
       return d2 >= minRadius ** 2 && d2 <= maxRadius ** 2 &&
+        isWalkableTile(f, Math.floor(pt.x / TILE), Math.floor(pt.y / TILE)) &&
         !collidesWorld(f, pt.x, pt.y, 9) && hasLineOfSight(f, origin.x, origin.y, pt.x, pt.y) &&
         !(f.props || []).some(pr => pr.hp > 0 && (pr.x - pt.x) ** 2 + (pr.y - pt.y) ** 2 < 20 ** 2) &&
         !(f.enemies || []).some(e => e.hp > 0 && e !== origin && (e.x - pt.x) ** 2 + (e.y - pt.y) ** 2 < 20 ** 2);
@@ -995,7 +997,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
 
   function summonGravelordMinion(boss, type) {
     const f = game.curFloor;
-    if ((f.enemies || []).filter(e => e.hp > 0 && GRAVELORD_MINIONS.has(e.type)).length >= 5) return;
+    if ((f.enemies || []).filter(e => e.hp > 0 && GRAVELORD_MINIONS.has(e.type)).length >= 8) return;
     const pt = findGravelordSpawn(boss);
     if (!pt) return;
     const minion = makeEnemy(type, pt, f.depth);
@@ -1007,6 +1009,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
   function gravelordSlain(enemy) {
     const f = game.curFloor;
     game.gravelordDefeated = true;
+    enemy.laser = null;
     for (const minion of (f.enemies || [])) {
       if (minion.hp > 0 && GRAVELORD_MINIONS.has(minion.type)) {
         minion.hp = 0;
@@ -1014,7 +1017,9 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
         particles(minion.x, minion.y, '#e6ebd8', 6, 70);
       }
     }
-    for (const pool of (f.poisonPools || [])) pool.life = Math.min(pool.life, 0.4);
+    for (const tile of (f.blightTiles || [])) {
+      if (!tile.permanent) tile.life = Math.min(tile.life, 0.5);
+    }
     game.shake = Math.max(game.shake || 0, 15);
     game.explosions?.push({ x: enemy.x, y: enemy.y, r: 110, life: 0.7, maxLife: 0.7, color: '#b8ffd0' });
     particles(enemy.x, enemy.y, '#b8ffd0', 32, 180);
@@ -1058,9 +1063,10 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
         const boss = makeEnemy('gravelord', shrine, f.depth);
         boss.state = 'chase';
         f.enemies.push(boss);
-        addCursedPool(boss.x, boss.y, 50);
+        stampBlightCluster(f, Math.floor(boss.x / TILE), Math.floor(boss.y / TILE), randInt(4, 6));
         summonGravelordMinion(boss, 'glArbalist');
         summonGravelordMinion(boss, 'glSludge');
+        summonGravelordMinion(boss, 'glTickDrone');
         game.shake = Math.max(game.shake || 0, 15);
         game.explosions?.push({ x: boss.x, y: boss.y, r: 95, life: 0.4, maxLife: 0.4, color: '#b8ffd0' });
         particles(boss.x, boss.y, '#b8ffd0', 26, 160);
@@ -1087,24 +1093,76 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     }
   }
 
-  function updatePoisonPools(dt) {
+  function updateBlightTiles(dt) {
     const f = game.curFloor, p = game.player;
-    if (game.paused || !f?.poisonPools?.length || !p) return;
-    let inside = false;
-    for (let i = f.poisonPools.length - 1; i >= 0; i--) {
-      const pool = f.poisonPools[i];
-      if(!pool.permanent) pool.life -= dt;
-      if (pool.life <= 0) { f.poisonPools.splice(i, 1); continue; }
-      if ((p.x - pool.x) ** 2 + (p.y - pool.y) ** 2 < (pool.r + 6) ** 2 && hasLineOfSight(f,pool.x,pool.y,p.x,p.y)) inside = true;
+    if (game.paused || game.mode !== 'play' || !f || !p) return;
+    const tiles = f.blightTiles || [];
+    for (let i = tiles.length - 1; i >= 0; i--) {
+      const tile = tiles[i];
+      if (!tile.permanent) tile.life -= dt;
+      if (tile.life <= 0 || !isWalkableTile(f, tile.tx, tile.ty)) {
+        f.blightLookup?.delete(tile.ty * f.w + tile.tx);
+        tiles.splice(i, 1);
+      }
     }
+    const tx = Math.floor(p.x / TILE), ty = Math.floor(p.y / TILE);
+    const inside = isWalkableTile(f, tx, ty) && f.blightLookup?.has(ty * f.w + tx);
     if (!inside || p.buff?.id === 'phase' || p.shoes === 'hazmat') { p.poisonGroundT = 0; return; }
     p.poisonGroundT = (p.poisonGroundT || 0) - dt;
     if (p.poisonGroundT <= 0) {
       p.poisonGroundT = 0.85;
       if (damagePlayer(1, 'Gravelord Cursed Ground')) {
-        floatText(p.x, p.y - 22, 'POISON!', '#7be89c');
-        particles(p.x, p.y, '#7be89c', 4, 45);
+        floatText(p.x, p.y - 22, 'BLIGHT!', '#6be08e');
+        particles(p.x, p.y, '#6be08e', 4, 45);
       }
+    }
+  }
+
+  function updateGravelordLaser(e, dt, distance) {
+    const f = game.curFloor, p = game.player;
+    const cooldown = e.hp < e.maxHp * 0.5 ? 3.6 : 4.8;
+    if (!e.laser) {
+      e.laserCd = (e.laserCd ?? 3.2) - dt;
+      if (e.laserCd > 0 || distance > 380) return;
+      e.laser = { phase: 'telegraph', t: 0.75, maxT: 0.75,
+        angle: Math.atan2(p.y - e.y, p.x - e.x), endX: e.x, endY: e.y, hitCd: 0 };
+      SFX.gravelordCharge();
+    } else {
+      const laser = e.laser;
+      if (laser.phase === 'telegraph' && laser.t > 0.40) {
+        const trackingDt = Math.min(dt, laser.t - 0.40);
+        const aim = Math.atan2(p.y - (e.y - 6), p.x - e.x);
+        laser.angle += angleDiff(aim, laser.angle) * Math.min(1, trackingDt * 3);
+      }
+      laser.t -= dt;
+    }
+    const laser = e.laser;
+    // Use the visible mouth/nozzle for ray, damage and rendering alike.
+    const originY = e.y - 6;
+    const end = raycastBeam(f, e.x, originY, laser.angle, 360);
+    laser.endX = end.endX; laser.endY = end.endY;
+    if (laser.phase === 'telegraph') {
+      if (laser.t <= 0) {
+        laser.phase = 'fire'; laser.t = laser.maxT = 0.50; laser.hitCd = 0;
+        SFX.gravelordBeam();
+        game.shake = Math.max(game.shake || 0, 3.5);
+      }
+      return;
+    }
+    laser.hitCd -= dt;
+    if (p.buff?.id !== 'phase' && laser.hitCd <= 0 &&
+        pointToSegmentSq(p.x, p.y, e.x, originY, laser.endX, laser.endY) <= (9 + 6.2) ** 2 &&
+        hasLineOfSight(f, e.x, originY, p.x, p.y)) {
+      laser.hitCd = 0.35;
+      if (damagePlayer(2, 'Gravelord Venom Beam')) floatText(p.x, p.y - 22, 'VENOM BEAM!', '#b8ffd0');
+    }
+    if (!laser.blightStamped && laser.t <= 0.25) {
+      laser.blightStamped = true;
+      stampBlightCluster(f, Math.floor(laser.endX / TILE), Math.floor(laser.endY / TILE), randInt(1, 2));
+    }
+    if (laser.t <= 0) {
+      e.laser = null;
+      e.laserCd = cooldown;
     }
   }
 
@@ -1124,20 +1182,24 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
 
     switch (e.ai) {
       case 'gravelord': {
-        e.poisonCd = (e.poisonCd ?? 2.2) - dt;
-        e.summonCd = Math.min(e.summonCd ?? 6, e.hp < e.maxHp * 0.5 ? 4.5 : 6) - dt;
+        const enraged = e.hp < e.maxHp * 0.5;
+        const summonCooldown = enraged ? 2.8 : 4.0;
+        e.poisonCd = (e.poisonCd ?? 2.0) - dt;
+        e.summonCd = Math.min(e.summonCd ?? summonCooldown, summonCooldown) - dt;
         if (e.poisonCd <= 0) {
-          e.poisonCd = 2.2;
-          addCursedPool(e.x + rand(-22,22), e.y + rand(-22,22));
+          e.poisonCd = 2.0;
+          stampBlightCluster(f, Math.floor(e.x / TILE), Math.floor(e.y / TILE), randInt(4, 6));
         }
         if (e.summonCd <= 0) {
-          const enraged = e.hp < e.maxHp * 0.5;
-          e.summonCd = enraged ? 4.5 : 6;
-          for (let i = 0; i < (enraged ? 2 : 1); i++) {
-            const types = ['glArbalist', 'glSludge', 'glTickDrone'];
+          e.summonCd = summonCooldown;
+          const types = ['glArbalist', 'glSludge', 'glTickDrone'];
+          for (let i = 0; i < (e.hp < e.maxHp * 0.35 ? 3 : 2); i++) {
             summonGravelordMinion(e, types[randInt(0, types.length - 1)]);
           }
         }
+        updateGravelordLaser(e, dt, d);
+        if (e.laser) speed = 0;
+        if (game.mode !== 'play') return;
         break;
       }
       case 'zombie':
@@ -1731,5 +1793,5 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     }
   }
 
-  return { attack, dash, damageEnemy, damagePlayer, updateEnemies, updateProjectiles, updateHexes, updateMines, updateVines, updateGravelord, updatePoisonPools, updateEmberVents };
+  return { attack, dash, damageEnemy, damagePlayer, updateEnemies, updateProjectiles, updateHexes, updateMines, updateVines, updateGravelord, updateBlightTiles, updateEmberVents };
 }

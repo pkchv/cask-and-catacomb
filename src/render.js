@@ -1,7 +1,7 @@
-import { CROWN_VAULT_FLOORS, isWearingLegendaryCrown, activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL, DUNGEON_PALETTES } from './content.js?v=23';
-import { SPRITES } from './sprites.js?v=23';
-import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=23';
-import { T, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=23';
+import { CROWN_VAULT_FLOORS, isWearingLegendaryCrown, activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL, DUNGEON_PALETTES } from './content.js?v=24';
+import { SPRITES } from './sprites.js?v=24';
+import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=24';
+import { T, isWalkableTile, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=24';
 
 export function createRenderer(canvas) {
   if (typeof document === 'undefined' || typeof window === 'undefined' || !canvas?.getContext) {
@@ -339,6 +339,9 @@ export function createRenderer(canvas) {
     return cached;
   }
 
+  // Build the goggle vignette only on resize, never inside a draw call.
+  const nightvisionVignette = document.createElement('canvas');
+  const vignetteCtx = nightvisionVignette.getContext('2d');
   let width = 0, height = 0, pixelRatio, zoom;
 
   function resize() {
@@ -363,6 +366,15 @@ export function createRenderer(canvas) {
     glitchCanvas.width = Math.max(1, Math.round(width * 0.5));
     glitchCanvas.height = Math.max(1, Math.round(height * 0.5));
     glitchCtx.imageSmoothingEnabled = true;
+    nightvisionVignette.width = Math.max(1, Math.round(width * LIGHT_SCALE));
+    nightvisionVignette.height = Math.max(1, Math.round(height * LIGHT_SCALE));
+    const vw = nightvisionVignette.width, vh = nightvisionVignette.height;
+    const vg = vignetteCtx.createRadialGradient(vw / 2, vh / 2, Math.min(vw, vh) * 0.34,
+      vw / 2, vh / 2, Math.max(vw, vh) * 0.68);
+    vg.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vg.addColorStop(1, 'rgba(2, 16, 6, 0.55)');
+    vignetteCtx.fillStyle = vg;
+    vignetteCtx.fillRect(0, 0, vw, vh);
     zoom = clamp(Math.min(width, height) / 240, 1.35, 2.75);
   }
 
@@ -393,6 +405,25 @@ export function createRenderer(canvas) {
 
   function drawSprite(name, x, y, w = 16, h = w) {
     ctx.drawImage(SPRITES[name], Math.floor(x - w / 2), Math.floor(y - h / 2), w, h);
+  }
+
+  function drawBlightTile(tile, time) {
+    const { tx, ty } = tile;
+    const x = tx * TILE, y = ty * TILE;
+    const fade = tile.permanent ? 1 : clamp(tile.life / 1.2, 0, 1);
+    const h = ((tx * 73856093) ^ (ty * 19349663)) & 255;
+    rect('rgba(10,18,14,' + (0.80 * fade) + ')', x, y, TILE, TILE);
+    rect('rgba(20,48,34,' + (0.68 * fade) + ')', x + 2, y + 2, TILE - 4, TILE - 4);
+    ctx.fillStyle = 'rgba(4,9,7,' + (0.72 * fade) + ')';
+    ctx.fillRect(x + 1, y + 1, TILE - 2, 1);
+    ctx.fillRect(x + 1, y + TILE - 2, TILE - 2, 1);
+    ctx.fillStyle = 'rgba(107,224,142,' + (0.48 * fade) + ')';
+    const vx = x + 5 + (h % 4) * 3, vy = y + 6 + ((h >> 2) % 4) * 3;
+    ctx.fillRect(vx, y + 4, 1, vy - y - 3);
+    ctx.fillRect(vx, vy, 7, 1);
+    ctx.fillRect(vx + 6, vy, 1, 4);
+    rect('rgba(200,255,218,' + (0.40 * fade * (0.65 + Math.sin(time * 3 + h) * 0.35)) + ')',
+      x + 4 + h % 15, y + 4 + (h >> 3) % 15, 1, 1);
   }
 
   function drawTiles(floor, time, escape, camX, camY, theme) {
@@ -464,6 +495,10 @@ export function createRenderer(canvas) {
           }
         }
 
+        // Floor-only layer: same tile grid and position as ice, beneath all scenery.
+        const blight = floor.blightLookup?.get(ty * floor.w + tx);
+        if (blight && blight.life > 0 && isWalkableTile(floor, tx, ty)) drawBlightTile(blight, time);
+
         switch (tile) {
           case T.PILLAR:
             rect(tavern ? '#52321e' : (pal.pillarBody || pal.wall), x + 3, y + 2, TILE - 6, TILE - 4);
@@ -516,18 +551,6 @@ export function createRenderer(canvas) {
 
   function drawScenery(game) {
     const { curFloor: floor, time } = game;
-    for (const pool of (floor.poisonPools || [])) {
-      const fade = clamp(pool.life / 1.1, 0, 1);
-      ctx.fillStyle = 'rgba(38,108,66,' + (0.48 * fade) + ')';
-      ctx.beginPath(); ctx.ellipse(pool.x,pool.y,pool.r,pool.r*0.68,0,0,Math.PI*2); ctx.fill();
-      ctx.fillStyle = 'rgba(107,224,142,' + (0.25 * fade) + ')';
-      ctx.beginPath(); ctx.ellipse(pool.x,pool.y,pool.r*.72,pool.r*.46,0,0,Math.PI*2); ctx.fill();
-      ctx.strokeStyle = 'rgba(140,245,175,' + (0.55 * fade) + ')'; ctx.lineWidth=1.5; ctx.stroke();
-      for (let b=0;b<3;b++) {
-        const angle=time*1.6+b*2.1;
-        rect('#8cf5af',Math.floor(pool.x+Math.cos(angle)*pool.r*.5),Math.floor(pool.y+Math.sin(angle)*pool.r*.3),2,2);
-      }
-    }
     if(floor.crownStairs) {
       if(isWearingLegendaryCrown(game.player))circle('#ffd84d20',floor.crownStairs.x,floor.crownStairs.y,21);
       drawSprite(isWearingLegendaryCrown(game.player)?'tile_crown_stairs_open':'tile_crown_stairs_locked',floor.crownStairs.x,floor.crownStairs.y,32,32);
@@ -740,6 +763,10 @@ export function createRenderer(canvas) {
       if (enemy.hp <= 0) continue;
       const s = enemy.size;
       shadow(enemy.x, enemy.y + s * 0.42, s * 0.45, s * 0.2);
+      if (enemy.type === 'gravelord') circle('rgba(80,210,125,0.14)', enemy.x, enemy.y + 1, 30);
+      else if (enemy.type === 'glArbalist' || enemy.type === 'glSludge' || enemy.type === 'glTickDrone') {
+        circle('rgba(107,224,142,0.12)', enemy.x, enemy.y + 1, 14);
+      }
       if (enemy.type === 'lich') {
         const pulse = Math.sin(time * 7) * 2.5;
         circle('rgba(56, 246, 255, 0.16)', enemy.x, enemy.y, s * 0.72 + pulse);
@@ -907,7 +934,38 @@ export function createRenderer(canvas) {
     }
   }
 
+  function drawGravelordLaser(enemy, time) {
+    const laser = enemy.laser;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(enemy.x, enemy.y - 6);
+    ctx.lineTo(laser.endX, laser.endY);
+    if (laser.phase === 'telegraph') {
+      const progress = clamp(1 - laser.t / laser.maxT, 0, 1);
+      ctx.setLineDash([5, 4]);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(24,90,52,0.65)';
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = laser.t <= 0.40 ? 'rgba(184,255,208,0.75)' : 'rgba(184,255,208,0.35)';
+      ctx.stroke();
+      circle('#6be08e', enemy.x, enemy.y - 6, 3 + progress * 5 + Math.sin(time * 18) * 0.3);
+      circle('#c8ffda', enemy.x, enemy.y - 6, 2);
+    } else {
+      ctx.lineWidth = 14; ctx.strokeStyle = 'rgba(8,22,14,0.78)'; ctx.stroke();
+      ctx.lineWidth = 7.5; ctx.strokeStyle = 'rgba(68,214,114,0.88)'; ctx.stroke();
+      ctx.lineWidth = 2.6 + Math.sin(time * 48) * 0.8; ctx.strokeStyle = '#dcffea'; ctx.stroke();
+      circle('#123c25', laser.endX, laser.endY, 9);
+      circle('#c8ffda', laser.endX, laser.endY, 4);
+    }
+    ctx.restore();
+  }
+
   function drawEffects(game) {
+    for (const enemy of game.curFloor.enemies) {
+      if (enemy.type === 'gravelord' && enemy.hp > 0 && enemy.laser) drawGravelordLaser(enemy, game.time);
+    }
     for (const slash of game.slashes) {
       const alpha = clamp(slash.life / slash.maxLife, 0, 1);
       if (slash.weaponId === 'ghostraffe') {
@@ -1108,11 +1166,14 @@ export function createRenderer(canvas) {
     if(floor.depth===13)darkness=Math.min(.96,darkness+.08);
     const nightvision = p.buff?.id === 'nightvision';
     if (nightvision) darkness = 0.24;
+    const gravelord = floor.enemies.find(e => e.type === 'gravelord' && e.hp > 0);
+    if (gravelord && !nightvision) darkness = Math.min(0.88, darkness + 0.20);
     const red = 34 + (reducedMotion.matches ? 0 : Math.floor(Math.sin(time * 7) * 18));
 
     light.globalCompositeOperation = 'source-over';
     light.clearRect(0, 0, w, h);
-    const fog = nightvision ? [4, 24, 10] : (floor.depth > 0 ? getFloorPalette(game.dungeonTheme, floor.depth).fog : [8, 5, 16]);
+    let fog = nightvision ? [4, 24, 10] : (floor.depth > 0 ? getFloorPalette(game.dungeonTheme, floor.depth).fog : [8, 5, 16]);
+    if (gravelord && !nightvision) fog = [6, 15, 11];
     light.fillStyle = game.escapeMode
       ? 'rgba(' + red + ',4,12,' + darkness + ')'
       : 'rgba(' + fog[0] + ',' + fog[1] + ',' + fog[2] + ',' + darkness + ')';
@@ -1149,10 +1210,20 @@ export function createRenderer(canvas) {
       else if (item.kind === 'snail') glow(item.x, item.y, 16, 0.45);
     }
 
-    if (nightvision) {
-      for (const e of floor.enemies) {
-        if (e.hp > 0) glow(e.x, e.y, 34, 0.72);
-      }
+    for (const e of floor.enemies) {
+      if (e.hp <= 0) continue;
+      if (e.type === 'gravelord') {
+        glow(e.x, e.y, 120, 0.96);
+        if (e.laser?.phase === 'fire') {
+          for (let i = 1; i <= 4; i++) {
+            const t = i / 5;
+            glow(e.x + (e.laser.endX - e.x) * t,
+              e.y - 6 + (e.laser.endY - (e.y - 6)) * t, 42, 0.70);
+          }
+        }
+      } else if (e.type === 'glArbalist' || e.type === 'glSludge' || e.type === 'glTickDrone') {
+        glow(e.x, e.y, 48, 0.80);
+      } else if (nightvision) glow(e.x, e.y, 34, 0.72);
     }
 
     light.globalAlpha = 1;
@@ -1304,14 +1375,8 @@ export function createRenderer(canvas) {
     }
     ctx.restore();
 
-    // Subtle dark-green goggle edge vignette.
-    ctx.save();
-    const vg = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.34, width / 2, height / 2, Math.max(width, height) * 0.68);
-    vg.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    vg.addColorStop(1, 'rgba(2, 16, 6, 0.55)');
-    ctx.fillStyle = vg;
-    ctx.fillRect(0, 0, width, height);
-    ctx.restore();
+    // Pre-baked at resize: one image stamp instead of a per-frame gradient.
+    ctx.drawImage(nightvisionVignette, 0, 0, width, height);
   }
 
   let bossBarTop = 118;

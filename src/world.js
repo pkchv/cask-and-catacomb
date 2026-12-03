@@ -1,5 +1,5 @@
-import { CROWN_VAULT_FLOORS, MAX_BONUS_DEPTH, BARKEEP_RUMORS, MAGIC_BONUSES, ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=23';
-import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=23';
+import { CROWN_VAULT_FLOORS, MAX_BONUS_DEPTH, BARKEEP_RUMORS, MAGIC_BONUSES, ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=24';
+import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=24';
 
 export const T = { WALL: 0, FLOOR: 1, PILLAR: 2, BAR: 3, FIRE: 4, DOWN: 5, UP: 6, BOARD: 7 };
 const WALKABLE = new Set([T.FLOOR, T.DOWN, T.UP]);
@@ -61,7 +61,7 @@ export function createTavernFloor() {
   grid[10][8] = T.DOWN;
 
   return {
-    depth: 0, w, h, grid, poisonPools: [], treasureFountains: [],
+    depth: 0, w, h, grid, blightTiles: [], blightLookup: new Map(), treasureFountains: [],
     iceTimers: new Float32Array(w * h), iceStyle: new Uint8Array(w * h), hasIce: false,
     torches: [
       { x: 3.5 * TILE, y: 2.2 * TILE },
@@ -326,7 +326,7 @@ export function generateDungeonFloor(depth, player = null, scrollTargetFloor = n
   }
 
   const floor = {
-    depth, w, h, grid, rooms, poisonPools: [], treasureFountains: [], spawnTiles, torches, pipes, cats, props, pickups, enemies,
+    depth, w, h, grid, rooms, blightTiles: [], blightLookup: new Map(), treasureFountains: [], spawnTiles, torches, pipes, cats, props, pickups, enemies,
     iceTimers: new Float32Array(w * h), iceStyle: new Uint8Array(w * h), hasIce: false,
     spawnUp, spawnDown, stairsUpPos, stairsDownPos, stairsOpen: isVault,
     initialFoes: enemies.length, vaultConfig: cfg || null, sovereignRoom: depth===15 ? end : null,
@@ -379,7 +379,7 @@ export function makeEnemy(type, { x, y }, depth, isInitial = false, isMini = fal
     type, name, sprite: def.sprite, ai: def.ai,
     x, y, vx: 0, vy: 0, hp, maxHp: hp, spd, dmg, coins, size,
     specialOnly: Boolean(def.specialOnly), isGravelord: Boolean(def.isGravelord), knockResist: def.knockResist || 0,
-    poisonCd: 2.2, summonCd: 6,
+    poisonCd: 2.0, summonCd: 4.0, laserCd: 3.2, laser: null,
     isMini, isInitial, isFloorBoss: Boolean(isFloorBoss && isInitial && !isMini), wardenBuffs,
     facing: 1, state: 'idle', stateT: rand(0.4, 1.4), atkCd: rand(0.5, 1.3),
     hurtFlash: 0, burnT: 0, burnTick: 0, slowT: 0, freezeT: 0, mudSlowT: 0,
@@ -803,7 +803,90 @@ function seedCrownVault(floor,player) {
   }
   if(depth===13) {
     const pool=[...sites];
-    for(let n=randInt(4,6);n>0&&pool.length;n--){const [p]=pool.splice(randInt(0,pool.length-1),1);floor.poisonPools.push({...p,r:randInt(34,44),life:7.5,maxLife:7.5,dmg:1,permanent:true});}
+    for (let n = randInt(4, 6); n > 0 && pool.length; n--) {
+      const [p] = pool.splice(randInt(0, pool.length - 1), 1);
+      stampBlightCluster(floor, Math.floor(p.x / TILE), Math.floor(p.y / TILE), randInt(3, 5), 8.5, true);
+    }
   }
   if(depth===14)for(let n=0;n<3&&sites.length;n++)floor.pickups.push({kind:'vial',bonusId:pick(VAULT_POTION_IDS),...pick(sites),bob:rand(0,6)});
+}
+
+
+// Unlike movement/ice, blight excludes stairs as well as solid scenery.
+export function isWalkableTile(floor, tx, ty) {
+  return Boolean(floor?.grid && Number.isInteger(tx) && Number.isInteger(ty) &&
+    tx >= 0 && ty >= 0 && tx < floor.w && ty < floor.h && floor.grid[ty]?.[tx] === T.FLOOR);
+}
+
+export function addBlightTile(floor, tx, ty, life = 8.5, permanent = false) {
+  if (!isWalkableTile(floor, tx, ty)) return;
+  const tiles = floor.blightTiles ||= [];
+  const lookup = floor.blightLookup ||= new Map(tiles.map(tile => [tile.ty * floor.w + tile.tx, tile]));
+  const key = ty * floor.w + tx;
+  const existing = lookup.get(key);
+  if (existing) {
+    existing.life = Math.max(existing.life, life);
+    existing.permanent ||= permanent;
+    return existing;
+  }
+  if (!permanent && tiles.reduce((count, tile) => count + !tile.permanent, 0) >= 36) {
+    const oldest = tiles.findIndex(tile => !tile.permanent);
+    const [removed] = tiles.splice(oldest, 1);
+    lookup.delete(removed.ty * floor.w + removed.tx);
+  }
+  const tile = { tx, ty, life, permanent };
+  tiles.push(tile);
+  lookup.set(key, tile);
+  return tile;
+}
+
+// Grow a small connected, jagged cluster, bounded to two tiles from its center.
+// This runs only on casts/floor generation; frame updates use the tile lookup.
+export function stampBlightCluster(floor, tx, ty, count = 5, life = 8.5, permanent = false) {
+  const candidates = [];
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      if (dx * dx + dy * dy <= 5 && isWalkableTile(floor, tx + dx, ty + dy)) {
+        candidates.push({ tx: tx + dx, ty: ty + dy });
+      }
+    }
+  }
+  const seed = candidates.findIndex(tile => tile.tx === tx && tile.ty === ty);
+  if (!candidates.length) return 0;
+  const chosen = [candidates.splice(seed >= 0 ? seed : 0, 1)[0]];
+  while (chosen.length < count) {
+    const frontier = candidates.filter(tile => chosen.some(other =>
+      Math.abs(other.tx - tile.tx) + Math.abs(other.ty - tile.ty) === 1));
+    if (!frontier.length) break;
+    const next = pick(frontier);
+    chosen.push(next);
+    candidates.splice(candidates.indexOf(next), 1);
+  }
+  for (const tile of chosen) addBlightTile(floor, tile.tx, tile.ty, life, permanent);
+  return chosen.length;
+}
+
+// At most 45 samples; only the returned endpoint object is allocated.
+export function raycastBeam(floor, x0, y0, angle, maxDist = 360) {
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  let endX = x0, endY = y0;
+  if (isPointSolid(floor, x0, y0)) return { endX, endY, hitWall: true };
+  for (let d = 8; d < maxDist + 8; d += 8) {
+    const step = Math.min(d, maxDist);
+    const x = x0 + dx * step, y = y0 + dy * step;
+    const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
+    const prevTx = Math.floor(endX / TILE), prevTy = Math.floor(endY / TILE);
+    if (tx !== prevTx && ty !== prevTy) {
+      // An 8px diagonal can cross a thin corner between samples. Check the
+      // intermediate cell too, without adding ray steps or allocating points.
+      const crossX = ((dx > 0 ? tx : prevTx) * TILE - endX) / (x - endX);
+      const crossY = ((dy > 0 ? ty : prevTy) * TILE - endY) / (y - endY);
+      if ((crossX <= crossY && isTileSolid(floor, tx, prevTy)) ||
+          (crossY <= crossX && isTileSolid(floor, prevTx, ty))) return { endX, endY, hitWall: true };
+    }
+    if (isTileSolid(floor, tx, ty)) return { endX, endY, hitWall: true };
+    endX = x; endY = y;
+    if (step === maxDist) break;
+  }
+  return { endX, endY, hitWall: false };
 }
