@@ -106,11 +106,13 @@ export function bindSettings(preferences, getName, save, drawScene) {
   }
 
   const toneControls = ['brightness', 'contrast'];
-  const sceneControls = ['fieldOfView', 'compassArrows'];
+  const sceneToggles = ['compassArrows', 'highDpi', 'performanceMode'];
+  const sceneControls = ['fieldOfView', ...sceneToggles];
   const multipliers = [...toneControls, 'fieldOfView'];
 
   function draftGraphics() {
-    const values = {compassArrows:byId('compassArrows').checked};
+    const values = {};
+    for (const id of sceneToggles) values[id] = byId(id).checked;
     for (const id of multipliers) values[id] = Math.round(byId(id).valueAsNumber * 100);
     return values;
   }
@@ -261,7 +263,7 @@ export function bindSettings(preferences, getName, save, drawScene) {
     byId('showFps').checked = preferences.showFps;
     byId('soundEffects').checked = preferences.sound;
     for (const id of multipliers) byId(id).value = preferences[id] / 100;
-    byId('compassArrows').checked = preferences.compassArrows;
+    for (const id of sceneToggles) byId(id).checked = preferences[id];
     capturePreview();
     updatePreview();
     draftKeys = structuredClone(preferences.keys);

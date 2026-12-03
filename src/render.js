@@ -1,14 +1,14 @@
 import { CROWN_VAULT_FLOORS, isWearingLegendaryCrown, activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL, DUNGEON_PALETTES } from './content.js?v=26';
 import { SPRITES } from './sprites.js?v=26';
 import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=26';
-import { T, isWalkableTile, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=82';
+import { T, isWalkableTile, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=83';
 
-export function createRenderer(canvas) {
+export function createRenderer(canvas, {highDpi = true, performanceMode = false} = {}) {
   if (typeof document === 'undefined' || typeof window === 'undefined' || !canvas?.getContext) {
     return { draw() {} };
   }
   const viewport = canvas.parentElement;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', {alpha: false});
   if (!ctx || !viewport) return { draw() {} };
   const lightCanvas = document.createElement('canvas');
   const light = lightCanvas.getContext('2d');
@@ -16,6 +16,7 @@ export function createRenderer(canvas) {
   const glitchCtx = glitchCanvas.getContext('2d');
   if (!light || !glitchCtx) return { draw() {} };
   const LIGHT_SCALE = 0.5;
+  const FULL_HD_PIXELS = 1920 * 1080;
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)') || { matches: false };
   const flashCache = new Map();
   function getFlashSprite(name) {
@@ -342,27 +343,76 @@ export function createRenderer(canvas) {
   // Build the goggle vignette only on resize, never inside a draw call.
   const nightvisionVignette = document.createElement('canvas');
   const vignetteCtx = nightvisionVignette.getContext('2d');
-  let width = 0, height = 0, pixelRatio, zoom;
+  let width = 0, height = 0, zoom;
+
+  const sceneScales = [1, 0.8, 0.65];
+  let scaleIndex = 0;
+  let sampleMs = 0, lateFrames = 0, lateMs = 0, smoothMs = 0;
+
+  function setDisplayOptions(options) {
+    if (highDpi === options.highDpi && performanceMode === options.performanceMode) return;
+    highDpi = options.highDpi;
+    performanceMode = options.performanceMode;
+    scaleIndex = sampleMs = lateFrames = lateMs = smoothMs = 0;
+    resize();
+  }
+
+  function observeFrame(interval) {
+    if (!performanceMode) return;
+    // Ignore pauses and long interruptions. Several late frames must agree before resizing.
+    if (!(interval > 0) || interval > 250) {
+      sampleMs = lateFrames = lateMs = smoothMs = 0;
+      return;
+    }
+    sampleMs += interval;
+    if (interval > 20) {
+      lateFrames++;
+      lateMs += interval;
+    }
+    if (sampleMs < 500) return;
+    const previousIndex = scaleIndex;
+    smoothMs = lateMs < sampleMs * 0.1 ? smoothMs + sampleMs : 0;
+    if (lateFrames >= 3 && lateMs >= sampleMs * 0.3) {
+      scaleIndex = Math.min(scaleIndex + 1, sceneScales.length - 1);
+    } else if (smoothMs >= 12000 && scaleIndex > 0) {
+      scaleIndex--;
+    }
+    sampleMs = lateFrames = lateMs = 0;
+    if (scaleIndex !== previousIndex) {
+      smoothMs = 0;
+      resize();
+    }
+  }
 
   function resize() {
     const { clientWidth, clientHeight } = viewport;
     if (!clientWidth || !clientHeight) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    if (width === clientWidth && height === clientHeight && pixelRatio === dpr) return;
-
+    const viewportChanged = width !== clientWidth || height !== clientHeight;
     width = clientWidth;
     height = clientHeight;
-    pixelRatio = dpr;
 
-    // Resize the displayed canvas and its drawing buffer together.
+    let density = highDpi ? window.devicePixelRatio || 1 : 1;
+    if (performanceMode && highDpi) {
+      const extraDensityLimit = Math.max(1, Math.sqrt(FULL_HD_PIXELS / (width * height)));
+      density = Math.min(density, 1.5, extraDensityLimit);
+    }
+    const scale = sceneScales[scaleIndex];
+    const sceneWidth = Math.max(1, Math.round(width * density * scale));
+    const sceneHeight = Math.max(1, Math.round(height * density * scale));
+    if (viewportChanged || canvas.width !== sceneWidth || canvas.height !== sceneHeight) {
+      canvas.width = sceneWidth;
+      canvas.height = sceneHeight;
+      ctx.setTransform(sceneWidth / width, 0, 0, sceneHeight / height, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+    }
+    const lightWidth = Math.max(1, Math.round(width * LIGHT_SCALE * scale));
+    const lightHeight = Math.max(1, Math.round(height * LIGHT_SCALE * scale));
+    if (lightCanvas.width !== lightWidth) lightCanvas.width = lightWidth;
+    if (lightCanvas.height !== lightHeight) lightCanvas.height = lightHeight;
+
+    if (!viewportChanged) return;
     canvas.style.width = width + 'px';
     canvas.style.height = height + 'px';
-    canvas.width = Math.max(1, Math.round(width * dpr));
-    canvas.height = Math.max(1, Math.round(height * dpr));
-    ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-    lightCanvas.width = Math.max(1, Math.round(width * LIGHT_SCALE));
-    lightCanvas.height = Math.max(1, Math.round(height * LIGHT_SCALE));
     glitchCanvas.width = Math.max(1, Math.round(width * 0.5));
     glitchCanvas.height = Math.max(1, Math.round(height * 0.5));
     glitchCtx.imageSmoothingEnabled = true;
@@ -425,125 +475,163 @@ export function createRenderer(canvas) {
       x + 4 + h % 15, y + 4 + (h >> 3) % 15, 1, 1);
   }
 
-  function drawTiles(floor, time, escape, camX, camY, theme) {
+  // The grid is fixed after generation. Keep one world-resolution bitmap for the active floor.
+  const terrain = document.createElement('canvas');
+  const terrainCtx = terrain.getContext('2d');
+  const animatedTiles = [];
+  let terrainFloor, terrainPalette;
+  function paintTerrain(floor, pal) {
+    terrain.width = floor.w * TILE;
+    terrain.height = floor.h * TILE;
+    animatedTiles.length = 0;
     const tavern = floor.depth === 0;
-    const halfW = width / zoom * 0.56;
-    const halfH = height / zoom * 0.56;
-    const minX = Math.max(0, Math.floor((camX - halfW) / TILE));
-    const maxX = Math.min(floor.w - 1, Math.ceil((camX + halfW) / TILE));
-    const minY = Math.max(0, Math.floor((camY - halfH) / TILE));
-    const maxY = Math.min(floor.h - 1, Math.ceil((camY + halfH) / TILE));
-    const pal = tavern ? null : getFloorPalette(theme, floor.depth);
     const colors = tavern ? ['#6e4529', '#633c23'] : [pal.floorA || pal.floor, pal.floorB || pal.floorAlt];
-
-    for (let ty = minY; ty <= maxY; ty++) {
-      for (let tx = minX; tx <= maxX; tx++) {
+    function fill(color, x, y, w, h) {
+      terrainCtx.fillStyle = color;
+      terrainCtx.fillRect(x, y, w, h);
+    }
+    for (let ty = 0; ty < floor.h; ty++) {
+      for (let tx = 0; tx < floor.w; tx++) {
         const tile = floor.grid[ty][tx];
         const x = tx * TILE, y = ty * TILE;
         if (tile === T.WALL) {
           if (floor.grid[ty + 1]?.[tx] !== undefined && floor.grid[ty + 1][tx] !== T.WALL) {
-            rect(tavern ? '#4a2e20' : (pal.wallFace || pal.wall), x, y, TILE, TILE);
-            rect(tavern ? '#6b422a' : pal.wallTop, x, y, TILE, 7);
-            rect('#0006', x, y + 13, TILE, 1);
-            rect('#0006', x + (tx % 2 ? 10 : 16), y + 7, 1, 6);
-            rect('#0006', x + (tx % 2 ? 18 : 6), y + 14, 1, 10);
-          } else rect(tavern ? '#211410' : (pal.voidBg || '#08060e'), x, y, TILE, TILE);
+            fill(tavern ? '#4a2e20' : (pal.wallFace || pal.wall), x, y, TILE, TILE);
+            fill(tavern ? '#6b422a' : pal.wallTop, x, y, TILE, 7);
+            fill('#0006', x, y + 13, TILE, 1);
+            fill('#0006', x + (tx % 2 ? 10 : 16), y + 7, 1, 6);
+            fill('#0006', x + (tx % 2 ? 18 : 6), y + 14, 1, 10);
+          } else fill(tavern ? '#211410' : (pal.voidBg || '#08060e'), x, y, TILE, TILE);
           continue;
         }
 
         const hash = (tx * 31 + ty * 17) & 7;
-        rect(colors[hash < 4 ? 0 : 1], x, y, TILE, TILE);
+        fill(colors[hash < 4 ? 0 : 1], x, y, TILE, TILE);
         if (tavern) {
-          rect('#4f2e19', x, y + 11, TILE, 1);
-          rect('#4f2e19', x, y + 23, TILE, 1);
+          fill('#4f2e19', x, y + 11, TILE, 1);
+          fill('#4f2e19', x, y + 23, TILE, 1);
         } else {
-          rect('#0004', x, y, TILE, 1);
-          rect('#0004', x, y, 1, TILE);
-          if (hash === 0) rect(pal.accent, x + 4, y + 5, 5, 3);
+          fill('#0004', x, y, TILE, 1);
+          fill('#0004', x, y, 1, TILE);
+          if (hash === 0) fill(pal.accent, x + 4, y + 5, 5, 3);
         }
-
-        if (floor.hasIce) {
-          const idx = ty * floor.w + tx;
-          const iceT = floor.iceTimers[idx];
-          if (iceT > 0) {
-            const style = floor.iceStyle[idx];
-            const melting = iceT < 2.2;
-            const spriteName = (style === 2 && !melting ? 'ice_deep' : 'ice_rime') + ((tx * 7 + ty * 13) & 1);
-            const fade = iceT < 1.5 ? clamp(iceT / 1.5, 0, 1) : 1;
-            if (fade < 1) ctx.globalAlpha = fade;
-            ctx.drawImage(SPRITES[spriteName], x, y);
-
-            // Harsh jagged pixel-art hoarfrost edge where frozen floor meets bare stone
-            const nOff = ty > 0 && floor.iceTimers[idx - floor.w] <= 0;
-            const sOff = ty < floor.h - 1 && floor.iceTimers[idx + floor.w] <= 0;
-            const wOff = tx > 0 && floor.iceTimers[idx - 1] <= 0;
-            const eOff = tx < floor.w - 1 && floor.iceTimers[idx + 1] <= 0;
-            if (nOff || sOff || wOff || eOff) {
-              ctx.fillStyle = '#7bb8cc';
-              if (nOff) { ctx.fillRect(x + 2, y, 6, 1); ctx.fillRect(x + 12, y, 8, 1); ctx.fillRect(x + 6, y + 1, 4, 1); }
-              if (sOff) { ctx.fillRect(x + 3, y + TILE - 1, 7, 1); ctx.fillRect(x + 14, y + TILE - 1, 7, 1); }
-              if (wOff) { ctx.fillRect(x, y + 3, 1, 6); ctx.fillRect(x, y + 13, 1, 7); }
-              if (eOff) { ctx.fillRect(x + TILE - 1, y + 4, 1, 7); ctx.fillRect(x + TILE - 1, y + 15, 1, 6); }
-            }
-            // Subtle dark-ice specular pixel glint
-            if (style === 2 && !melting && ((tx + ty) & 1) === 0 && Math.sin(time * 2.2 + tx * 1.9 + ty * 3.1) > 0.88) {
-              ctx.fillStyle = '#dff8ff';
-              ctx.fillRect(x + ((tx * 5 + 7) % 18) + 2, y + ((ty * 7 + 5) % 18) + 2, 1, 1);
-            }
-            if (fade < 1) ctx.globalAlpha = 1;
-          }
-        }
-
-        // Floor-only layer: same tile grid and position as ice, beneath all scenery.
-        const blight = floor.blightLookup?.get(ty * floor.w + tx);
-        if (blight && blight.life > 0 && isWalkableTile(floor, tx, ty)) drawBlightTile(blight, time);
 
         switch (tile) {
           case T.PILLAR:
-            rect(tavern ? '#52321e' : (pal.pillarBody || pal.wall), x + 3, y + 2, TILE - 6, TILE - 4);
-            rect(tavern ? '#8a5938' : (pal.pillarTop || pal.wallTop), x + 3, y + 2, TILE - 6, 6);
-            rect('#b8863b', x + 3, y + 10, TILE - 6, 2);
+            fill(tavern ? '#52321e' : (pal.pillarBody || pal.wall), x + 3, y + 2, TILE - 6, TILE - 4);
+            fill(tavern ? '#8a5938' : (pal.pillarTop || pal.wallTop), x + 3, y + 2, TILE - 6, 6);
+            fill('#b8863b', x + 3, y + 10, TILE - 6, 2);
             break;
           case T.BAR:
-            rect('#522c18', x, y + 2, TILE, TILE - 2);
-            rect('#995c32', x, y + 2, TILE, 7);
+            fill('#522c18', x, y + 2, TILE, TILE - 2);
+            fill('#995c32', x, y + 2, TILE, 7);
             if (tx === 4) {
-              rect('#ffd65c', x + 9, y + 3, 5, 5);
-              rect('#fff', x + 9, y + 2, 5, 2);
+              fill('#ffd65c', x + 9, y + 3, 5, 5);
+              fill('#fff', x + 9, y + 2, 5, 2);
             }
             break;
-          case T.FIRE: {
-            const flicker = Math.sin(time * 14 + tx);
-            rect('#382a2e', x, y, TILE, TILE);
-            rect('#ff5722', x + 4, y + 6 + flicker, TILE - 8, 12);
-            rect('#ffcf40', x + 7, y + 9 - flicker, TILE - 14, 8);
-            break;
-          }
           case T.BOARD:
-            rect('#3d2517', x + 1, y + 2, TILE - 2, TILE - 5);
-            rect('#1b2621', x + 3, y + 4, TILE - 6, TILE - 9);
-            rect('#ffd452', x + 5, y + 7, 12, 2);
-            rect('#d9e8dd', x + 5, y + 11, 9, 2);
+            fill('#3d2517', x + 1, y + 2, TILE - 2, TILE - 5);
+            fill('#1b2621', x + 3, y + 4, TILE - 6, TILE - 9);
+            fill('#ffd452', x + 5, y + 7, 12, 2);
+            fill('#d9e8dd', x + 5, y + 11, 9, 2);
             break;
+          case T.FIRE:
           case T.DOWN:
-            rect('#0a070f', x + 2, y + 2, TILE - 4, TILE - 4);
-            for (let step = 0; step < 4; step++) {
-              rect(floor.stairsOpen ? '#6b5542' : '#3a3442', x + 4, y + 4 + step * 4, TILE - 8, 2);
-            }
-            if (floor.stairsOpen) outline('#ffd452', x + 2, y + 2, TILE - 4, TILE - 4);
-            else {
-              for (let bar = 4; bar < TILE - 3; bar += 5) rect('#9aa6ba', x + bar, y + 2, 2, TILE - 4);
-              rect('#ff4252', x + 9, y + 9, 6, 6);
-            }
-            break;
           case T.UP:
-            rect('#383047', x + 2, y + 2, TILE - 4, TILE - 4);
-            for (let step = 0; step < 4; step++) {
-              rect(escape ? '#ffcf4d' : '#9c92b0', x + 4 + step, y + 4 + step * 4, TILE - 8 - step * 2, 2);
-            }
-            if (escape) outline('#48f5ff', x + 2, y + 2, TILE - 4, TILE - 4);
+            animatedTiles.push({tile, x, y});
             break;
         }
+      }
+    }
+    terrainFloor = floor;
+    terrainPalette = pal;
+  }
+
+  let viewLeft, viewRight, viewTop, viewBottom;
+  function inView(x, y, radius) {
+    return x + radius >= viewLeft && x - radius <= viewRight &&
+      y + radius >= viewTop && y - radius <= viewBottom;
+  }
+
+  function drawIce(floor, time) {
+    const minX = Math.max(0, Math.floor(viewLeft / TILE));
+    const maxX = Math.min(floor.w - 1, Math.floor(viewRight / TILE));
+    const minY = Math.max(0, Math.floor(viewTop / TILE));
+    const maxY = Math.min(floor.h - 1, Math.floor(viewBottom / TILE));
+    for (let ty = minY; ty <= maxY; ty++) {
+      for (let tx = minX; tx <= maxX; tx++) {
+        const idx = ty * floor.w + tx;
+        const iceT = floor.iceTimers[idx];
+        if (iceT <= 0) continue;
+        const x = tx * TILE, y = ty * TILE;
+        const style = floor.iceStyle[idx];
+        const melting = iceT < 2.2;
+        const spriteName = (style === 2 && !melting ? 'ice_deep' : 'ice_rime') + ((tx * 7 + ty * 13) & 1);
+        const fade = iceT < 1.5 ? clamp(iceT / 1.5, 0, 1) : 1;
+        if (fade < 1) ctx.globalAlpha = fade;
+        ctx.drawImage(SPRITES[spriteName], x, y);
+
+        // Harsh jagged pixel-art hoarfrost edge where frozen floor meets bare stone
+        const nOff = ty > 0 && floor.iceTimers[idx - floor.w] <= 0;
+        const sOff = ty < floor.h - 1 && floor.iceTimers[idx + floor.w] <= 0;
+        const wOff = tx > 0 && floor.iceTimers[idx - 1] <= 0;
+        const eOff = tx < floor.w - 1 && floor.iceTimers[idx + 1] <= 0;
+        if (nOff || sOff || wOff || eOff) {
+          ctx.fillStyle = '#7bb8cc';
+          if (nOff) { ctx.fillRect(x + 2, y, 6, 1); ctx.fillRect(x + 12, y, 8, 1); ctx.fillRect(x + 6, y + 1, 4, 1); }
+          if (sOff) { ctx.fillRect(x + 3, y + TILE - 1, 7, 1); ctx.fillRect(x + 14, y + TILE - 1, 7, 1); }
+          if (wOff) { ctx.fillRect(x, y + 3, 1, 6); ctx.fillRect(x, y + 13, 1, 7); }
+          if (eOff) { ctx.fillRect(x + TILE - 1, y + 4, 1, 7); ctx.fillRect(x + TILE - 1, y + 15, 1, 6); }
+        }
+        // Subtle dark-ice specular pixel glint
+        if (style === 2 && !melting && ((tx + ty) & 1) === 0 && Math.sin(time * 2.2 + tx * 1.9 + ty * 3.1) > 0.88) {
+          ctx.fillStyle = '#dff8ff';
+          ctx.fillRect(x + ((tx * 5 + 7) % 18) + 2, y + ((ty * 7 + 5) % 18) + 2, 1, 1);
+        }
+        if (fade < 1) ctx.globalAlpha = 1;
+      }
+    }
+  }
+
+  function drawTiles(floor, time, escape, theme) {
+    const pal = floor.depth === 0 ? null : getFloorPalette(theme, floor.depth);
+    if (floor !== terrainFloor || pal !== terrainPalette) paintTerrain(floor, pal);
+    ctx.drawImage(terrain, 0, 0);
+
+    if (floor.hasIce) drawIce(floor, time);
+    for (const tile of floor.blightTiles || []) {
+      if (!inView(tile.tx * TILE, tile.ty * TILE, TILE)) continue;
+      if (tile.life > 0 && isWalkableTile(floor, tile.tx, tile.ty)) drawBlightTile(tile, time);
+    }
+    for (const {tile, x, y} of animatedTiles) {
+      if (!inView(x, y, TILE)) continue;
+      switch (tile) {
+        case T.FIRE: {
+          const flicker = Math.sin(time * 14 + x / TILE);
+          rect('#382a2e', x, y, TILE, TILE);
+          rect('#ff5722', x + 4, y + 6 + flicker, TILE - 8, 12);
+          rect('#ffcf40', x + 7, y + 9 - flicker, TILE - 14, 8);
+          break;
+        }
+        case T.DOWN:
+          rect('#0a070f', x + 2, y + 2, TILE - 4, TILE - 4);
+          for (let step = 0; step < 4; step++) {
+            rect(floor.stairsOpen ? '#6b5542' : '#3a3442', x + 4, y + 4 + step * 4, TILE - 8, 2);
+          }
+          if (floor.stairsOpen) outline('#ffd452', x + 2, y + 2, TILE - 4, TILE - 4);
+          else {
+            for (let bar = 4; bar < TILE - 3; bar += 5) rect('#9aa6ba', x + bar, y + 2, 2, TILE - 4);
+            rect('#ff4252', x + 9, y + 9, 6, 6);
+          }
+          break;
+        case T.UP:
+          rect('#383047', x + 2, y + 2, TILE - 4, TILE - 4);
+          for (let step = 0; step < 4; step++) {
+            rect(escape ? '#ffcf4d' : '#9c92b0', x + 4 + step, y + 4 + step * 4, TILE - 8 - step * 2, 2);
+          }
+          if (escape) outline('#48f5ff', x + 2, y + 2, TILE - 4, TILE - 4);
+          break;
       }
     }
   }
@@ -581,11 +669,13 @@ export function createRenderer(canvas) {
       }
     }
     for (const pipe of floor.pipes) {
+      if (pipe.x > viewRight || pipe.x + pipe.len + 4 < viewLeft || pipe.y + 5 < viewTop || pipe.y - 1 > viewBottom) continue;
       rect('#8f5d28', pipe.x, pipe.y, pipe.len, 4);
       rect('#d99e4c', pipe.x, pipe.y, pipe.len, 1.5);
       for (let x = pipe.x + 8; x < pipe.x + pipe.len; x += 28) rect('#b87d33', x, pipe.y - 1, 4, 6);
     }
     for (const torch of floor.torches) {
+      if (!inView(torch.x, torch.y, 9)) continue;
       if (torch.brassLamp) {
         drawSprite('item_lamp', torch.x, torch.y, 16);
         continue;
@@ -659,7 +749,7 @@ export function createRenderer(canvas) {
       rect(armed ? (blink ? '#ff3344' : '#7a1622') : '#ffd84d', mine.x - 1.5, mine.y - 1.5, 3, 3);
     }
     for (const prop of floor.props) {
-      if (prop.hp > 0) {
+      if (prop.hp > 0 && inView(prop.x, prop.y, 11)) {
         drawSprite(prop.type, prop.x, prop.y);
         if(prop.sovereignChest){outline('#e8b838',prop.x-9,prop.y-8,18,16);rect(prop.locked?'#d9263e':'#ffe38a',prop.x-2,prop.y-2,4,4);}
       }
@@ -669,6 +759,7 @@ export function createRenderer(canvas) {
   function drawPickups(pickups, time, potionColors) {
     for (const item of pickups) {
       const { x, y } = item;
+      if (!inView(x, y, 20 + (item.arcHeight || 0))) continue;
       const arc = item.arcT !== undefined ? Math.sin(Math.PI * Math.min(1, item.arcT / item.arcDuration)) * item.arcHeight : 0;
       const bobbedY = y + Math.sin(item.bob || 0) * 2 - arc;
       switch (item.kind) {
@@ -739,7 +830,7 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawActors(game) {
+  function drawActors(game, playerX, playerY) {
     const { curFloor: floor, player: p, time } = game;
     if (floor.shady) drawSprite('shady', floor.shady.x, floor.shady.y - 2, 18, 22);
     if (floor.barkeep) drawSprite('barkeep', floor.barkeep.x, floor.barkeep.y);
@@ -766,6 +857,8 @@ export function createRenderer(canvas) {
     for (const enemy of floor.enemies) {
       if (enemy.hp <= 0) continue;
       const s = enemy.size;
+      // Ranged telegraphs can cross the viewport from outside it.
+      if (enemy.state !== 'telegraph' && enemy.state !== 'aiming' && !inView(enemy.x, enemy.y, Math.max(42, s + 24))) continue;
       shadow(enemy.x, enemy.y + s * 0.42, s * 0.45, s * 0.2);
       if (enemy.type === 'gravelord') circle('rgba(80,210,125,0.14)', enemy.x, enemy.y + 1, 30);
       else if (enemy.type === 'glArbalist' || enemy.type === 'glSludge' || enemy.type === 'glTickDrone') {
@@ -876,32 +969,32 @@ export function createRenderer(canvas) {
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(p.grabbedBy.x, p.grabbedBy.y - 2);
-      ctx.lineTo(p.x, p.y - 2);
+      ctx.lineTo(playerX, playerY - 2);
       ctx.moveTo(p.grabbedBy.x, p.grabbedBy.y + 3);
-      ctx.lineTo(p.x, p.y + 3);
+      ctx.lineTo(playerX, playerY + 3);
       ctx.stroke();
-      outline('#ff4d5a', p.x - 9, p.y - 9, 18, 18);
+      outline('#ff4d5a', playerX - 9, playerY - 9, 18, 18);
       ctx.restore();
     }
     if (p.buff?.id === 'drunk') {
-      const bx = p.x + Math.sin(time * 7) * 6;
-      const by = p.y - 14 - ((time * 14) % 8);
+      const bx = playerX + Math.sin(time * 7) * 6;
+      const by = playerY - 14 - ((time * 14) % 8);
       rect('#ffba52', Math.floor(bx), Math.floor(by), 2, 2);
-      rect('#ffe699', Math.floor(p.x - Math.cos(time * 6) * 5), Math.floor(p.y - 16), 2, 2);
+      rect('#ffe699', Math.floor(playerX - Math.cos(time * 6) * 5), Math.floor(playerY - 16), 2, 2);
     }
-    if (p.buff?.id === 'berserk') circle('#ff5a1e47', p.x, p.y, 13 + Math.sin(time * 16) * 2);
+    if (p.buff?.id === 'berserk') circle('#ff5a1e47', playerX, playerY, 13 + Math.sin(time * 16) * 2);
     if (p.buff?.id === 'catward') {
-      const x = p.x + Math.cos(p.catOrbAngle) * 28, y = p.y + Math.sin(p.catOrbAngle) * 28;
+      const x = playerX + Math.cos(p.catOrbAngle) * 28, y = playerY + Math.sin(p.catOrbAngle) * 28;
       ctx.save();
       ctx.globalAlpha = 0.78;
       circle('#5af5ff59', x, y, 9);
       drawSprite('cat_tux', x, y, 14);
       ctx.restore();
     }
-    if (p.poisonTimer > 0) circle('#6eff5440', p.x, p.y + 2, 10 + Math.sin(time * 10) * 1.5);
-    shadow(p.x, p.y + 7, 6.5, 3);
+    if (p.poisonTimer > 0) circle('#6eff5440', playerX, playerY + 2, 10 + Math.sin(time * 10) * 1.5);
+    shadow(playerX, playerY + 7, 6.5, 3);
     ctx.save();
-    ctx.translate(Math.floor(p.x), Math.floor(p.y));
+    ctx.translate(playerX, playerY);
     if (p.buff?.id === 'phase') ctx.globalAlpha = 0.55;
     else if (p.invuln > 0 && (reducedMotion.matches || Math.floor(time * 24) % 2 === 0)) ctx.globalAlpha = 0.45;
     if (p.fx < -0.05) ctx.scale(-1, 1);
@@ -933,7 +1026,7 @@ export function createRenderer(canvas) {
     if (p.freezeTimer > 0) {
       ctx.save();
       ctx.globalAlpha = 0.92;
-      drawSprite('fx_ice_prison', p.x, p.y, 20, 20);
+      drawSprite('fx_ice_prison', playerX, playerY, 20, 20);
       ctx.restore();
     }
   }
@@ -1158,7 +1251,7 @@ export function createRenderer(canvas) {
     ctx.globalAlpha = 1;
   }
 
-  function drawLighting(game, screenX, screenY) {
+  function drawLighting(game, screenX, screenY, playerX, playerY) {
     const { curFloor: floor, player: p, time } = game;
     const w = lightCanvas.width, h = lightCanvas.height;
     const scaleX = w / width, scaleY = h / height;
@@ -1174,8 +1267,7 @@ export function createRenderer(canvas) {
     if (gravelord && !nightvision) darkness = Math.min(0.88, darkness + 0.20);
     const red = 34 + (reducedMotion.matches ? 0 : Math.floor(Math.sin(time * 7) * 18));
 
-    light.globalCompositeOperation = 'source-over';
-    light.clearRect(0, 0, w, h);
+    light.globalCompositeOperation = 'copy';
     let fog = nightvision ? [4, 24, 10] : (floor.depth > 0 ? getFloorPalette(game.dungeonTheme, floor.depth).fog : [8, 5, 16]);
     if (gravelord && !nightvision) fog = [6, 15, 11];
     light.fillStyle = game.escapeMode
@@ -1200,7 +1292,7 @@ export function createRenderer(canvas) {
     if (hasFlame) lamp = Math.max(lamp, 112 + p.lampLevel * 18 + (activeWeapon(p).lampBonus || 0));
     if (nightvision) lamp = Math.max(lamp, 280);
     if (!reducedMotion.matches) lamp += Math.sin(time * 13) * 2.5;
-    glow(p.x, p.y, lamp);
+    glow(playerX, playerY, lamp);
     if(floor.crownStairs&&isWearingLegendaryCrown(p))glow(floor.crownStairs.x,floor.crownStairs.y,60,.75);
     if(floor.royalPortal?.active)glow(floor.royalPortal.x,floor.royalPortal.y,85,.85);
     if (floor.gravelordShrine && floor.gravelordShrine.state !== 'done') glow(floor.gravelordShrine.x, floor.gravelordShrine.y, 52, 0.6);
@@ -1244,7 +1336,6 @@ export function createRenderer(canvas) {
   function drawCompass(game) {
     const { curFloor: floor, player: p } = game;
     let target, color = '#ffd452';
-    const nav = getNavigation(floor, p);
     if (floor.depth>=11) {
       target=floor.royalPortal?.active?floor.royalPortal:floor.stairsOpen?floor.stairsDownPos:null;
       if(!target){const guards=floor.enemies.filter(e=>e.hp>0&&(e.isVaultDefender||e.sovereignGuard));guards.sort((a,b)=>dist(p.x,p.y,a.x,a.y)-dist(p.x,p.y,b.x,b.y));target=guards[0];color='#ff5b66';}
@@ -1256,6 +1347,7 @@ export function createRenderer(canvas) {
     } else if (floor.stairsOpen) {
       target = floor.stairsDownPos;
     } else {
+      const nav = getNavigation(floor, p);
       let bestCost = Infinity;
       for (const e of floor.enemies) {
         if (!e.isInitial || e.hp <= 0) continue;
@@ -1272,6 +1364,7 @@ export function createRenderer(canvas) {
     if (visible && dist(p.x, p.y, target.x, target.y) < 70) return;
 
     if (!visible) {
+      const nav = getNavigation(floor, p);
       let index = tileIndex(floor, target);
       if (nav.cost[index] < 1) return;
       while (nav.prev[index] !== nav.start) index = nav.prev[index];
@@ -1403,7 +1496,7 @@ export function createRenderer(canvas) {
     ctx.fillText(Math.max(0,Math.round(boss.hp*10)/10)+' / '+boss.maxHp,width/2,y+19);
   }
 
-  function draw(game, {fieldOfView = 100, compassArrows = true} = {}) {
+  function draw(game, {fieldOfView = 100, compassArrows = true} = {}, previous, fraction = 1) {
     if (!width || !height) return;
     zoom = clamp(Math.min(width, height) / 240, 1.35, 2.75) * 100 / fieldOfView;
     const f = game.curFloor;
@@ -1412,18 +1505,29 @@ export function createRenderer(canvas) {
     const shake = game.mode === 'play' && !reducedMotion.matches ? game.shake : 0;
     const x = Math.floor(width / 2 + rand(-shake, shake));
     const y = Math.floor(height / 2 + rand(-shake, shake));
-    const camX = Math.floor(game.camX), camY = Math.floor(game.camY);
+    let {camX, camY} = game;
+    let {x: playerX, y: playerY} = game.player;
+    if (previous) {
+      camX = previous.camX + (camX - previous.camX) * fraction;
+      camY = previous.camY + (camY - previous.camY) * fraction;
+      playerX = previous.playerX + (playerX - previous.playerX) * fraction;
+      playerY = previous.playerY + (playerY - previous.playerY) * fraction;
+    }
 
     ctx.save();
     applyWorldTransform(x, y, camX, camY);
-    drawTiles(f, game.time, game.escapeMode, camX, camY, game.dungeonTheme);
+    viewLeft = camX - x / zoom;
+    viewTop = camY - y / zoom;
+    viewRight = viewLeft + width / zoom;
+    viewBottom = viewTop + height / zoom;
+    drawTiles(f, game.time, game.escapeMode, game.dungeonTheme);
     drawScenery(game);
     drawPickups(f.pickups, game.time, game.potionColors);
-    drawActors(game);
+    drawActors(game, playerX, playerY);
     drawEffects(game);
     ctx.restore();
 
-    drawLighting(game, wx => x + (wx - camX) * zoom, wy => y + (wy - camY) * zoom);
+    drawLighting(game, wx => x + (wx - camX) * zoom, wy => y + (wy - camY) * zoom, playerX, playerY);
     drawNightvisionEffect(game, x, y, camX, camY);
     if (game.mode === 'play') {
       if (compassArrows) drawCompass(game);
@@ -1437,5 +1541,5 @@ export function createRenderer(canvas) {
   window.addEventListener('resize', resize);
   window.visualViewport?.addEventListener('resize', resize);
   window.addEventListener('pageshow', resize);
-  return { draw };
+  return { draw, observeFrame, setDisplayOptions };
 }

@@ -23,13 +23,18 @@ function updateGearSlot(element, slot, item, level = 1) {
 }
 
 export function bindHud(game, ui) {
+  let weapon;
+  let previousDashFraction;
+
   function refreshHud() {
     const player = game.player;
     ui.hpText.textContent = `${Math.ceil(player.hp)} (${player.maxHp})`;
     ui.coinText.textContent = game.coins;
     ui.currentFloor.textContent = String(-game.curFloor.depth);
 
-    const weapon = activeWeapon(player);
+    weapon = activeWeapon(player);
+    ui.weaponMeterWrap.style.display = weapon.id === 'flame' || weapon.id === 'laser' ? 'block' : 'none';
+    ui.weaponAmmoText.style.display = weapon.id === 'colt' ? 'inline' : 'none';
     updateGearSlot(ui.weaponSlot, 'Weapon', weapon, weapon.level);
     const isMaxWeapon = weapon.level >= MAX_ITEM_LEVEL;
     ui.weaponSlot.parentElement?.classList.toggle('max-overdrive', isMaxWeapon);
@@ -52,16 +57,17 @@ export function bindHud(game, ui) {
     }
     ui.buffBanner.style.display = player.buff ? 'flex' : 'none';
     if (player.buff) ui.buffName.textContent = player.buff.name;
-    updateMeters(weapon);
+    updateMeters();
   }
 
-  function updateMeters(weapon = activeWeapon(game.player)) {
+  function updateMeters() {
     const player = game.player;
-    const cool = clamp(player.dashCd / dashCooldown(player), 0, 1);
-    ui.dashCooldownOverlay.style.transform = 'scaleY(' + cool + ')';
+    const cool = player.dashCd > 0 ? clamp(player.dashCd / dashCooldown(player), 0, 1) : 0;
+    if (cool !== previousDashFraction) {
+      ui.dashCooldownOverlay.style.transform = 'scaleY(' + cool + ')';
+      previousDashFraction = cool;
+    }
     const flame = weapon.id === 'flame', laser = weapon.id === 'laser';
-    ui.weaponMeterWrap.style.display = flame || laser ? 'block' : 'none';
-    ui.weaponAmmoText.style.display = weapon.id === 'colt' ? 'inline' : 'none';
     if (flame || laser) {
       const meter = flame ? player.heat : player.instability;
       ui.weaponMeterFill.style.width = meter + '%';

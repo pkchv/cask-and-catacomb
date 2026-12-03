@@ -30,6 +30,7 @@ export function loadPreferences() {
   const percent = value => inRange(value, 50, 150, 1) ? value : 100;
   return {ultra: saved?.ultra === true, sound: saved?.sound !== false,
     showFps: saved?.showFps === true,
+    highDpi: saved?.highDpi !== false, performanceMode: saved?.performanceMode === true,
     compassArrows: saved?.compassArrows !== false,
     fieldOfView: inRange(saved?.fieldOfView, 100, 400, 5) ? saved.fieldOfView : 100,
     brightness: percent(saved?.brightness), contrast: percent(saved?.contrast),

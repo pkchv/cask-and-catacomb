@@ -5,7 +5,7 @@ import { TILE, clamp, dist, rand, randInt } from './util.js?v=26';
 import {
   stampBlightCluster, raycastBeam, isWalkableTile, collidesWorld, findVinePath, freezeFloorArea, getNavigation, hasLineOfSight, isPointOnIce, isPointSolid, makeEnemy, moveWithCollision,
   nearestWalkablePoint, pickFleeHeading, spawnLootAt, spawnVaultLootAt, tileIndex, tilePoint, updateFloorClearance
-} from './world.js?v=82';
+} from './world.js?v=83';
 
 const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 // Keep oversized boss artwork compatible with the narrowest dungeon corridors.
@@ -1184,8 +1184,9 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     if (d > TILE * 13 && e.state === 'idle') return;
     const angle = angleTo(e, p);
     const radius = enemyRadius(e);
-    const visible = hasLineOfSight(f, e.x, e.y, p.x, p.y);
     const route = !hasLineOfSight(f, e.x, e.y, p.x, p.y, radius);
+    // Enemy diameters are smaller than one tile. A clear movement path also clears its center.
+    const visible = !route || hasLineOfSight(f, e.x, e.y, p.x, p.y);
     if (Math.abs(p.x - e.x) > 3) e.facing = p.x >= e.x ? 1 : -1;
     let speed = e.spd;
     let heading = angle;
@@ -1656,10 +1657,12 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       for (let j = 0; j < i; j++) {
         const other = f.enemies[j];
         if (other.hp <= 0) continue;
-        const d = dist(e.x, e.y, other.x, other.y);
-        if (d > 0.1 && d < 14) {
+        const dx = e.x - other.x, dy = e.y - other.y;
+        const distanceSq = dx * dx + dy * dy;
+        if (distanceSq > 0.1 ** 2 && distanceSq < 14 ** 2) {
+          const d = Math.sqrt(distanceSq);
           const push = (14 - d) * 0.25 / d;
-          moveWithCollision(f, e, (e.x - other.x) * push, (e.y - other.y) * push, enemyRadius(e));
+          moveWithCollision(f, e, dx * push, dy * push, enemyRadius(e));
         }
       }
     }

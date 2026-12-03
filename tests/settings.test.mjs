@@ -60,5 +60,41 @@ test('saved field of view changes framing at automatic display resolution', asyn
     return metrics.draws.find(d => d.contextId === canvas.getContext('2d').contextId && d.matrix).matrix[0];
   }
   assert.equal(actorScale(100) / actorScale(saved.fieldOfView), 4);
-  assert.deepEqual([canvas.width, canvas.height], [960, 720]);
+  assert.deepEqual([canvas.width, canvas.height], [1280, 960]);
+});
+
+test('High DPI and Performance mode independently control scene resolution', async t => {
+  storage(t);
+  const prefs = loadPreferences();
+  assert.equal(prefs.highDpi, true);
+  assert.equal(prefs.performanceMode, false);
+
+  const {renderer, elements} = await gameFixture({width:800, height:600, devicePixelRatio:2});
+  const canvas = elements.get('gameCanvas');
+  const slowFrames = () => {
+    for (let i = 0; i < 60; i++) renderer.observeFrame(34);
+  };
+  slowFrames();
+  assert.equal(canvas.width, 1600);
+
+  renderer.setDisplayOptions({highDpi:true, performanceMode:true});
+  assert.equal(canvas.width, 1200);
+  slowFrames();
+  assert.equal(canvas.width, 780);
+  renderer.setDisplayOptions({highDpi:true, performanceMode:false});
+  assert.equal(canvas.width, 1600);
+
+  storePreferences({...prefs, highDpi:false, performanceMode:true});
+  const saved = loadPreferences();
+  assert.equal(saved.highDpi, false);
+  assert.equal(saved.performanceMode, true);
+  renderer.setDisplayOptions(saved);
+  assert.equal(canvas.width, 800);
+  slowFrames();
+  assert.equal(canvas.width, 520);
+  renderer.setDisplayOptions({highDpi:false, performanceMode:false});
+  slowFrames();
+  assert.equal(canvas.width, 800);
+  assert.equal(canvas.height, 600);
+  assert.equal(canvas.style.width, '800px');
 });

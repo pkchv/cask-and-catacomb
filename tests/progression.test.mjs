@@ -2141,11 +2141,11 @@ test('crowded combat never exceeds 140 particles or 28 floating labels and retai
   assert.equal(game.floatingTexts[0].text,'hit 972');assert.equal(game.floatingTexts.at(-1).text,'hit 999');
 });
 
-test('lighting reuses one white glow stamp on a half-CSS-resolution buffer, caps Retina DPR and restores crisp sprite sampling', async () => {
+test('lighting reuses one white glow stamp on a half-CSS-resolution buffer, supports native Retina DPR and restores crisp sprite sampling', async () => {
   const {gameFixture}=await import('./game-fixture.mjs');
   for(const dpr of [1,1.25,2,3]) {
     const {game,renderer,metrics,elements}=await gameFixture({width:401,height:653,devicePixelRatio:dpr});
-    const canvas=elements.get('gameCanvas');assert.equal(canvas.width,Math.round(401*Math.min(dpr,1.5)));assert.equal(canvas.height,Math.round(653*Math.min(dpr,1.5)));
+    const canvas=elements.get('gameCanvas');assert.equal(canvas.width,Math.round(401*dpr));assert.equal(canvas.height,Math.round(653*dpr));
     const gradient=metrics.gradients[0];assert.deepEqual(gradient.args,[64,64,0,64,64,64]);
     assert.deepEqual(gradient.stops,[[0,'rgba(255, 255, 255, 1)'],[.45,'rgba(255, 255, 255, 0.45)'],[1,'rgba(255, 255, 255, 0)']]);
     const creates=metrics.canvasCreates,gradients=metrics.gradients.length;metrics.draws=[];
@@ -2834,4 +2834,142 @@ test('a second finger can tap a menu button once while a drag or cancellation le
   root.dispatch('touchstart', {touches: [tap], changedTouches: [tap]});
   assert(!end().defaultPrevented);
   assert.equal(clicks, 1);
+});
+
+test('panning reuses the terrain bitmap while stairs can unlock on the same floor', async () => {
+  const {gameFixture} = await import('./game-fixture.mjs');
+  const {game, renderer, metrics} = await gameFixture();
+  const floor = game.curFloor;
+  game.camX = floor.stairsDownPos.x;
+  game.camY = floor.stairsDownPos.y;
+  metrics.captureFills = true;
+  floor.stairsOpen = false;
+  renderer.draw(game);
+  const wood = metrics.fills.find(fill => fill.style === '#6e4529');
+  assert.ok(wood);
+  assert.ok(metrics.fills.some(fill => fill.style === '#ff4252'));
+
+  game.camY -= 6;
+  floor.stairsOpen = true;
+  metrics.fills = [];
+  metrics.draws = [];
+  renderer.draw(game);
+  assert.ok(metrics.draws.some(draw => draw.source.getContext('2d').contextId === wood.contextId));
+  assert.ok(metrics.fills.every(fill => fill.contextId !== wood.contextId));
+  assert.ok(metrics.fills.some(fill => fill.style === '#6b5542'));
+  assert.ok(metrics.fills.every(fill => fill.style !== '#ff4252'));
+});
+
+test('walking advances visually between fixed updates and snaps to the new floor on arrival', async () => {
+  const {gameFixture} = await import('./game-fixture.mjs');
+  const {TILE} = await import('../src/util.js?v=26');
+  const {SPRITES} = await import('../src/sprites.js?v=26');
+  const {game, metrics, frame, startNewRun, enterFloor, browser} = await gameFixture({width:400, reducedMotion:true});
+  startNewRun();
+  metrics.captureTransforms = true;
+  function renderedPositions(timestamp) {
+    metrics.draws = [];
+    frame(timestamp);
+    const terrain = metrics.draws.find(d => d.source.width === game.curFloor.w * TILE);
+    const actor = metrics.draws.find(d => d.source === SPRITES.player0 || d.source === SPRITES.player1);
+    const [zoom, , , , left] = terrain.matrix;
+    return {cameraX:(200 - left) / zoom, playerX:(actor.matrix[4] - left) / zoom};
+  }
+  browser.dispatch('keydown', {code:'KeyD'});
+  renderedPositions(1000);
+  const a = renderedPositions(1017);
+  const tickX = game.player.x, tickCam = game.camX;
+  const b = renderedPositions(1025);
+  assert.equal(game.player.x, tickX);
+  assert.equal(game.camX, tickCam);
+  assert.ok(a.cameraX < b.cameraX && b.cameraX < tickCam);
+  assert.ok(a.playerX < b.playerX && b.playerX < tickX);
+  enterFloor(1, false);
+  const arrival = renderedPositions(1026);
+  assert.ok(Math.abs(arrival.playerX - game.player.x) < 1e-8);
+  assert.ok(Math.abs(arrival.cameraX - game.camX) < 1e-8);
+});
+
+test('Performance mode limits extra scene pixels on large high-DPI viewports', async () => {
+  const {gameFixture} = await import('./game-fixture.mjs');
+  for (const [width, height] of [[1440, 900], [1920, 1080], [2560, 1440]]) {
+    const {elements, renderer} = await gameFixture({width, height, devicePixelRatio:2});
+    renderer.setDisplayOptions({highDpi:true, performanceMode:true});
+    const canvas = elements.get('gameCanvas');
+    assert.equal(canvas.style.width, width + 'px');
+    assert.equal(canvas.style.height, height + 'px');
+    const density = Math.max(1, Math.sqrt(1920 * 1080 / (width * height)));
+    assert.equal(canvas.width, Math.round(width * density));
+    assert.equal(canvas.height, Math.round(height * density));
+  }
+});
+
+test('scene resolution responds to sustained slow frames and recovers after smooth play', async () => {
+  const {gameFixture} = await import('./game-fixture.mjs');
+  const {elements, renderer} = await gameFixture({width:800, height:600, devicePixelRatio:1});
+  const canvas = elements.get('gameCanvas');
+  function frames(count, interval) {
+    for (let i = 0; i < count; i++) renderer.observeFrame(interval);
+  }
+  renderer.setDisplayOptions({highDpi:true, performanceMode:true});
+  frames(1, 150);
+  frames(30, 16);
+  assert.equal(canvas.width, 800);
+  frames(100, 1000); // Inactive tab or system sleep.
+  assert.equal(canvas.width, 800);
+  frames(60, 34);
+  assert.equal(canvas.width, 520);
+  assert.equal(canvas.height, 390);
+  assert.equal(canvas.style.width, '800px');
+  frames(2000, 8);
+  assert.equal(canvas.width, 640);
+  frames(2000, 8);
+  assert.equal(canvas.width, 800);
+});
+
+test('the compass only builds a route to the tavern stairs when visibility requires it', async () => {
+  const {gameFixture} = await import('./game-fixture.mjs');
+  const {game, renderer} = await gameFixture();
+  const floor = game.curFloor;
+  game.mode = 'play';
+  for (const y of [6, 7, 8]) {
+    game.player.x = floor.stairsDownPos.x;
+    game.player.y = (y + 0.5) * 24;
+    renderer.draw(game);
+    assert.equal(floor.navigation, undefined);
+  }
+  game.player.x = 2.5 * 24;
+  game.player.y = 3.5 * 24;
+  renderer.draw(game);
+  assert.ok(floor.navigation);
+});
+
+test('HUD meters switch with equipped weapons and return the dash indicator to ready', async () => {
+  const {getWeaponStats} = await import('../src/content.js?v=26');
+  const {gameFixture} = await import('./game-fixture.mjs');
+  const {game, elements, startNewRun, usePickup, update} = await gameFixture();
+  startNewRun();
+  const heat = elements.get('weaponMeterWrap');
+  const ammo = elements.get('weaponAmmoText');
+  const dash = elements.get('dashCooldownOverlay');
+  function equip(weaponId) {
+    const pickup = {kind: 'weapon', weaponId, x: game.player.x, y: game.player.y};
+    game.curFloor.pickups.push(pickup);
+    usePickup(pickup);
+  }
+  assert.equal(heat.style.display, 'none');
+  equip('flame');
+  game.player.heat = 30;
+  game.player.dashCd = 0.1;
+  update(1 / 60);
+  assert.equal(heat.style.display, 'block');
+  assert.equal(elements.get('weaponMeterFill').style.width, game.player.heat + '%');
+  assert.notEqual(dash.style.transform, 'scaleY(0)');
+  equip('colt');
+  game.player.coltAmmo = 2;
+  for (let i = 0; i < 7; i++) update(1 / 60);
+  assert.equal(heat.style.display, 'none');
+  assert.equal(ammo.style.display, 'inline');
+  assert.equal(ammo.textContent, '2/' + getWeaponStats(game.player, 'colt').maxAmmo);
+  assert.equal(dash.style.transform, 'scaleY(0)');
 });
