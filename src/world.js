@@ -2,7 +2,6 @@ import { CROWN_VAULT_FLOORS, MAX_BONUS_DEPTH, BARKEEP_RUMORS, MAGIC_BONUSES, ENE
 import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=26';
 
 export const T = { WALL: 0, FLOOR: 1, PILLAR: 2, BAR: 3, FIRE: 4, DOWN: 5, UP: 6, BOARD: 7 };
-const WALKABLE = new Set([T.FLOOR, T.DOWN, T.UP]);
 const CARDINAL_STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const VAULT_POTION_IDS = [...MAGIC_BONUSES.map(b=>b.id), 'heal2', 'healFull', 'fast', 'armor', 'nightvision'];
 const center = (tx, ty) => ({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE });
@@ -448,7 +447,8 @@ export function spawnLootAt(pickups, x, y, depth, playerOrHeadgear = null, force
 }
 
 export function isTileSolid(floor, tx, ty) {
-  return !WALKABLE.has(floor.grid[ty]?.[tx]);
+  const tile = floor.grid[ty]?.[tx];
+  return tile !== T.FLOOR && tile !== T.UP && tile !== T.DOWN;
 }
 
 export function isPointSolid(floor, x, y) {
@@ -456,10 +456,13 @@ export function isPointSolid(floor, x, y) {
 }
 
 export function collidesWorld(floor, x, y, radius) {
+  if (radius === 0) return isPointSolid(floor, x, y);
   const x1 = Math.floor((x - radius) / TILE), x2 = Math.floor((x + radius) / TILE);
   const y1 = Math.floor((y - radius) / TILE), y2 = Math.floor((y + radius) / TILE);
-  return isTileSolid(floor, x1, y1) || isTileSolid(floor, x1, y2) ||
-         isTileSolid(floor, x2, y1) || isTileSolid(floor, x2, y2);
+  if (isTileSolid(floor, x1, y1)) return true;
+  if (x2 !== x1 && isTileSolid(floor, x2, y1)) return true;
+  if (y2 === y1) return false;
+  return isTileSolid(floor, x1, y2) || (x2 !== x1 && isTileSolid(floor, x2, y2));
 }
 
 export function nearestWalkablePoint(floor, point, radius = 9) {

@@ -1,23 +1,23 @@
 import { createAchievementState, recordAchievementEvent, tickAchievementTimers, getHighScore } from './achievements.js?v=26';
 import { createAchievementUI } from './ui.js?v=26';
-import { bindHud } from './hud.js?v=82';
-import { bindSettings } from './settings.js?v=84';
-import { applyGraphicsFilter, keyLabel, loadPreferences, storePreferences } from './preferences.js?v=84';
+import { bindHud } from './hud.js?v=83';
+import { bindSettings } from './settings.js?v=85';
+import { applyGraphicsFilter, keyLabel, loadPreferences, storePreferences } from './preferences.js?v=85';
 import { runFate } from './fate.js?v=82';
 import { bindLedger, favourite, formatTime, recordRun, runFields, saveName, suggestedName } from './ledger.js?v=82';
 import { SFX } from './audio.js?v=26';
-import { createCombat } from './combat.js?v=82';
+import { createCombat } from './combat.js?v=84';
 import {
   WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL, MAX_CROWN_JEWELS, MAX_BONUS_DEPTH, CROWN_VAULT_FLOORS, isWearingLegendaryCrown, CROWN_MESSAGES, TAVERN_NPC_LINES, hasCollectedSnail, consumeSnailForShrine,
   rollPotionColors, rollScrollQuest, rollDungeonTheme, activeWeapon, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
 } from './content.js?v=26';
 import { bindInputs } from './input.js?v=83';
-import { createRenderer } from './render.js?v=82';
+import { createRenderer } from './render.js?v=88';
 import { buildAllSprites } from './sprites.js?v=26';
 import { TILE, FINAL_DEPTH, clamp, dist, pick, rand, randInt } from './util.js?v=26';
 import {
   createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth, resolveWallStuck, isPointOnIce, updateFloorIce
-} from './world.js?v=82';
+} from './world.js?v=83';
 
 const hasDOM = typeof document !== 'undefined';
 const ui = Object.fromEntries([
@@ -54,6 +54,15 @@ const game = {
   puddles: [], hexes: [], iceBursts: [], vines: [], explosions: [], mines: [], spawners: [], horrorEyes: []
 };
 
+// Interpolate the view between physics ticks. Teleports and pause changes reset both endpoints.
+const previousView = {};
+function rememberView() {
+  previousView.camX = game.camX;
+  previousView.camY = game.camY;
+  previousView.playerX = game.player.x;
+  previousView.playerY = game.player.y;
+}
+
 const { refreshHud: renderHud, updateMeters } = bindHud(game, ui);
 function refreshHud() {
   if (game.achievements.lastCoins !== game.coins) {
@@ -76,7 +85,7 @@ const input = bindInputs({
   attack: combat.attack, dash: () => combat.dash(input.movement()), interact, swap: swapWeapon,
   enableSound: () => SFX.init()
 });
-const renderer = hasDOM ? createRenderer(ui.gameCanvas) : null;
+const renderer = hasDOM ? createRenderer(ui.gameCanvas, preferences) : null;
 
 function placeAudioButton() {
   const host = game.paused && !game.shadyOffer ? ui['pause-overlay'] : ui['game-root'];
@@ -154,6 +163,7 @@ function setPaused(next) {
   if (paused === game.paused) return;
   if (paused && !game.pendingShrine && !game.shadyOffer && !ui.ledger?.open) recordAchievementEvent(game, 'pause');
   game.paused = paused;
+  rememberView();
   updateDungeonClock();
   if (!paused) {
     game.pendingShrine = null;
@@ -293,6 +303,7 @@ function announceLocation(title, desc) {
 function positionPlayer(position) {
   game.player.x = game.camX = position.x;
   game.player.y = game.camY = position.y;
+  rememberView();
   game.player.dashTime = 0;
   game.player.vx = 0;
   game.player.vy = 0;
@@ -1034,6 +1045,24 @@ function updatePlayer(dt) {
   }
 }
 
+function insideRoom(point, room) {
+  const x = point.x / TILE, y = point.y / TILE;
+  return x >= room.x && x < room.x + room.w && y >= room.y && y < room.y + room.h;
+}
+
+function fullVaultRooms(rooms, enemies, spawners) {
+  const occupants = [...enemies, ...spawners];
+  return rooms.filter(room => {
+    let count = 0;
+    for (const occupant of occupants) {
+      if (occupant.hp === 0 || !insideRoom(occupant, room)) continue;
+      count++;
+      if (count === 8) return true;
+    }
+    return false;
+  });
+}
+
 function updateAmbience(dt) {
   const f = game.curFloor, p = game.player;
   if (f.depth > 0) {
@@ -1041,13 +1070,10 @@ function updateAmbience(dt) {
     const cap = f.depth>=11 ? 32 : game.escapeMode ? 16 : 12;
     if (f.respawnTimer <= 0 && f.enemies.length + game.spawners.length < cap) {
       f.respawnTimer = game.escapeMode ? rand(3.5, 5.5) : Math.max(5.5, 11 - f.depth * 0.45);
+      const fullRooms = f.depth >= 11 ? fullVaultRooms(f.rooms, f.enemies, game.spawners) : [];
       const candidates = f.spawnTiles.filter(point => {
         const d = dist(p.x, p.y, point.x, point.y);
-        if(f.depth>=11) {
-          const room=f.rooms.find(r=>point.x/TILE>=r.x&&point.x/TILE<r.x+r.w&&point.y/TILE>=r.y&&point.y/TILE<r.y+r.h);
-          if(room&&[...f.enemies,...game.spawners].filter(e=>e.hp!==0&&e.x/TILE>=room.x&&e.x/TILE<room.x+room.w&&e.y/TILE>=room.y&&e.y/TILE<room.y+room.h).length>=8)return false;
-        }
-        return d > TILE * 4.5 && d < TILE * 15;
+        return d > TILE * 4.5 && d < TILE * 15 && !fullRooms.some(room => insideRoom(point, room));
       });
       if (candidates.length) {
         game.spawners.push({ ...pick(candidates), t: 1.5, type: pickEnemyTypeForDepth(f.depth) });
@@ -1186,10 +1212,10 @@ function updateEffects(dt) {
   }
   for (const item of game.floatingTexts) item.y -= 24 * dt;
   for (const name of ['particles', 'floatingTexts', 'slashes', 'beams', 'explosions', 'iceBursts', 'horrorEyes']) {
-    game[name] = game[name].filter(item => (item.life -= dt) > 0);
+    if (game[name].length) game[name] = game[name].filter(item => (item.life -= dt) > 0);
   }
   const p = game.player;
-  game.horrorEyes = game.horrorEyes.filter(eye => dist(p.x, p.y, eye.x, eye.y) >= 58);
+  if (game.horrorEyes.length) game.horrorEyes = game.horrorEyes.filter(eye => dist(p.x, p.y, eye.x, eye.y) >= 58);
 }
 
 function update(dt) {
@@ -1227,7 +1253,7 @@ function update(dt) {
   if (game.mode !== 'play') return;
 
   const p = game.player;
-  game.puddles = game.puddles.filter(puddle => (puddle.life -= dt) > 0);
+  if (game.puddles.length) game.puddles = game.puddles.filter(puddle => (puddle.life -= dt) > 0);
   updateFloorIce(game.curFloor, dt);
   for (const puddle of game.puddles) {
     if (p.buff?.id !== 'phase' && p.shoes !== 'hazmat' && p.dashTime <= 0 &&
@@ -1279,7 +1305,10 @@ if (hasDOM) {
     storePreferences(preferences);
     applyPreferences();
     input.reset();
-  }, graphics => renderer.draw(game, graphics));
+  }, graphics => {
+    renderer.setDisplayOptions?.(graphics);
+    renderer.draw(game, graphics);
+  });
   for (const [button, overlay] of [[ui.pauseSettings, ui['pause-overlay']], [ui.endSettingsToggle, ui.endOverlay]]) {
     button.addEventListener('click', () => openSettings(button, overlay));
   }
@@ -1371,15 +1400,18 @@ let previousTime = 0;
 let accumulator = 0;
 function frame(timestamp) {
   const hidden = hasDOM && document.hidden;
+  const active = previousTime && game.mode === 'play' && !game.paused && !hidden;
+  renderer?.observeFrame?.(active ? timestamp - previousTime : 0);
   if (!game.paused && !hidden) {
     if (previousTime) accumulator += clamp((timestamp - previousTime) / 1000, 0, 0.05);
     previousTime = timestamp;
     while (accumulator >= STEP) {
+      if (game.player) rememberView();
       update(STEP);
       accumulator -= STEP;
     }
     if (activeSince !== null) refreshDungeonTime();
-    renderer?.draw(game, preferences);
+    renderer?.draw(game, preferences, previousView, accumulator / STEP);
     if (preferences.showFps && game.mode === 'play') updateFpsCounter(timestamp);
   } else {
     previousTime = timestamp;
