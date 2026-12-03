@@ -10,6 +10,7 @@ const HIGH_SCORE_KEY = 'cask_catacomb_highscore_v1';
 
 export function loadHighScore() {
   try {
+    if (typeof localStorage === 'undefined') return 0;
     const value = parseInt(localStorage.getItem(HIGH_SCORE_KEY) || '0', 10);
     return Number.isFinite(value) && value > 0 ? value : 0;
   } catch {
@@ -19,7 +20,7 @@ export function loadHighScore() {
 
 export function saveHighScore(value) {
   try {
-    if (value > loadHighScore()) localStorage.setItem(HIGH_SCORE_KEY, String(Math.floor(value)));
+    if (typeof localStorage !== 'undefined' && value > loadHighScore()) localStorage.setItem(HIGH_SCORE_KEY, String(Math.floor(value)));
   } catch {
     // The current run still holds its score when storage is unavailable.
   }

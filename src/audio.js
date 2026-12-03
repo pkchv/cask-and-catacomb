@@ -185,6 +185,7 @@ export const SFX = {
     this.tone('sine', 82.4, 61.7, 1.4, 0.09, 0.12);
     this.tone('sine', 1568, 784, 0.7, 0.06, 0.15);
   },
+  achievement() { this.tone('sine', 660, 880, 0.12, 0.035); this.tone('triangle', 990, 1320, 0.14, 0.025, 0.08); },
   gravelordCharge() {
     this.tone('triangle', 52, 180, 0.75, 0.10);
     this.tone('sine', 82, 240, 0.65, 0.07, 0.08);

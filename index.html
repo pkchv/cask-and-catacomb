@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=VT323&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./style.css?v=24">
-  <script type="module" src="./src/game.js?v=24"></script>
+  <link rel="stylesheet" href="./style.css?v=25">
+  <script type="module" src="./src/game.js?v=25"></script>
 </head>
 <body>
   <main id="game-root">
@@ -59,6 +59,7 @@
       <div id="toastTitle"></div>
       <div id="toastDesc"></div>
     </div>
+    <div id="ach-toast" role="status" aria-live="polite"><div id="ach-header"></div><div id="ach-title"></div><div id="ach-desc"></div></div>
     <div id="groundPrompt"></div>
 
     <div id="touchControls" class="hidden">
@@ -86,8 +87,9 @@
         </ul>
         <div class="stat-tile title-score">
           <div class="stat-k">THE TAVERN LEDGER</div>
-          <div id="titleBestScore" class="stat-v">0 COINS</div>
+          <div id="titleBestScore" class="stat-v">0 POINTS</div>
         </div>
+        <button id="title-trophies" class="primary-btn" type="button">🏆 TROPHIES</button>
         <button id="btnStartGame" class="primary-btn" type="button">ENTER THE TAVERN</button>
         <p class="controls-hint">Touch: Stick + Buttons<br>Keyboard: WASD / Arrows, Space, Shift, E, Q · P / Esc to pause</p>
         <noscript><p class="controls-hint">Enable JavaScript to play.</p></noscript>
@@ -103,6 +105,7 @@
           <button id="btn-shrine-accept" class="primary-btn" type="button">LET HIM IN</button>
           <button id="btn-shrine-cancel" class="primary-btn" type="button">NOT YET</button>
         </div>
+        <button id="pause-trophies" class="primary-btn" type="button">🏆 TROPHIES</button>
         <button id="btn-resume" class="primary-btn" type="button">RESUME</button>
       </section>
     </div>
@@ -118,10 +121,13 @@
           <div class="stat-tile"><div class="stat-k">DEEPEST FLOOR</div><div id="endDepth" class="stat-v"></div></div>
           <div class="stat-tile"><div class="stat-k">FOES SLAIN</div><div id="endKills" class="stat-v"></div></div>
         </div>
+        <div id="endCoins"></div><div id="endAchievements"></div><div id="newHighScore" class="hidden">NEW HIGH SCORE!</div>
+        <div id="run-trophies" class="trophy-list"></div>
         <div id="endNote" class="feature-box"></div>
         <button id="btnPlayAgain" class="primary-btn" type="button">RISE AGAIN</button>
       </section>
     </div>
+    <div id="trophy-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="trophy-heading"><section class="overlay-card"><h1 id="trophy-heading">TROPHIES</h1><p id="trophy-best"></p><p id="trophy-empty">Nothing strange has happened yet.</p><div id="lifetime-trophies" class="trophy-list"></div><button id="trophy-close" class="primary-btn" type="button">CLOSE</button></section></div>
   </main>
 </body>
 </html>

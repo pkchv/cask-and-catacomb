@@ -1,5 +1,5 @@
-import { CROWN_VAULT_FLOORS, MAX_BONUS_DEPTH, BARKEEP_RUMORS, MAGIC_BONUSES, ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=24';
-import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=24';
+import { CROWN_VAULT_FLOORS, MAX_BONUS_DEPTH, BARKEEP_RUMORS, MAGIC_BONUSES, ENEMY_TYPES, HEADGEAR, MAX_ITEM_LEVEL, SHOES, WEAPONS, itemLevel, playerLuck } from './content.js?v=25';
+import { TILE, FINAL_DEPTH, dist, pick, rand, randInt } from './util.js?v=25';
 
 export const T = { WALL: 0, FLOOR: 1, PILLAR: 2, BAR: 3, FIRE: 4, DOWN: 5, UP: 6, BOARD: 7 };
 const WALKABLE = new Set([T.FLOOR, T.DOWN, T.UP]);
@@ -8,7 +8,7 @@ const VAULT_POTION_IDS = [...MAGIC_BONUSES.map(b=>b.id), 'heal2', 'healFull', 'f
 const center = (tx, ty) => ({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE });
 
 function catAt(x, y, sprite, name) {
-  return { x, y, vx: 0, vy: 0, sprite, moveT: rand(1, 1.5), petCd: 0, name };
+  return { achievementId: x + ',' + y, x, y, vx: 0, vy: 0, sprite, moveT: rand(1, 1.5), petCd: 0, name };
 }
 
 function rollVampireMerchantOffer() {

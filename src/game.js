@@ -1,16 +1,18 @@
-import { SFX } from './audio.js?v=24';
-import { createCombat } from './combat.js?v=24';
+import { createAchievementState, recordAchievementEvent, tickAchievementTimers, getRunAchievementPoints, getHighScore } from './achievements.js?v=25';
+import { createAchievementUI } from './ui.js?v=25';
+import { SFX } from './audio.js?v=25';
+import { createCombat } from './combat.js?v=25';
 import {
   WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL, MAX_CROWN_JEWELS, MAX_BONUS_DEPTH, CROWN_VAULT_FLOORS, isWearingLegendaryCrown, CROWN_MESSAGES, TAVERN_NPC_LINES, hasCollectedSnail, consumeSnailForShrine,
   rollPotionColors, rollScrollQuest, rollDungeonTheme, activeWeapon, dashCooldown, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
-} from './content.js?v=24';
-import { bindInputs } from './input.js?v=24';
-import { createRenderer } from './render.js?v=24';
-import { buildAllSprites } from './sprites.js?v=24';
-import { TILE, FINAL_DEPTH, clamp, dist, loadHighScore, pick, rand, randInt, saveHighScore } from './util.js?v=24';
+} from './content.js?v=25';
+import { bindInputs } from './input.js?v=25';
+import { createRenderer } from './render.js?v=25';
+import { buildAllSprites } from './sprites.js?v=25';
+import { TILE, FINAL_DEPTH, clamp, dist, pick, rand, randInt } from './util.js?v=25';
 import {
   createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth, resolveWallStuck, isPointOnIce, updateFloorIce
-} from './world.js?v=24';
+} from './world.js?v=25';
 
 const hasDOM = typeof document !== 'undefined';
 const ui = Object.fromEntries([
@@ -24,8 +26,8 @@ const ui = Object.fromEntries([
 ].map(id => [id, hasDOM ? document.getElementById(id) : null]));
 
 const game = {
-  mode: 'title', paused: false, setPaused, togglePause, tavernSpeechIdx: 0, time: 0, hitStop: 0, shake: 0,
-  maxDepth: 0, escapeMode: false, coins: 0, kills: 0, highScore: loadHighScore(),
+  achievements: createAchievementState(), mode: 'title', paused: false, setPaused, togglePause, tavernSpeechIdx: 0, time: 0, hitStop: 0, shake: 0,
+  maxDepth: 0, escapeMode: false, coins: 0, kills: 0, highScore: getHighScore(),
   toastTimer: 0, horrorFlicker: 0, nextInteraction: 0,
   floors: [], curFloor: null, player: null,
   camX: 0, camY: 0,
@@ -37,6 +39,9 @@ const game = {
   floatingTexts: [], particles: [], slashes: [], beams: [], projectiles: [],
   puddles: [], hexes: [], iceBursts: [], vines: [], explosions: [], mines: [], spawners: [], horrorEyes: []
 };
+
+const achievementUI = createAchievementUI(game);
+game.onAchievementUnlock = () => achievementUI.notify();
 
 const combat = createCombat(game, {
   particles: spawnParticles, floatText, toast, refreshHud, syncMaxHp, gameOver: killer => finishRun(false, killer)
@@ -70,6 +75,7 @@ function setPaused(next) {
   const paused = Boolean(next);
   if (!paused && hasDOM && document.hidden) return;
   if (paused === game.paused) return;
+  if (paused && !game.pendingShrine) recordAchievementEvent(game, 'pause');
   game.paused = paused;
   if (!paused) game.pendingShrine = null;
   input.reset();
@@ -182,6 +188,7 @@ function positionPlayer(position) {
 function enterFloor(depth, ascending) {
   if(depth<0||depth>MAX_BONUS_DEPTH)return;
   if(game.curFloor?.vaultMines)game.curFloor.vaultMines=game.mines;
+  const from = game.curFloor?.depth;
   const p = game.player;
   if (p.grabbedBy) p.grabbedBy.grabbing = false;
   p.grabbedBy = null;
@@ -198,6 +205,8 @@ function enterFloor(depth, ascending) {
   game.horrorFlicker = 0;
   game.nextInteraction = game.time + 0.18;
   positionPlayer(ascending && depth===10 && f.crownReturnPos ? f.crownReturnPos : ascending ? f.spawnDown : f.spawnUp);
+
+  recordAchievementEvent(game, 'floorChange', {from, to: depth});
 
   if (depth === 0 && game.escapeMode) {
     finishRun(true);
@@ -251,10 +260,8 @@ function finishRun(victory, killer) {
     scrollBonus = game.scrollQuest.reward;
   }
   if (victory) game.coins += TREASURE_BOUNTY + vitality + crownBonus + scrollBonus;
-  if (game.coins > game.highScore) {
-    game.highScore = game.coins;
-    saveHighScore(game.highScore);
-  }
+  if (victory) recordAchievementEvent(game, 'victory');
+  recordAchievementEvent(game, 'coinsChange');
   if (victory) SFX.victory();
   else SFX.horror();
 
@@ -268,7 +275,7 @@ function finishRun(victory, killer) {
   ui.endSubtitle.textContent = victory
     ? 'You returned to the Tavern with the Clockwork Astral Reliquary!'
     : 'Slain by ' + killer + ' on Floor ' + (game.curFloor.depth === 0 ? '0' : '-' + game.curFloor.depth);
-  ui.endScore.textContent = game.coins;
+  achievementUI.showEnd();
   ui.endBest.textContent = game.highScore;
   ui.endDepth.textContent = game.maxDepth ? 'FLOOR -' + game.maxDepth : 'TAVERN';
   ui.endKills.textContent = game.kills;
@@ -276,7 +283,7 @@ function finishRun(victory, killer) {
     ? 'Reliquary bounty +' + TREASURE_BOUNTY.toLocaleString('en') + ' coins • Vitality +' + vitality + ' coins' +
       (crownBonus ? ' • Crown bonus +' + crownBonus.toLocaleString('en') + ' coins' : '') +
       (scrollBonus ? ' • ' + game.scrollQuest.itemName + ' +' + scrollBonus.toLocaleString('en') + ' coins' : '')
-    : 'Your final score is the ' + game.coins + ' coins clutched in your pockets at death.';
+    : 'Coins carried home only in memory. Achievement points are added to your final score.';
   ui.sovereignBadge?.classList.toggle('hidden',!victory||!game.sovereignConquered);
   ui.endOverlay.classList.remove('hidden');
   ui.btnPlayAgain.focus({ preventScroll: true });
@@ -286,7 +293,9 @@ function startNewRun() {
   if (game.mode === 'play') return;
   SFX.init();
   input.reset();
+  achievementUI.reset();
   Object.assign(game, {
+    achievements: createAchievementState(),
     crownVaultUnlocked: false, sovereignConquered: false, crownGateToastAt: 0,
     gravelordRun: Math.random() < 0.25, gravelordFloor: randInt(2, 9), gravelordDefeated: false, gravelordAwakened: false, snailConsumed: false, pendingShrine: null,
     mode: 'play', paused: false, tavernSpeechIdx: randInt(0, TAVERN_NPC_LINES.length - 1), time: 0, hitStop: 0, shake: 0, maxDepth: 0, escapeMode: false,
@@ -391,6 +400,7 @@ function updatePrompt() {
 function petCat(cat) {
   if (cat.petCd > 0) return;
   const p = game.player;
+  recordAchievementEvent(game, 'catPet', {cat});
   cat.petCd = 4;
   SFX.catPurr();
   spawnParticles(cat.x, cat.y - 6, '#ff94b8', 8, 50);
@@ -430,6 +440,7 @@ function upgradeOwnedItem(p, id, def, f, index) {
   }
   const next = cur + 1;
   p.itemLevels[id] = next;
+  recordAchievementEvent(game, 'upgrade', {id});
   syncMaxHp(p);
   if (id === 'colt') p.coltAmmo = getWeaponStats(p, 'colt').maxAmmo;
   const upgradedName = tierName(def.name, next);
@@ -465,6 +476,7 @@ function usePickup(pickup) {
       }
       if (w.id === 'colt') p.coltAmmo = getWeaponStats(p, 'colt').maxAmmo;
       SFX.pickup();
+      recordAchievementEvent(game, 'equip', {kind:'weapon'});
       const lvl = itemLevel(p, w.id);
       toast('EQUIPPED: ' + tierName(w.name, lvl), w.desc);
     }
@@ -475,6 +487,7 @@ function usePickup(pickup) {
     } else {
       const prev = p.headgear;
       p.headgear = gear.id;
+      recordAchievementEvent(game, 'equip', {kind:'gear'});
       syncMaxHp(p);
       if (prev) pickup.gearId = prev;
       else f.pickups.splice(index, 1);
@@ -489,6 +502,7 @@ function usePickup(pickup) {
     } else {
       const prev = p.shoes;
       p.shoes = shoe.id;
+      recordAchievementEvent(game, 'equip', {kind:'shoes'});
       syncMaxHp(p);
       if (shoe.id === 'hazmat') {
         p.poisonTimer = 0;
@@ -509,6 +523,7 @@ function usePickup(pickup) {
       toast('LEGENDARY BRASS LAMP', 'Already Legendary! Salvaged spare lamp for +35 gold.');
     } else {
       p.lampLevel++;
+      recordAchievementEvent(game, 'upgrade', {id:'lamp'});
       const lampTitle = tierName('BRASS LAMP', p.lampLevel);
       const color = tierColor(p.lampLevel) || '#ffd859';
       SFX.unlock();
@@ -525,6 +540,7 @@ function usePickup(pickup) {
       toast('LEGENDARY CROWN', 'Already Legendary! Salvaged spare boss crown for +150 gold.');
     } else {
       p.crownLevel++;
+      recordAchievementEvent(game, 'upgrade', {id:'crown'});
       const title = tierName('CROWN', p.crownLevel);
       const color = tierColor(p.crownLevel) || '#ffd84d';
       if (p.crownLevel < MAX_ITEM_LEVEL) p.crownShowTimer = 4.5;
@@ -564,6 +580,7 @@ function interact() {
   const interaction = findInteraction();
   if (!interaction) return;
   const f = game.curFloor, p = game.player;
+  if (['barkeep','merchant','scholar'].includes(interaction.type)) recordAchievementEvent(game, 'npcTalk');
   if (interaction.type === 'down') {
     if (!f.stairsOpen) {
       SFX.hit();
@@ -668,6 +685,7 @@ function interact() {
 function applyMagicBonus(bonusId = null) {
   const bonus = (bonusId && MAGIC_BONUSES.find(b => b.id === bonusId)) || pick(MAGIC_BONUSES);
   const p = game.player;
+  recordAchievementEvent(game, 'elixirDrink', {hadActiveBuff: Boolean(p.buff?.timer > 0)});
   const color = game.potionColors?.[bonus.id]?.body || bonus.color;
 
   if (bonus.instant) {
@@ -687,6 +705,7 @@ function applyMagicBonus(bonusId = null) {
   const dur = bonus.dur * durMult;
   p.buff = { ...bonus, dur, timer: dur };
   if (bonus.id === 'phase' && p.grabbedBy) {
+    recordAchievementEvent(game, 'bearhugEscape');
     p.grabbedBy.grabbing = false;
     p.grabbedBy = null;
   }
@@ -743,7 +762,7 @@ function updatePlayer(dt) {
       const x = p.x + Math.cos(p.catOrbAngle) * 28, y = p.y + Math.sin(p.catOrbAngle) * 28;
       for (const e of [...f.enemies]) {
         if (e.hp > 0 && e.hurtFlash <= 0 && dist(x, y, e.x, e.y) < 16 &&
-            hasLineOfSight(f, p.x, p.y, e.x, e.y)) combat.damageEnemy(e, 2.5, (e.x - p.x) * 2, (e.y - p.y) * 2);
+            hasLineOfSight(f, p.x, p.y, e.x, e.y)) combat.damageEnemy(e, 2.5, (e.x - p.x) * 2, (e.y - p.y) * 2, false, 0, false, true, 'other', null);
       }
     }
     if (p.buff.timer <= 0) {
@@ -936,7 +955,7 @@ function updatePickups(dt) {
         f.pickups.splice(i,1);
         if((p.crownJewels||0)>=MAX_CROWN_JEWELS) {game.coins+=500;SFX.diamond();floatText(p.x,p.y-20,'MAX JEWELS! +500g','#b8f4ff');}
         else {
-          p.crownJewels=(p.crownJewels||0)+1;syncMaxHp(p);SFX.royalChord();
+          p.crownJewels=(p.crownJewels||0)+1;recordAchievementEvent(game,'crownJewel');syncMaxHp(p);SFX.royalChord();
           spawnParticles(p.x,p.y,'#ff85a2',10,95);spawnParticles(p.x,p.y,'#ffe38a',8,80);
           floatText(p.x,p.y-20,'CROWN JEWEL! +1 MAX HP, +1 ATK ('+p.crownJewels+'/10)','#ff85a2');
         }
@@ -947,6 +966,7 @@ function updatePickups(dt) {
     if (item.kind === 'snail') {
       if (d < 13 && hasLineOfSight(f, p.x, p.y, item.x, item.y)) {
         game.snailFound = true;
+        recordAchievementEvent(game, 'snailCollect');
         game.coins += 100;
         SFX.unlock();
         spawnParticles(item.x, item.y, '#9cff6b', 14, 85);
@@ -1026,8 +1046,11 @@ function refreshHud() {
   const f = game.curFloor, p = game.player;
   ui.hpText.textContent = Math.ceil(p.hp) + '/' + p.maxHp;
   ui.hpBarFill.style.width = (p.hp / p.maxHp * 100) + '%';
+  if (game.achievements && game.achievements.lastCoins !== game.coins) {
+    game.achievements.lastCoins = game.coins; recordAchievementEvent(game, 'coinsChange');
+  }
   ui.coinText.textContent = game.coins;
-  ui.bestText.textContent = Math.max(game.highScore, game.coins);
+  ui.bestText.textContent = Math.max(game.highScore, game.coins + getRunAchievementPoints(game));
 
   ui.floorBadge.classList.toggle('escape-pulse', game.escapeMode);
   ui.floorTitle.textContent = f.depth === 0 ? 'TAVERN (0)' : (game.escapeMode ? 'ESCAPE -' : 'FLOOR -') + f.depth;
@@ -1103,6 +1126,7 @@ function update(dt) {
   game.time += dt;
   if (game.mode !== 'play') return;
   if (game.hitStop > 0) {
+    tickAchievementTimers(game, dt);
     game.hitStop -= dt;
     return;
   }
@@ -1111,6 +1135,7 @@ function update(dt) {
   game.horrorFlicker = Math.max(0, game.horrorFlicker - dt);
 
   updatePlayer(dt);
+  tickAchievementTimers(game, dt);
   if (game.mode !== 'play') return;
   updateAmbience(dt);
   combat.updateGravelord(dt);
@@ -1160,7 +1185,7 @@ ui.btnMute?.addEventListener('click', event => {
 
 if (hasDOM) {
   buildAllSprites();
-  ui.titleBestScore.textContent = game.highScore + ' COINS';
+  ui.titleBestScore.textContent = game.highScore + ' POINTS';
   game.player = createPlayer();
   game.curFloor = game.floors[0] = createTavernFloor();
   positionPlayer(game.curFloor.spawnUp);

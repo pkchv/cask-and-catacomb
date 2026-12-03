@@ -1,10 +1,11 @@
-import { SFX } from './audio.js?v=24';
-import { MAX_CROWN_JEWELS, CROWN_VAULT_FLOORS, canSpawnCrownJewel, MAGIC_BONUSES, HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, rollGrassHits, tierName } from './content.js?v=24';
-import { TILE, clamp, dist, rand, randInt } from './util.js?v=24';
+import { recordAchievementEvent } from './achievements.js?v=25';
+import { SFX } from './audio.js?v=25';
+import { MAX_CROWN_JEWELS, CROWN_VAULT_FLOORS, canSpawnCrownJewel, MAGIC_BONUSES, HEADGEAR, SHOES, WEAPONS, activeWeapon, dashCooldown, dashSpeed, getWeaponStats, hasSlowImmunity, helmetArmor, itemLevel, playerLuck, rollGrassHits, tierName } from './content.js?v=25';
+import { TILE, clamp, dist, rand, randInt } from './util.js?v=25';
 import {
   stampBlightCluster, raycastBeam, isWalkableTile, collidesWorld, findVinePath, freezeFloorArea, getNavigation, hasLineOfSight, isPointOnIce, isPointSolid, makeEnemy, moveWithCollision,
   nearestWalkablePoint, pickFleeHeading, spawnLootAt, spawnVaultLootAt, tileIndex, tilePoint, updateFloorClearance
-} from './world.js?v=24';
+} from './world.js?v=25';
 
 const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 // Keep oversized boss artwork compatible with the narrowest dungeon corridors.
@@ -37,20 +38,23 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       toast('THE GRATE OPENS', 'Stairs to Floor -' + (floor.depth + 1) + ' are unlocked.');
     }
     if(floor.royalPortal?.active&&!floor.portalAnnounced) {
+      recordAchievementEvent(game, 'sovereignClear');
       floor.portalAnnounced=true;SFX.royalChord();
       floatText(floor.royalPortal.x,floor.royalPortal.y-25,'SOVEREIGN VAULT CONQUERED! ROYAL PORTAL OPEN!','#ffe38a');
       toast('SOVEREIGN VAULT CONQUERED!','ROYAL PORTAL OPEN!');
     }
+    if (previous > 0 && floor.initialFoes === 0) recordAchievementEvent(game, 'floorClear');
     if (previous !== floor.initialFoes) refreshHud();
   }
 
-  function damagePlayer(amount, source, backfire = false) {
+  function damagePlayer(amount, source, backfire = false, cause = 'other') {
     const p = game.player;
     if (game.mode !== 'play' || (!backfire && (p.invuln > 0 || p.dashTime > 0))) return false;
     const armor = helmetArmor(p);
     const raw = amount * (1 - armor);
     const damage = Math.max(1, Math.floor(raw) + (Math.random() < (raw - Math.floor(raw)) ? 1 : 0));
     p.hp = Math.max(0, p.hp - damage);
+    recordAchievementEvent(game, 'playerHit', {cause});
     const nokiaLv = p.shoes === 'nokia3310' ? itemLevel(p, 'nokia3310') : 0;
     const baseInvuln = 0.72 + (nokiaLv >= 5 ? 0.25 : nokiaLv >= 2 ? 0.10 : 0);
     p.invuln = backfire ? 0.35 : baseInvuln;
@@ -81,6 +85,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     const f = game.curFloor;
     const { x, y } = prop;
     const chest = prop.type === 'chest';
+    if(chest)recordAchievementEvent(game, 'chestOpen');
     particles(x, y, chest ? '#ffd452' : '#9c6234', 12, 95);
     if (f.depth>=11) {
       if(prop.sovereignChest) {
@@ -135,10 +140,12 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     f.enemies.push(makeEnemy(type, position, f.depth, false, mini));
   }
 
-  function enemySlain(enemy) {
+  function enemySlain(enemy, cause = 'other', weaponId = null) {
     const f = game.curFloor;
     const p = game.player;
+    recordAchievementEvent(game, 'enemyKill', {enemy, cause, weaponId});
     if (p.grabbedBy === enemy) {
+      recordAchievementEvent(game, 'bearhugEscape');
       p.grabbedBy = null;
       enemy.grabbing = false;
       floatText(p.x, p.y - 18, 'FREED!', '#59ff88');
@@ -215,7 +222,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     refreshHud();
   }
 
-  function damageEnemy(enemy, amount, kx = 0, ky = 0, crit = false, burn = 0, isDot = false, playerAttack = true) {
+  function damageEnemy(enemy, amount, kx = 0, ky = 0, crit = false, burn = 0, isDot = false, playerAttack = true, cause = playerAttack ? 'weapon' : 'other', weaponId = activeWeapon(game.player).id) {
     if (enemy.hp <= 0) return false;
     if (enemy.type === 'knight' && enemy.shieldUp) {
       if (!isDot) SFX.hit();
@@ -229,7 +236,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     const damage = Math.max(1, Math.round((amount+jewelBonus) * 10) / 10);
     enemy.hp -= damage;
     if (!isDot) enemy.hurtFlash = 0.14;
-    if (burn > 0) enemy.burnT = Math.max(enemy.burnT, burn);
+    if (burn > 0) { enemy.burnT = Math.max(enemy.burnT, burn); enemy.burnWeaponId = weaponId; }
     // Knockback respects the same walls as movement.
     const knock = 1 - (enemy.knockResist || 0);
     if (!enemy.grabbing) moveWithCollision(game.curFloor, enemy, kx * 0.06 * knock, ky * 0.06 * knock, enemy.type === 'gravelord' ? enemyRadius(enemy) : enemy.size * 0.35);
@@ -237,7 +244,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     if (!isDot) game.hitStop = Math.max(game.hitStop, crit ? 0.038 : 0.018);
     floatText(enemy.x + rand(-5, 5), enemy.y - 12, String(Math.ceil(damage)) + (crit ? '!' : ''), crit ? '#ffe14d' : '#ffffff');
     particles(enemy.x, enemy.y, enemy.type === 'sludge' ? '#6eff54' : '#ff4d5a', isDot ? 2 : (crit ? 10 : 6), 85);
-    if (enemy.hp <= 0) enemySlain(enemy);
+    if (enemy.hp <= 0) enemySlain(enemy, cause, weaponId);
     return true;
   }
 
@@ -417,7 +424,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     game.shake = Math.max(game.shake, 7);
     particles(p.x, p.y, '#ff6a1a', 26, 140);
     floatText(p.x, p.y - 22, 'OVERHEAT BACKFIRE!', '#ff5924');
-    damagePlayer(1, 'Flame Sword Overheat', true);
+    damagePlayer(1, 'Flame Sword Overheat', true, 'selfFire');
     if (game.mode === 'play') nova(58, (5 + (w.novaBonus || 0)) * multiplier, 3, false, 60);
   }
 
@@ -438,7 +445,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     const muzzleX = p.x + vx * 10, muzzleY = p.y + vy * 10;
     const clear = hasLineOfSight(f, p.x, p.y, muzzleX, muzzleY);
     game.projectiles?.push({
-      from: 'player', x: clear ? muzzleX : p.x, y: clear ? muzzleY : p.y,
+      from: 'player', weaponId: activeWeapon(p).id, x: clear ? muzzleX : p.x, y: clear ? muzzleY : p.y,
       vx: vx * speed, vy: vy * speed, hit: new Set(), ...props
     });
   }
@@ -733,9 +740,10 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
             if (v.targetKind === 'enemy' && v.target && v.target.hp > 0) {
               const ang = Math.atan2(v.target.y - p.y, v.target.x - p.x);
               const hitDmg = v.dmg * VINE_CHAIN_MULT[Math.min(v.hitsDone, VINE_CHAIN_MULT.length - 1)];
-              damageEnemy(v.target, hitDmg, Math.cos(ang) * v.knock, Math.sin(ang) * v.knock, v.critical);
+              damageEnemy(v.target, hitDmg, Math.cos(ang) * v.knock, Math.sin(ang) * v.knock, v.critical, 0, false, true, 'weapon', 'grass');
               particles(v.tipX, v.tipY, '#5ee663', 5, 85);
               v.hitsDone++;
+              if(v.hitsDone===5)recordAchievementEvent(game, 'pentaPierce');
               v.hitsLeft--;
 
               if (v.hitsDone === 2) floatText(v.tipX, v.tipY - 18, 'DOUBLE PIERCE!', '#b9ff78');
@@ -912,7 +920,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     SFX.hexBlast();
     if (p.buff?.id !== 'phase' && dist(p.x, p.y, mine.x, mine.y) < mine.blastR &&
         hasLineOfSight(f, mine.x, mine.y, p.x, p.y)) {
-      damagePlayer(3, mine.ownerName);
+      damagePlayer(3, mine.ownerName, false, 'mine');
       if (game.mode !== 'play') return;
     }
     for (const e of [...f.enemies]) {
@@ -920,7 +928,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       const ed = dist(e.x, e.y, mine.x, mine.y);
       if (ed < mine.blastR + e.size * 0.4 && hasLineOfSight(f, mine.x, mine.y, e.x, e.y)) {
         const ang = Math.atan2(e.y - mine.y, e.x - mine.x);
-        damageEnemy(e, 10, Math.cos(ang) * 190, Math.sin(ang) * 190, true, 0, false, false);
+        damageEnemy(e, 10, Math.cos(ang) * 190, Math.sin(ang) * 190, true, 0, false, false, 'mine');
       }
     }
     // Chain-detonate nearby armed mines.
@@ -1061,6 +1069,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       if (shrine.animT >= 1.8) {
         shrine.state = 'done';
         const boss = makeEnemy('gravelord', shrine, f.depth);
+        recordAchievementEvent(game, 'gravelordAwaken');
         boss.state = 'chase';
         f.enemies.push(boss);
         stampBlightCluster(f, Math.floor(boss.x / TILE), Math.floor(boss.y / TILE), randInt(4, 6));
@@ -1111,7 +1120,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     p.poisonGroundT = (p.poisonGroundT || 0) - dt;
     if (p.poisonGroundT <= 0) {
       p.poisonGroundT = 0.85;
-      if (damagePlayer(1, 'Gravelord Cursed Ground')) {
+      if (damagePlayer(1, 'Gravelord Cursed Ground', false, 'blight')) {
         floatText(p.x, p.y - 22, 'BLIGHT!', '#6be08e');
         particles(p.x, p.y, '#6be08e', 4, 45);
       }
@@ -1634,7 +1643,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
         if (Math.random() < 0.08) particles(e.x, e.y - 4, '#ff8b2b', 1, 30);
         if (e.burnTick <= 0) {
           e.burnTick = 0.36;
-          damageEnemy(e, 1.2, 0, 0, false, 0, true);
+          damageEnemy(e, 1.2, 0, 0, false, 0, true, true, 'weapon', e.burnWeaponId || 'flame');
           if (e.hp <= 0) continue;
         }
       }
@@ -1705,7 +1714,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
             e.slowT = Math.max(e.slowT || 0, shot.slow);
             e.burnT = 0;
           }
-          damageEnemy(e, shot.dmg, shot.vx * 0.28, shot.vy * 0.28, shot.critical);
+          damageEnemy(e, shot.dmg, shot.vx * 0.28, shot.vy * 0.28, shot.critical, 0, false, true, 'weapon', shot.weaponId);
           if (--shot.pierce <= 0) {
             shots.splice(i, 1);
             break;
@@ -1767,7 +1776,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
         if(e.hp<=0||FLYING_ENEMIES.has(e.type))continue;
         if(vent.phase==='burst'&&(e.x-vent.x)**2+(e.y-vent.y)**2<(vent.r+e.size*.35)**2) {
           let tick=(vent.enemyTicks.get(e)||0)-dt;
-          if(tick<=0){damageEnemy(e,3,0,0,false,0,true,false);tick=.6;}
+          if(tick<=0){damageEnemy(e,3,0,0,false,0,true,false,'vent');tick=.6;}
           vent.enemyTicks.set(e,tick);
         } else vent.enemyTicks.delete(e);
       }
