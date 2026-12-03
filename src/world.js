@@ -56,7 +56,8 @@ export function createTavernFloor() {
   }
   for (let x = 2; x <= 7; x++) grid[4][x] = T.BAR;
   grid[2][12] = grid[2][13] = T.FIRE;
-  grid[2][9] = T.BOARD;
+  const boardX = 9, boardY = 2;
+  grid[boardY][boardX] = T.BOARD;
   grid[8][4] = grid[8][12] = T.PILLAR;
   grid[10][8] = T.DOWN;
 
@@ -65,7 +66,7 @@ export function createTavernFloor() {
     iceTimers: new Float32Array(w * h), iceStyle: new Uint8Array(w * h), hasIce: false,
     torches: [
       { x: 3.5 * TILE, y: 2.2 * TILE },
-      { x: 12.5 * TILE, y: 2.3 * TILE },
+      { x: 12.5 * TILE, y: 2.3 * TILE, brassLamp: true },
       { x: 8.5 * TILE, y: 10.2 * TILE }
     ],
     pipes: [],
@@ -81,6 +82,9 @@ export function createTavernFloor() {
     enemies: [],
     barkeep: { x: 4.5 * TILE, y: 3.0 * TILE, rumor: pick(BARKEEP_RUMORS) },
     merchant: { x: 13.5 * TILE, y: 4.5 * TILE, offer: rollVampireMerchantOffer(), sold: false },
+    // Aim at the walkable edge so the solid board does not block interaction.
+    whiteboard: { x: (boardX + 0.5) * TILE, y: (boardY + 1) * TILE + 1 },
+    shady: center(11, 2),
     scholar: { x: 2.5 * TILE, y: 6.5 * TILE },
     spawnUp: { x: 8.5 * TILE, y: 7.2 * TILE },
     spawnDown: { x: 8.5 * TILE, y: 9.6 * TILE },
@@ -758,7 +762,9 @@ export function spawnVaultLootAt(pickups,x,y,depth,player=null,source='floor') {
   const roll=Math.random(),position={x,y,bob:rand(0,6)};
   if(source==='chest'&&roll<0.12) pickups.push({kind:'diamond',sprite:'item_diamond',val:500,...position});
   else if(roll<0.42) pickups.push({kind:'vial',bonusId:pick(VAULT_POTION_IDS),...position});
-  else if(roll<0.58) pickups.push({kind:'heart',...position});
+  else if (roll < 0.58) {
+    if (!player?.ultra) pickups.push({ kind: 'heart', ...position });
+  }
   else pickups.push({kind:'coin',val:randInt(75,180),...position});
 }
 
@@ -790,7 +796,7 @@ function seedCrownVault(floor,player) {
       if(walls>=1&&!floor.props.some(o=>dist(o.x,o.y,p.x,p.y)<18))corridors.push(p);
     }
     floor.vaultMines=[];
-    for(let n=randInt(4,6);n>0&&corridors.length;n--){const [p]=corridors.splice(randInt(0,corridors.length-1),1);floor.vaultMines.push({...p,r:12,blastR:44,armT:0,life:Infinity,ownerName:'Royal Proximity Mine'});}
+    for(let n=randInt(4,6);n>0&&corridors.length;n--){const [p]=corridors.splice(randInt(0,corridors.length-1),1);floor.vaultMines.push({...p,r:12,blastR:44,armT:0,life:Infinity,kind:'royalMine'});}
   }
   if(depth===12) {
     const centers=floor.rooms.map(r=>center(r.cx,r.cy)).filter(p=>floor.grid[Math.floor(p.y/TILE)][Math.floor(p.x/TILE)]===T.FLOOR&&dist(p.x,p.y,floor.spawnUp.x,floor.spawnUp.y)>=120);

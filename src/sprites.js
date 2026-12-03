@@ -22,6 +22,21 @@ export function buildAllSprites() {
 
   const legacySprite = (id, palette, rows, height = 16, width = 16) => sprite(id, palette, rows, height, width);
 
+  // Slouched brim, raised lapels, double-breasted coat and split hem.
+  sprite('shady', {
+    o: '#1b1719', f: '#454044', h: '#676064', k: '#28242a', s: '#bd9575',
+    t: '#a08259', l: '#c4a274', d: '#765d43', b: '#4d3e35', g: '#d3ac6f'
+  }, [
+    '......ooooo.......', '.....ohhfffoo.....', '.....offhfffo.....',
+    '....okkkkkkkko....', '..ooffffffkkkkoo..', '.ooooooooooooooo..',
+    '......okkkss......', '....olokkssooo....', '....otloksolto....',
+    '...otttlokltddo...', '..oltttdltlddddo..', '..ottodtgtdodtdo..',
+    '..otdobttgdodtdo..', '..oddotddtdodddo..', '...obbbggbbbbbbo..',
+    '...odtttdttdddo...', '...otdttgtdttdo...', '..olddttdtttddo...',
+    '..otddtdodttdddo..', '.obbbbdobobbbbbo..', '....okk...okko....',
+    '...ookko..okkko...'
+  ]);
+
   const player = {
     o: '#15101c', s: '#f0c49b', e: '#1b1424', h: '#5a3822',
     c: '#3d5875', d: '#253548', b: '#87542b', g: '#e0a94c', l: '#4c3224'

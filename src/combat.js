@@ -5,7 +5,7 @@ import { TILE, clamp, dist, rand, randInt } from './util.js?v=26';
 import {
   stampBlightCluster, raycastBeam, isWalkableTile, collidesWorld, findVinePath, freezeFloorArea, getNavigation, hasLineOfSight, isPointOnIce, isPointSolid, makeEnemy, moveWithCollision,
   nearestWalkablePoint, pickFleeHeading, spawnLootAt, spawnVaultLootAt, tileIndex, tilePoint, updateFloorClearance
-} from './world.js?v=26';
+} from './world.js?v=82';
 
 const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 // Keep oversized boss artwork compatible with the narrowest dungeon corridors.
@@ -70,7 +70,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
   function pushHeartOrDiamond(f, x, y) {
     if (f.depth >= 5 && Math.random() < 1 / 3) {
       f.pickups.push({ kind: 'diamond', val: 200, x, y, vx: rand(-60, 60), vy: rand(-60, 60), bob: rand(0, 6) });
-    } else {
+    } else if (!game.player.ultra) {
       f.pickups.push({ kind: 'heart', x, y, bob: 0 });
     }
   }
@@ -424,7 +424,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     game.shake = Math.max(game.shake, 7);
     particles(p.x, p.y, '#ff6a1a', 26, 140);
     floatText(p.x, p.y - 22, 'OVERHEAT BACKFIRE!', '#ff5924');
-    damagePlayer(1, 'Flame Sword Overheat', true, 'selfFire');
+    damagePlayer(1, 'flameOverheat', true, 'selfFire');
     if (game.mode === 'play') nova(58, (5 + (w.novaBonus || 0)) * multiplier, 3, false, 60);
   }
 
@@ -485,7 +485,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     particles(p.x, p.y, '#40f5ff', 32, 175);
     particles(p.x, p.y, '#ff47d7', 16, 130);
     floatText(p.x, p.y - 24, 'PLASMA BACKFIRE!', '#48f5ff');
-    damagePlayer(2, 'Stray Laser Backfire', true);
+    damagePlayer(2, 'laserBackfire', true);
     if (game.mode === 'play') nova(84, 14 * multiplier, 4, true);
   }
 
@@ -844,6 +844,8 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     }
     if (p.shoes === 'jordans' && itemLevel(p, 'jordans') >= 6) chance += 0.10;
     if (p.buff?.id === 'luck') chance += 0.12;
+    p.weaponUses ??= {};
+    p.weaponUses[w.id] = (p.weaponUses[w.id] || 0) + 1;
     p.atkCd = w.cooldown * speed;
     p.swingAnim = 0.16;
 
@@ -900,12 +902,12 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     });
   }
 
-  function dropMine(x, y) {
+  function dropMine(enemy) {
     if (!game.mines) return;
     if (game.mines.length >= 14) game.mines.shift();
-    game.mines.push({ x, y, r: 12, blastR: 44, armT: 0.75, life: 28, ownerName: 'Dynamiter Mine' });
+    game.mines.push({ x: enemy.x, y: enemy.y, r: 12, blastR: 44, armT: 0.75, life: 28, kind: 'mine', ownerName: enemy.name });
     SFX.mineDrop();
-    particles(x, y, '#ffd84d', 4, 45);
+    particles(enemy.x, enemy.y, '#ffd84d', 4, 45);
   }
 
   function detonateMine(index) {
@@ -920,7 +922,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     SFX.hexBlast();
     if (p.buff?.id !== 'phase' && dist(p.x, p.y, mine.x, mine.y) < mine.blastR &&
         hasLineOfSight(f, mine.x, mine.y, p.x, p.y)) {
-      damagePlayer(3, mine.ownerName, false, 'mine');
+      damagePlayer(3, mine, false, 'mine');
       if (game.mode !== 'play') return;
     }
     for (const e of [...f.enemies]) {
@@ -1115,12 +1117,12 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       }
     }
     const tx = Math.floor(p.x / TILE), ty = Math.floor(p.y / TILE);
-    const inside = isWalkableTile(f, tx, ty) && f.blightLookup?.has(ty * f.w + tx);
-    if (!inside || p.buff?.id === 'phase' || p.shoes === 'hazmat') { p.poisonGroundT = 0; return; }
+    const tile = isWalkableTile(f, tx, ty) && f.blightLookup?.get(ty * f.w + tx);
+    if (!tile || p.buff?.id === 'phase' || p.shoes === 'hazmat') { p.poisonGroundT = 0; return; }
     p.poisonGroundT = (p.poisonGroundT || 0) - dt;
     if (p.poisonGroundT <= 0) {
       p.poisonGroundT = 0.85;
-      if (damagePlayer(1, 'Gravelord Cursed Ground', false, 'blight')) {
+      if (damagePlayer(1, tile.permanent ? 'blight' : 'cursedGround', false, 'blight')) {
         floatText(p.x, p.y - 22, 'BLIGHT!', '#6be08e');
         particles(p.x, p.y, '#6be08e', 4, 45);
       }
@@ -1163,7 +1165,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
         pointToSegmentSq(p.x, p.y, e.x, originY, laser.endX, laser.endY) <= (9 + 6.2) ** 2 &&
         hasLineOfSight(f, e.x, originY, p.x, p.y)) {
       laser.hitCd = 0.35;
-      if (damagePlayer(2, 'Gravelord Venom Beam')) floatText(p.x, p.y - 22, 'VENOM BEAM!', '#b8ffd0');
+      if (damagePlayer(2, 'gravelordBeam')) floatText(p.x, p.y - 22, 'VENOM BEAM!', '#b8ffd0');
     }
     if (!laser.blightStamped && laser.t <= 0.25) {
       laser.blightStamped = true;
@@ -1217,7 +1219,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
           moveWithCollision(f, e, Math.cos(angle) * 8, Math.sin(angle) * 8, radius);
           game.slashes?.push({ x: e.x, y: e.y, angle, arc: 1.4, range: 26, color: '#8fd175', life: 0.12, maxLife: 0.12 });
           if (p.buff?.id !== 'phase' && dist(e.x, e.y, p.x, p.y) < 32 && hasLineOfSight(f, e.x, e.y, p.x, p.y)) {
-            damagePlayer(e.dmg, e.name);
+            damagePlayer(e.dmg, e);
           }
         }
         break;
@@ -1239,7 +1241,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
           followRoute = false;
           if (e.mineCd <= 0) {
             e.mineCd = rand(1.6, 2.3);
-            dropMine(e.x, e.y);
+            dropMine(e);
           }
         } else {
           e.roamT -= dt;
@@ -1252,7 +1254,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
           followRoute = false;
           if (e.mineCd <= 0 && d < TILE * 11) {
             e.mineCd = rand(2.5, 3.6);
-            dropMine(e.x, e.y);
+            dropMine(e);
           }
         }
         break;
@@ -1313,7 +1315,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
         if (visible && d < 145) speed = 0;
         if (visible && d < 195 && e.atkCd <= 0) {
           e.atkCd = 3.2;
-          game.hexes?.push({ x: p.x, y: p.y, r: 38, life: 0.95, maxLife: 0.95, dmg: e.dmg, ownerName: e.name });
+          game.hexes?.push({ x: p.x, y: p.y, r: 38, life: 0.95, maxLife: 0.95, dmg: e.dmg, ownerName: e.name, kind: 'hex' });
           e.state = 'invoking';
           e.stateT = 0.95;
         }
@@ -1379,7 +1381,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
         if ((e.stateT -= dt) <= 0) {
           e.stateT = e.isMini ? 1.6 : 1.35;
           if (game.puddles?.length >= 18) game.puddles.shift();
-          game.puddles?.push({ x: e.x, y: e.y + 4, r: e.isMini ? 7.5 : 11, life: e.isMini ? 4.5 : 5.5 });
+          game.puddles?.push({ ownerName: e.name, x: e.x, y: e.y + 4, r: e.isMini ? 7.5 : 11, life: e.isMini ? 4.5 : 5.5 });
         }
         if (visible && d < 145 && e.atkCd <= 0) {
           e.atkCd = e.isMini ? 2.1 : 1.55;
@@ -1403,7 +1405,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
             }
             if (e.atkCd <= 0) {
               e.atkCd = 1.25;
-              damagePlayer(e.dmg, e.name + ' Grapple');
+              damagePlayer(e.dmg, {kind: 'grapple', ownerName: e.name});
               if (game.mode !== 'play') return;
             }
           }
@@ -1472,7 +1474,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
             game.shake = Math.max(game.shake, 7);
             SFX.smash();
             particles(e.x, e.y, '#d4b483', 16, 120);
-            if (visible && d < 42) damagePlayer(e.dmg, 'Ogre Smash');
+            if (visible && d < 42) damagePlayer(e.dmg, {kind: 'smash', ownerName: e.name});
           }
         } else if (visible && d < 34 && e.atkCd <= 0) {
           e.state = 'smashWindup';
@@ -1563,7 +1565,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     if (e.ai === 'thief' && e.state === 'flee') return;
     if (p.buff?.id === 'phase' || dist(e.x, e.y, p.x, p.y) >= e.size * 0.45 + 7 ||
         !hasLineOfSight(f, e.x, e.y, p.x, p.y)) return;
-    if (!damagePlayer(e.dmg, e.name) || game.mode !== 'play') return;
+    if (!damagePlayer(e.dmg, e) || game.mode !== 'play') return;
 
     if (e.ai === 'thief' && e.state !== 'flee') {
       const stealable = [];
@@ -1724,10 +1726,11 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
         if (p.shoes === 'hazmat' && (shot.kind === 'acid' || shot.kind === 'venom')) {
           floatText(p.x, p.y - 16, 'HAZMAT BLOCK!', '#f5cc2e');
         } else {
-          const damaged = damagePlayer(shot.dmg, shot.ownerName);
+          const damaged = damagePlayer(shot.dmg, shot);
           if (damaged && shot.kind === 'venom' && !hasSlowImmunity(p)) p.slowTimer = Math.max(p.slowTimer, 1.8);
           if (damaged && shot.kind === 'acid' && p.poisonTimer <= 0) {
             p.poisonTimer = 4;
+            p.poisonOwner = shot.ownerName;
             floatText(p.x, p.y - 24, 'POISONED!', '#6eff54');
           }
           if (damaged && shot.kind === 'skull') {
@@ -1768,7 +1771,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       if(vent.phase==='burst'&&inside&&p.buff?.id!=='phase') {
         if(!vent.playerInside)vent.playerTick=0;
         vent.playerTick=(vent.playerTick||0)-dt;
-        if(vent.playerTick<=0){vent.playerTick=.6;damagePlayer(2,'Ember Vent');if(game.mode!=='play')return;}
+        if(vent.playerTick<=0){vent.playerTick=.6;damagePlayer(2,'emberVent');if(game.mode!=='play')return;}
         vent.playerInside=true;
       } else vent.playerInside=false;
       vent.enemyTicks ||= new WeakMap();
@@ -1797,7 +1800,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       particles(hex.x, hex.y, '#ffe169', 12, 120);
       SFX.hexBlast();
       if (p.buff?.id !== 'phase' && dist(p.x, p.y, hex.x, hex.y) < hex.r + 4 &&
-          hasLineOfSight(f, hex.x, hex.y, p.x, p.y)) damagePlayer(hex.dmg, hex.ownerName);
+          hasLineOfSight(f, hex.x, hex.y, p.x, p.y)) damagePlayer(hex.dmg, hex);
       if (game.mode !== 'play') return;
     }
   }

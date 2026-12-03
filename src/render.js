@@ -1,7 +1,7 @@
 import { CROWN_VAULT_FLOORS, isWearingLegendaryCrown, activeWeapon, HEADGEAR, SHOES, WEAPONS, MAX_ITEM_LEVEL, DUNGEON_PALETTES } from './content.js?v=26';
 import { SPRITES } from './sprites.js?v=26';
 import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=26';
-import { T, isWalkableTile, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=26';
+import { T, isWalkableTile, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=82';
 
 export function createRenderer(canvas) {
   if (typeof document === 'undefined' || typeof window === 'undefined' || !canvas?.getContext) {
@@ -346,8 +346,8 @@ export function createRenderer(canvas) {
 
   function resize() {
     const { clientWidth, clientHeight } = viewport;
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     if (!clientWidth || !clientHeight) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     if (width === clientWidth && height === clientHeight && pixelRatio === dpr) return;
 
     width = clientWidth;
@@ -375,7 +375,6 @@ export function createRenderer(canvas) {
     vg.addColorStop(1, 'rgba(2, 16, 6, 0.55)');
     vignetteCtx.fillStyle = vg;
     vignetteCtx.fillRect(0, 0, vw, vh);
-    zoom = clamp(Math.min(width, height) / 240, 1.35, 2.75);
   }
 
   function rect(color, x, y, w, h) {
@@ -587,6 +586,10 @@ export function createRenderer(canvas) {
       for (let x = pipe.x + 8; x < pipe.x + pipe.len; x += 28) rect('#b87d33', x, pipe.y - 1, 4, 6);
     }
     for (const torch of floor.torches) {
+      if (torch.brassLamp) {
+        drawSprite('item_lamp', torch.x, torch.y, 16);
+        continue;
+      }
       rect('#4a3525', torch.x - 1.5, torch.y, 3, 7);
       rect('#ff7b24', torch.x - 2.5, torch.y - 4 + Math.sin(time * 16 + torch.x) * 0.5, 5, 5);
       rect('#fff08a', torch.x - 1, torch.y - 3, 2, 3);
@@ -738,6 +741,7 @@ export function createRenderer(canvas) {
 
   function drawActors(game) {
     const { curFloor: floor, player: p, time } = game;
+    if (floor.shady) drawSprite('shady', floor.shady.x, floor.shady.y - 2, 18, 22);
     if (floor.barkeep) drawSprite('barkeep', floor.barkeep.x, floor.barkeep.y);
     if (floor.merchant) {
       rect('#3b101c', floor.merchant.x - 10, floor.merchant.y + 3, 20, 7);
@@ -1399,8 +1403,9 @@ export function createRenderer(canvas) {
     ctx.fillText(Math.max(0,Math.round(boss.hp*10)/10)+' / '+boss.maxHp,width/2,y+19);
   }
 
-  function draw(game) {
+  function draw(game, {fieldOfView = 100, compassArrows = true} = {}) {
     if (!width || !height) return;
+    zoom = clamp(Math.min(width, height) / 240, 1.35, 2.75) * 100 / fieldOfView;
     const f = game.curFloor;
     rect('#07050a', 0, 0, width, height);
     if (!f || !game.player) return;
@@ -1421,7 +1426,7 @@ export function createRenderer(canvas) {
     drawLighting(game, wx => x + (wx - camX) * zoom, wy => y + (wy - camY) * zoom);
     drawNightvisionEffect(game, x, y, camX, camY);
     if (game.mode === 'play') {
-      drawCompass(game);
+      if (compassArrows) drawCompass(game);
       drawGlitchEffect(game);
       drawGravelordBar(game);
     }

@@ -36,7 +36,6 @@ export function createAchievementUI(game) {
     const previous=Math.max(game.highScore||0,getHighScore());
     game.highScore=Math.max(previous,updateHighScore(score));game.finalScore=score;
     el('endScore').textContent=String(score);el('endBest').textContent=String(game.highScore);
-    el('endCoins').textContent='Coins: '+coins;
     el('endAchievements').textContent='Achievements: +'+points+' pts';
     el('newHighScore').classList.toggle('hidden',score<=previous);
     list('run-trophies',game.achievements?.unlockedList||[],true);
@@ -53,8 +52,9 @@ export function createAchievementUI(game) {
   el('trophy-close')?.addEventListener('click',close);
   if(typeof window!=='undefined')window.addEventListener('keydown',event=>{
     if(el('trophy-modal')?.classList.contains('hidden')!==false)return;
+    event.stopImmediatePropagation?.();
     if(['Escape','KeyP','Tab','Space','Enter'].includes(event.code)){
-      event.stopImmediatePropagation?.();event.preventDefault?.();
+      event.preventDefault?.();
       if(event.code==='Escape'||event.code==='Enter'||event.code==='Space')close();else el('trophy-close')?.focus?.();
     }
   },true);

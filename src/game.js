@@ -1,33 +1,47 @@
-import { createAchievementState, recordAchievementEvent, tickAchievementTimers, getRunAchievementPoints, getHighScore } from './achievements.js?v=26';
+import { createAchievementState, recordAchievementEvent, tickAchievementTimers, getHighScore } from './achievements.js?v=26';
 import { createAchievementUI } from './ui.js?v=26';
+import { bindHud } from './hud.js?v=82';
+import { bindSettings } from './settings.js?v=84';
+import { applyGraphicsFilter, keyLabel, loadPreferences, storePreferences } from './preferences.js?v=84';
+import { runFate } from './fate.js?v=82';
+import { bindLedger, favourite, formatTime, recordRun, runFields, saveName, suggestedName } from './ledger.js?v=82';
 import { SFX } from './audio.js?v=26';
-import { createCombat } from './combat.js?v=26';
+import { createCombat } from './combat.js?v=82';
 import {
   WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL, MAX_CROWN_JEWELS, MAX_BONUS_DEPTH, CROWN_VAULT_FLOORS, isWearingLegendaryCrown, CROWN_MESSAGES, TAVERN_NPC_LINES, hasCollectedSnail, consumeSnailForShrine,
-  rollPotionColors, rollScrollQuest, rollDungeonTheme, activeWeapon, dashCooldown, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
+  rollPotionColors, rollScrollQuest, rollDungeonTheme, activeWeapon, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
 } from './content.js?v=26';
-import { bindInputs } from './input.js?v=26';
-import { createRenderer } from './render.js?v=26';
+import { bindInputs } from './input.js?v=83';
+import { createRenderer } from './render.js?v=82';
 import { buildAllSprites } from './sprites.js?v=26';
 import { TILE, FINAL_DEPTH, clamp, dist, pick, rand, randInt } from './util.js?v=26';
 import {
   createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth, resolveWallStuck, isPointOnIce, updateFloorIce
-} from './world.js?v=26';
+} from './world.js?v=82';
 
 const hasDOM = typeof document !== 'undefined';
 const ui = Object.fromEntries([
+  'ledger', 'playerName', 'pauseSettings', 'pauseHighScore', 'pause-trophies', 'keyboardHint', 'nextName', 'endSettingsToggle', 'shady-confirm', 'shadyYes', 'shadyNo',
   'gameCanvas', 'hud', 'touchControls', 'titleOverlay', 'endOverlay',
-  'hpText', 'hpBarFill', 'floorBadge', 'floorTitle', 'floorSub',
-  'coinText', 'bestText', 'titleBestScore', 'weaponNameHud', 'weaponMeterWrap',
+  'hpText', 'fpsCounter',
+  'coinText', 'currentFloor', 'dungeonTime', 'titleBestScore', 'weaponSlot', 'weaponMeterWrap',
   'weaponMeterFill', 'weaponAmmoText', 'lampPill', 'headPill', 'shoePill', 'crownPill', 'jewelPill', 'sovereignBadge', 'buffBanner', 'buffName',
-  'buffFill', 'toastBanner', 'toastTitle', 'toastDesc', 'groundPrompt', 'btnInteract', 'btnAttack',
-  'btnMute', 'dashCooldownOverlay', 'endTitle', 'endSubtitle', 'endScore', 'endBest',
-  'endDepth', 'endKills', 'endNote', 'btnStartGame', 'btnPlayAgain', 'btn-pause', 'pause-overlay', 'btn-resume', 'pause-title', 'pause-hint', 'shrine-confirm', 'btn-shrine-accept', 'btn-shrine-cancel'
+  'buffFill', 'toastBanner', 'toastTitle', 'toastDesc', 'interactLabel', 'interactKey', 'btnInteract', 'btnAttack',
+  'btnMute', 'game-root', 'dashCooldownOverlay', 'endTitle', 'endSubtitle', 'endMode', 'endRank', 'endLoadout',
+  'endFloors', 'endDepth', 'endTime', 'endGold', 'endNote', 'btnStartGame', 'btnPlayAgain', 'btn-pause', 'pause-overlay', 'btn-resume', 'resumeIcon', 'pause-title', 'pause-hint', 'shrine-confirm', 'btn-shrine-accept', 'btn-shrine-cancel'
 ].map(id => [id, hasDOM ? document.getElementById(id) : null]));
 
+const preferences = loadPreferences();
+let playerName = suggestedName();
+const openLedger = hasDOM ? bindLedger(code => preferences.keys.interact.includes(code)) : null;
+let lastEntry;
+let activeSince = null;
+let elapsedMs = 0;
+let displayedSeconds = -1;
 const game = {
-  achievements: createAchievementState(), mode: 'title', paused: false, setPaused, togglePause, tavernSpeechIdx: 0, time: 0, hitStop: 0, shake: 0,
-  maxDepth: 0, escapeMode: false, coins: 0, kills: 0, highScore: getHighScore(),
+  achievements: createAchievementState(),
+  mode: 'title', paused: false, setPaused, togglePause, tavernSpeechIdx: 0, time: 0, hitStop: 0, shake: 0,
+  maxDepth: 0, closestToHome: null, returnFloors: new Set(), escapeMode: false, coins: 0, kills: 0, highScore: getHighScore(),
   toastTimer: 0, horrorFlicker: 0, nextInteraction: 0,
   floors: [], curFloor: null, player: null,
   camX: 0, camY: 0,
@@ -40,6 +54,14 @@ const game = {
   puddles: [], hexes: [], iceBursts: [], vines: [], explosions: [], mines: [], spawners: [], horrorEyes: []
 };
 
+const { refreshHud: renderHud, updateMeters } = bindHud(game, ui);
+function refreshHud() {
+  if (game.achievements.lastCoins !== game.coins) {
+    game.achievements.lastCoins = game.coins;
+    recordAchievementEvent(game, 'coinsChange');
+  }
+  renderHud();
+}
 const achievementUI = createAchievementUI(game);
 game.onAchievementUnlock = () => achievementUI.notify();
 
@@ -47,27 +69,82 @@ const combat = createCombat(game, {
   particles: spawnParticles, floatText, toast, refreshHud, syncMaxHp, gameOver: killer => finishRun(false, killer)
 });
 const input = bindInputs({
+  bindings: () => preferences.keys,
   playing: () => game.mode === 'play' && !game.paused,
   paused: () => game.mode === 'play' && game.paused, togglePause, resume: () => setPaused(false),
-  confirming: () => Boolean(game.pendingShrine), cancelConfirmation: cancelShrineConfirmation,
+  confirming: () => Boolean(game.pendingShrine || game.shadyOffer), cancelConfirmation: () => game.shadyOffer ? answerShady(false) : setPaused(false),
   attack: combat.attack, dash: () => combat.dash(input.movement()), interact, swap: swapWeapon,
   enableSound: () => SFX.init()
 });
 const renderer = hasDOM ? createRenderer(ui.gameCanvas) : null;
 
+function placeAudioButton() {
+  const host = game.paused && !game.shadyOffer ? ui['pause-overlay'] : ui['game-root'];
+  if (ui.btnMute.parentElement !== host) host.append(ui.btnMute);
+}
+
+let fpsSampleStart = null;
+let fpsFrameCount = 0;
+
+function resetFpsCounter() {
+  fpsSampleStart = null;
+  fpsFrameCount = 0;
+  ui.fpsCounter.hidden = true;
+}
+
+function updateFpsCounter(timestamp) {
+  if (fpsSampleStart === null) {
+    fpsSampleStart = timestamp;
+    return;
+  }
+  fpsFrameCount++;
+  const elapsed = timestamp - fpsSampleStart;
+  if (elapsed < 500) return;
+  ui.fpsCounter.textContent = Math.round(fpsFrameCount * 1000 / elapsed) + ' FPS';
+  ui.fpsCounter.hidden = false;
+  fpsSampleStart = timestamp;
+  fpsFrameCount = 0;
+}
+
 function syncPauseUi() {
+  resetFpsCounter();
   const active = game.mode === 'play';
-  const confirming = active && game.paused && Boolean(game.pendingShrine);
-  if (ui['pause-title']) ui['pause-title'].textContent = confirming ? 'GRAVELORD ASYLUM' : 'PAUSED';
-  ui['pause-hint']?.classList.toggle('hidden', confirming);
-  ui['btn-resume']?.classList.toggle('hidden', confirming);
-  ui['shrine-confirm']?.classList.toggle('hidden', !confirming);
+  const shrine = active && game.paused && Boolean(game.pendingShrine);
+  const shady = active && game.paused && game.shadyOffer;
+  if (ui['pause-title']) ui['pause-title'].textContent = shrine ? 'GRAVELORD ASYLUM' : 'PAUSED';
+  ui.pauseSettings?.classList.toggle('hidden', shrine);
+  ui.pauseHighScore?.classList.toggle('hidden', shrine);
+  ui['pause-trophies']?.classList.toggle('hidden', shrine);
+  ui['pause-hint']?.classList.toggle('hidden', shrine);
+  ui['btn-resume']?.classList.toggle('hidden', shrine);
+  ui.resumeIcon?.classList.toggle('hidden', shrine);
+  ui['shrine-confirm']?.classList.toggle('hidden', !shrine);
+  ui['shady-confirm']?.classList.toggle('hidden', !shady);
   ui['btn-pause']?.classList.toggle('hidden', !active);
   ui['btn-pause']?.setAttribute('aria-pressed', String(game.paused));
-  ui['pause-overlay']?.classList.toggle('hidden', !active || !game.paused);
+  ui['pause-overlay']?.classList.toggle('hidden', !active || !game.paused || shady || ui.ledger.open);
+  placeAudioButton();
   if (ui.touchControls) ui.touchControls.inert = game.paused;
   if (ui.hud) ui.hud.inert = game.paused;
   ui.gameCanvas?.parentElement?.classList.toggle('game-paused', game.paused);
+}
+
+function refreshDungeonTime() {
+  const runningMs = activeSince === null ? 0 : performance.now() - activeSince;
+  const seconds = Math.floor((elapsedMs + runningMs) / 1000);
+  if (seconds === displayedSeconds) return;
+  displayedSeconds = seconds;
+  ui.dungeonTime.textContent = formatTime(seconds * 1000);
+}
+
+function updateDungeonClock() {
+  const running = game.mode === 'play' && !game.paused && game.curFloor?.depth > 0;
+  if (running && activeSince === null) activeSince = performance.now();
+  if (!running && activeSince !== null) {
+    elapsedMs += performance.now() - activeSince;
+    activeSince = null;
+  }
+  refreshDungeonTime();
 }
 
 function setPaused(next) {
@@ -75,15 +152,37 @@ function setPaused(next) {
   const paused = Boolean(next);
   if (!paused && hasDOM && document.hidden) return;
   if (paused === game.paused) return;
-  if (paused && !game.pendingShrine) recordAchievementEvent(game, 'pause');
+  if (paused && !game.pendingShrine && !game.shadyOffer && !ui.ledger?.open) recordAchievementEvent(game, 'pause');
   game.paused = paused;
-  if (!paused) game.pendingShrine = null;
+  updateDungeonClock();
+  if (!paused) {
+    game.pendingShrine = null;
+    game.shadyOffer = false;
+  }
   input.reset();
   accumulator = 0;
   previousTime = typeof performance !== 'undefined' ? performance.now() : 0;
   syncPauseUi();
-  if (paused) (game.pendingShrine ? ui['btn-shrine-accept'] : ui['btn-resume'])?.focus({ preventScroll: true });
+  if (ui.ledger?.open) return;
+  if (paused) (game.shadyOffer ? ui.shadyNo : game.pendingShrine ? ui['btn-shrine-accept'] : ui['btn-resume'])?.focus({ preventScroll: true });
   else if (hasDOM) document.activeElement?.blur();
+}
+
+function showRunHighScore() {
+  const fromPause = game.paused;
+  openLedger(game.player.ultra ? 'ultra' : 'normal');
+  if (fromPause) syncPauseUi();
+  else setPaused(true);
+
+  ui.ledger.addEventListener('close', () => {
+    if (game.mode !== 'play') return;
+    if (fromPause || document.hidden || !document.hasFocus()) {
+      syncPauseUi();
+      if (fromPause) ui.pauseHighScore.focus({preventScroll:true});
+    } else {
+      setPaused(false);
+    }
+  }, {once:true});
 }
 
 function togglePause() {
@@ -114,12 +213,12 @@ const BASE_HP = 12;
 const BASE_SPEED = 108;
 const PLAYER_RADIUS = 6.2;
 const TREASURE_BOUNTY = 5000;
-const EQUIPMENT_KINDS = new Set(['weapon', 'gear', 'shoes', 'lamp', 'crown', 'scroll', 'reliquary']);
 
 function createPlayer() {
   return {
     x: 0, y: 0, vx: 0, vy: 0, fx: 1, fy: 0,
-    hp: BASE_HP, maxHp: BASE_HP,
+    hp: preferences.ultra ? 1 : BASE_HP, maxHp: preferences.ultra ? 1 : BASE_HP, ultra: preferences.ultra,
+    weaponUses: {}, hatWear: {}, shoeWear: {},
     weapons: ['sword', null], activeSlot: 0,
     itemLevels: { sword: 1 },
     atkCd: 0, dashCd: 0, dashTime: 0, dashVx: 0, dashVy: 0,
@@ -146,7 +245,7 @@ function syncMaxHp(p) {
     bonus += sl >= 5 ? 3 : sl >= 3 ? 2 : 1;
   }
   bonus += Math.min(MAX_CROWN_JEWELS,p.crownJewels||0);
-  p.maxHp = BASE_HP + bonus;
+  p.maxHp = p.ultra ? 1 : BASE_HP + bonus;
   if (p.maxHp > prevMax) p.hp += (p.maxHp - prevMax);
   p.hp = Math.min(p.maxHp, p.hp);
 }
@@ -170,11 +269,25 @@ function floatText(x, y, text, color) {
   game.floatingTexts.push({ x, y, text, color, life: 0.85, maxLife: 0.85 });
 }
 
-function toast(title, desc) {
+let locationEntrance;
+
+function toast(title, desc, kind = 'message') {
+  locationEntrance?.cancel();
+  locationEntrance = undefined;
+  ui.toastBanner.classList.toggle('location', kind === 'location');
   ui.toastTitle.textContent = title;
   ui.toastDesc.textContent = desc;
   ui.toastBanner.classList.add('show');
-  game.toastTimer = 3.2;
+  game.toastTimer = kind === 'location' ? 5 : 3.2;
+}
+
+function announceLocation(title, desc) {
+  toast(title, desc, 'location');
+  // Replay the entrance even when a player takes two stairways in quick succession.
+  const heading = ui.toastTitle;
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    locationEntrance = heading.animate?.([{opacity: 0}, {opacity: 1}], {duration: 900, easing: 'ease-out'});
+  }
 }
 
 function positionPlayer(position) {
@@ -185,7 +298,7 @@ function positionPlayer(position) {
   game.player.vy = 0;
 }
 
-function enterFloor(depth, ascending) {
+function enterFloor(depth, ascending, { openingVault = false } = {}) {
   if(depth<0||depth>MAX_BONUS_DEPTH)return;
   if(game.curFloor?.vaultMines)game.curFloor.vaultMines=game.mines;
   const from = game.curFloor?.depth;
@@ -196,7 +309,12 @@ function enterFloor(depth, ascending) {
   p.poisonGroundT = 0;
   game.maxDepth = Math.max(game.maxDepth, depth);
   game.floors[depth] ??= depth === 0 ? createTavernFloor() : generateDungeonFloor(depth, p, game.scrollQuest?.targetFloor, game.snailFound ? null : game.snailFloor, game.gravelordRun ? game.gravelordFloor : null);
+  if (game.escapeMode && depth < game.curFloor.depth) {
+    game.returnFloors.add(depth);
+    game.closestToHome = Math.min(game.closestToHome, depth);
+  }
   const f = game.curFloor = game.floors[depth];
+  updateDungeonClock();
   for (const group of ['projectiles', 'puddles', 'hexes', 'iceBursts', 'vines', 'explosions', 'slashes', 'beams', 'spawners', 'particles', 'floatingTexts', 'horrorEyes']) {
     game[group].length = 0;
   }
@@ -225,21 +343,30 @@ function enterFloor(depth, ascending) {
       const healed = Math.min(4, p.maxHp - p.hp);
       p.hp += healed;
       if (healed > 0) floatText(p.x, p.y - 14, '+' + healed + ' HP', '#59ff88');
-      toast('THE TAVERN', 'The barkeep pours a tonic. The Reliquary awaits in the depths.');
-    } else toast('THE TAVERN', 'The barkeep offers healing. The trapdoor leads below.');
+      announceLocation('THE TAVERN', 'The barkeep pours a tonic. The Reliquary awaits in the depths.');
+    } else announceLocation('THE TAVERN', 'The barkeep offers healing. The trapdoor leads below.');
   } else if (CROWN_VAULT_FLOORS[depth]) {
-    toast('FLOOR -'+depth+': '+CROWN_VAULT_FLOORS[depth].name,depth===15?'Defeat the Sovereign Court. Claim the royal fortune.':'Clear the vault to open the royal descent.');
+    const floorName = 'FLOOR -' + depth + ': ' + CROWN_VAULT_FLOORS[depth].name;
+    if (openingVault) {
+      game.crownVaultUnlocked = true;
+      announceLocation('THE CROWN VAULTS OPEN!', floorName);
+    } else {
+      const objective = depth === MAX_BONUS_DEPTH
+        ? 'Defeat the Sovereign Court. Claim the royal fortune.'
+        : 'Clear the vault to open the royal descent.';
+      announceLocation(floorName, objective);
+    }
   } else if (game.escapeMode) {
     f.respawnTimer = 2.6;
-    toast('THE ASCENT · FLOOR -' + depth, 'Return to the Tavern. The dead follow.');
+    announceLocation('THE ASCENT · FLOOR -' + depth, 'Return to the Tavern. The dead follow.');
     SFX.horror();
   } else if (depth === FINAL_DEPTH) {
-    toast('THE ASTRAL VAULT', 'Claim the Reliquary, then climb back to the living.');
+    announceLocation('THE ASTRAL VAULT', 'Claim the Reliquary, then climb back to the living.');
     SFX.horror();
   } else if (f.stairsOpen) {
-    toast('FLOOR -' + depth, 'The stairs down are open.');
+    announceLocation('FLOOR -' + depth, 'The stairs down are open.');
   } else {
-    toast('FLOOR -' + depth, 'Clear ' + f.initialFoes + ' defenders to unlock the stairs down.');
+    announceLocation('FLOOR -' + depth, 'Clear ' + f.initialFoes + ' defenders to unlock the stairs down.');
   }
   refreshHud();
   updatePrompt();
@@ -248,6 +375,7 @@ function enterFloor(depth, ascending) {
 function finishRun(victory, killer) {
   if (game.mode !== 'play') return;
   game.mode = victory ? 'victory' : 'gameover';
+  updateDungeonClock();
   game.paused = false;
   game.pendingShrine = null;
   syncPauseUi();
@@ -262,6 +390,23 @@ function finishRun(victory, killer) {
   if (victory) game.coins += TREASURE_BOUNTY + vitality + crownBonus + scrollBonus;
   if (victory) recordAchievementEvent(game, 'victory');
   recordAchievementEvent(game, 'coinsChange');
+  const p = game.player;
+  lastEntry = {
+    id: globalThis.crypto?.randomUUID?.() || Date.now() + '-' + Math.random(),
+    name: playerName, mode: p.ultra ? 'ultra' : 'normal',
+    depth: game.maxDepth, floors: game.maxDepth + game.returnFloors.size,
+    closestToHome: game.closestToHome, elapsedMs: Math.floor(elapsedMs),
+    coins: game.coins, weapon: favourite(p.weaponUses, p.weapons[p.activeSlot]),
+    hat: favourite(p.hatWear, p.headgear), shoes: favourite(p.shoeWear, p.shoes),
+    victory,
+    fate: runFate(victory, killer, game.sovereignConquered)
+  };
+  const entry = lastEntry;
+  const stillViewing = () => lastEntry === entry && (game.mode === 'gameover' || game.mode === 'victory');
+  ui.endRank.textContent = '—';
+  recordRun(entry, stillViewing).then(rank => {
+    if (stillViewing() && rank !== null) ui.endRank.textContent = '#' + rank;
+  });
   if (victory) SFX.victory();
   else SFX.horror();
 
@@ -269,24 +414,36 @@ function finishRun(victory, killer) {
   ui.hud.classList.add('hidden');
   ui.touchControls.classList.add('hidden');
   ui.toastBanner.classList.remove('show');
-  ui.groundPrompt.style.display = 'none';
+  ui.btnInteract.hidden = true;
   ui.endTitle.textContent = victory ? 'THE DEBT IS PAID' : 'YOU PERISHED';
   ui.endTitle.style.color = victory ? '#c6ad74' : '#b85d55';
-  ui.endSubtitle.textContent = victory
-    ? 'You returned to the Tavern with the Clockwork Astral Reliquary!'
-    : 'Slain by ' + killer + ' on Floor ' + (game.curFloor.depth === 0 ? '0' : '-' + game.curFloor.depth);
+  const location = game.curFloor.depth ? 'Floor −' + game.curFloor.depth : 'Tavern';
+  const fields = runFields(entry, victory ? entry.fate : entry.fate + ' · ' + location);
+  ui.endMode.textContent = entry.mode === 'ultra' ? 'Ultra-nightmare' : 'Classic';
+  ui.endSubtitle.replaceChildren(fields.fate);
+  ui.endLoadout.replaceChildren(fields.gear);
+  ui.endFloors.replaceChildren(fields.progress);
+  ui.endDepth.replaceChildren(fields.depth);
+  ui.endTime.replaceChildren(fields.duration);
+  ui.endGold.replaceChildren(fields.gold);
+  ui.endNote.hidden = !victory;
   achievementUI.showEnd();
-  ui.endBest.textContent = game.highScore;
-  ui.endDepth.textContent = game.maxDepth ? 'FLOOR -' + game.maxDepth : 'TAVERN';
-  ui.endKills.textContent = game.kills;
   ui.endNote.textContent = victory
     ? 'Reliquary bounty +' + TREASURE_BOUNTY.toLocaleString('en') + ' coins • Vitality +' + vitality + ' coins' +
       (crownBonus ? ' • Crown bonus +' + crownBonus.toLocaleString('en') + ' coins' : '') +
       (scrollBonus ? ' • ' + game.scrollQuest.itemName + ' +' + scrollBonus.toLocaleString('en') + ' coins' : '')
-    : 'Coins carried home only in memory. Achievement points are added to your final score.';
+    : '';
   ui.sovereignBadge?.classList.toggle('hidden',!victory||!game.sovereignConquered);
+  ui.endSettingsToggle.disabled = true;
+  ui.btnPlayAgain.disabled = true;
   ui.endOverlay.classList.remove('hidden');
-  ui.btnPlayAgain.focus({ preventScroll: true });
+  ui.endTitle.focus({ preventScroll: true });
+  setTimeout(() => {
+    if (!stillViewing()) return;
+    ui.btnPlayAgain.disabled = false;
+    ui.endSettingsToggle.disabled = false;
+    ui.btnPlayAgain.focus({ preventScroll: true });
+  }, 1000);
 }
 
 function startNewRun() {
@@ -298,9 +455,12 @@ function startNewRun() {
     achievements: createAchievementState(),
     crownVaultUnlocked: false, sovereignConquered: false, crownGateToastAt: 0,
     gravelordRun: Math.random() < 0.25, gravelordFloor: randInt(2, 9), gravelordDefeated: false, gravelordAwakened: false, snailConsumed: false, pendingShrine: null,
-    mode: 'play', paused: false, tavernSpeechIdx: randInt(0, TAVERN_NPC_LINES.length - 1), time: 0, hitStop: 0, shake: 0, maxDepth: 0, escapeMode: false,
+    mode: 'play', paused: false, tavernSpeechIdx: randInt(0, TAVERN_NPC_LINES.length - 1), time: 0, hitStop: 0, shake: 0, maxDepth: 0, closestToHome: null, returnFloors: new Set(), escapeMode: false,
     coins: 0, kills: 0, crownTributeLevel: 0, potionColors: rollPotionColors(), scrollQuest: rollScrollQuest(), dungeonTheme: rollDungeonTheme(), snailFloor: randInt(1, FINAL_DEPTH), snailFound: false, floors: [], player: createPlayer()
   });
+  elapsedMs = 0;
+  activeSince = null;
+  game.shadyOffer = false;
   ui.titleOverlay.classList.add('hidden');
   ui.endOverlay.classList.add('hidden');
   ui.hud.classList.remove('hidden');
@@ -308,6 +468,36 @@ function startNewRun() {
   if (hasDOM) document.activeElement?.blur();
   syncPauseUi();
   enterFloor(0, false);
+}
+
+const SALVAGE_GOLD = 35;
+const CROWN_SALVAGE_GOLD = 150;
+const wearableSlots = {
+  gear: { items: HEADGEAR, pickupKey: 'gearId', playerKey: 'headgear' },
+  shoes: { items: SHOES, pickupKey: 'shoeId', playerKey: 'shoes' }
+};
+
+const INTERACTIVE_PICKUPS = new Set(['weapon', ...Object.keys(wearableSlots), 'lamp', 'crown', 'scroll', 'reliquary']);
+
+function pickupPrompt(pickup, player) {
+  function nextTier(name, level, verb = 'Upgrade to', gold = SALVAGE_GOLD) {
+    if (level < MAX_ITEM_LEVEL) return verb + ' ' + tierName(name, level + 1);
+    return 'Salvage ' + tierName(name, level) + ' +' + gold + 'g';
+  }
+
+  if (pickup.kind === 'reliquary') return 'Take the Clockwork Astral Reliquary';
+  if (pickup.kind === 'scroll') return 'Take ' + (pickup.name || game.scrollQuest?.itemName || 'Ancient Scroll');
+  if (pickup.kind === 'lamp') return nextTier('BRASS LAMP', player.lampLevel);
+  if (pickup.kind === 'crown') return nextTier('CROWN', player.crownLevel, 'Claim', CROWN_SALVAGE_GOLD);
+  if (pickup.kind === 'weapon') {
+    const { id, name } = WEAPONS[pickup.weaponId];
+    const level = itemLevel(player, id);
+    return player.weapons.includes(id) ? nextTier(name, level) : 'Equip ' + tierName(name, level);
+  }
+  const { items, pickupKey, playerKey } = wearableSlots[pickup.kind];
+  const { id, name } = items[pickup[pickupKey]];
+  const level = itemLevel(player, id);
+  return player[playerKey] === id ? nextTier(name, level) : 'Wear ' + tierName(name, level);
 }
 
 function findInteraction() {
@@ -323,46 +513,23 @@ function findInteraction() {
     }
   }
   const downLabel = f.stairsOpen
-    ? (f.depth === 0 ? 'Descend through the trapdoor' : 'Descend to Floor -' + (f.depth + 1))
+    ? 'Descend to −' + (f.depth + 1)
     : 'Locked. Defeat ' + f.initialFoes + ' defenders';
   consider('down', f.stairsDownPos, 26, downLabel);
-  if(f.crownStairs)consider('crownStairs',f.crownStairs,32,isWearingLegendaryCrown(p)?'Descend into the Crown Vaults':'Sealed by royal oath. Wear the Legendary Crown to descend.');
-  if(f.royalPortal?.active)consider('royalPortal',f.royalPortal,30,'Return to the Tavern through the Royal Portal');
-  consider('up', f.stairsUpPos, 26, f.depth === 1 ? 'Climb up to the Tavern' : 'Climb up to Floor -' + (f.depth - 1));
-  for (const pickup of f.pickups) {
-    if (!EQUIPMENT_KINDS.has(pickup.kind)) continue;
-    let label;
-    if (pickup.kind === 'weapon') {
-      const w = WEAPONS[pickup.weaponId];
-      const owned = p.weapons.includes(pickup.weaponId);
-      const lvl = itemLevel(p, pickup.weaponId);
-      if (owned) label = lvl < MAX_ITEM_LEVEL ? 'Upgrade to ' + tierName(w.name, lvl + 1) : 'Salvage ' + tierName(w.name, lvl) + ' +35g';
-      else label = 'Equip ' + tierName(w.name, lvl);
-    } else if (pickup.kind === 'gear') {
-      const g = HEADGEAR[pickup.gearId];
-      const owned = p.headgear === pickup.gearId;
-      const lvl = itemLevel(p, pickup.gearId);
-      if (owned) label = lvl < MAX_ITEM_LEVEL ? 'Upgrade to ' + tierName(g.name, lvl + 1) : 'Salvage ' + tierName(g.name, lvl) + ' +35g';
-      else label = 'Wear ' + tierName(g.name, lvl);
-    } else if (pickup.kind === 'shoes') {
-      const s = SHOES[pickup.shoeId];
-      const owned = p.shoes === pickup.shoeId;
-      const lvl = itemLevel(p, pickup.shoeId);
-      if (owned) label = lvl < MAX_ITEM_LEVEL ? 'Upgrade to ' + tierName(s.name, lvl + 1) : 'Salvage ' + tierName(s.name, lvl) + ' +35g';
-      else label = 'Wear ' + tierName(s.name, lvl);
-    } else if (pickup.kind === 'lamp') {
-      label = p.lampLevel < MAX_ITEM_LEVEL ? 'Upgrade to ' + tierName('BRASS LAMP', p.lampLevel + 1) : 'Salvage ' + tierName('BRASS LAMP', p.lampLevel) + ' +35g';
-    } else if (pickup.kind === 'crown') {
-      label = p.crownLevel < MAX_ITEM_LEVEL
-        ? 'Claim ' + tierName('CROWN', p.crownLevel + 1)
-        : 'Salvage ' + tierName('CROWN', MAX_ITEM_LEVEL) + ' +150g';
-    } else if (pickup.kind === 'scroll') {
-      label = 'Take ' + (pickup.name || game.scrollQuest?.itemName || 'Ancient Scroll');
-    } else if (pickup.kind === 'reliquary') {
-      label = 'Take the Clockwork Astral Reliquary';
-    }
-    consider('pickup', pickup, 30, label);
+  if (f.crownStairs) {
+    const label = isWearingLegendaryCrown(p)
+      ? 'Enter Crown Vaults'
+      : 'Sealed by royal oath. Wear the Legendary Crown to descend.';
+    consider('crownStairs', f.crownStairs, 32, label);
   }
+  if (f.royalPortal?.active) consider('royalPortal', f.royalPortal, 30, 'Return to Tavern');
+  consider('up', f.stairsUpPos, 26, f.depth === 1 ? 'Return to Tavern' : 'Ascend to −' + (f.depth - 1));
+  for (const pickup of f.pickups) {
+    if (!INTERACTIVE_PICKUPS.has(pickup.kind)) continue;
+    consider('pickup', pickup, 30);
+  }
+  consider('whiteboard', f.whiteboard, 29, 'High scores');
+  if (game.maxDepth === 0 && !p.ultra) consider('shady', f.shady, 32, 'Speak with Shady Fella in a Trench Coat');
   consider('barkeep', f.barkeep, 38, 'Talk to the barkeep');
   if (f.merchant) {
     const mLabel = f.merchant.sold
@@ -380,21 +547,19 @@ function findInteraction() {
     consider('scholar', f.scholar, 38, sLabel);
   }
   if (f.gravelordShrine?.state === 'idle' && hasCollectedSnail(game)) {
-    consider('gravelordShrine', f.gravelordShrine, 56, 'Gravelord Asylum — Snail wants to go in. Let him?');
+    consider('gravelordShrine', f.gravelordShrine, 56, 'Visit Gravelord Asylum');
   }
   for (const cat of f.cats) {
     if (cat.petCd <= 0) consider('cat', cat, 26, 'Pet ' + cat.name);
   }
+  if (best?.type === 'pickup') best.label = pickupPrompt(best.ref, p);
   return best;
 }
 
 function updatePrompt() {
   const label = findInteraction()?.label || '';
-  if (ui.groundPrompt.textContent === label && ui.groundPrompt.style.display === (label ? 'block' : 'none')) return;
-  ui.groundPrompt.textContent = label;
-  ui.groundPrompt.style.display = label ? 'block' : 'none';
-  ui.btnInteract.style.display = label ? 'grid' : 'none';
-  ui.btnInteract.setAttribute('aria-label', label || 'Interact');
+  if (ui.interactLabel.textContent !== label) ui.interactLabel.textContent = label;
+  if (ui.btnInteract.hidden !== !label) ui.btnInteract.hidden = !label;
 }
 
 function petCat(cat) {
@@ -407,11 +572,12 @@ function petCat(cat) {
   if (p.hp < p.maxHp) {
     p.hp = Math.min(p.maxHp, p.hp + 1);
     floatText(cat.x, cat.y - 14, cat.name + ' purrs! +1 HP', '#ff9ec2');
-  } else {
+  } else if (!cat.gaveGold) {
+    cat.gaveGold = true;
     const luck = randInt(5, 15);
     game.coins += luck;
     floatText(cat.x, cat.y - 14, cat.name + ' purrs! +' + luck + 'g', '#ffd859');
-  }
+  } else floatText(cat.x, cat.y - 14, cat.name + ' purrs!', '#ff9ec2');
   refreshHud();
 }
 
@@ -428,14 +594,19 @@ function swapWeapon() {
   refreshHud();
 }
 
+function salvagePickup(name, description, gold = SALVAGE_GOLD) {
+  const { x, y } = game.player;
+  game.coins += gold;
+  SFX.coin();
+  floatText(x, y - 16, 'LEGENDARY +' + gold + 'g', '#ffd452');
+  toast(name, 'Already Legendary! Salvaged ' + description + ' for +' + gold + ' gold.');
+}
+
 function upgradeOwnedItem(p, id, def, f, index) {
   const cur = itemLevel(p, id);
   f.pickups.splice(index, 1);
   if (cur >= MAX_ITEM_LEVEL) {
-    game.coins += 35;
-    SFX.coin();
-    floatText(p.x, p.y - 16, 'LEGENDARY +35g', '#ffd452');
-    toast(tierName(def.name, cur), 'Already Legendary! Salvaged duplicate for +35 gold.');
+    salvagePickup(tierName(def.name, cur), 'duplicate');
     return;
   }
   const next = cur + 1;
@@ -454,6 +625,7 @@ function upgradeOwnedItem(p, id, def, f, index) {
 function usePickup(pickup) {
   const f = game.curFloor, p = game.player;
   const index = f.pickups.indexOf(pickup);
+  if (index < 0) return;
   if (pickup.kind === 'weapon') {
     const w = WEAPONS[pickup.weaponId];
     if (p.weapons.includes(pickup.weaponId)) {
@@ -480,47 +652,29 @@ function usePickup(pickup) {
       const lvl = itemLevel(p, w.id);
       toast('EQUIPPED: ' + tierName(w.name, lvl), w.desc);
     }
-  } else if (pickup.kind === 'gear') {
-    const gear = HEADGEAR[pickup.gearId];
-    if (p.headgear === gear.id) {
-      upgradeOwnedItem(p, gear.id, gear, f, index);
+  } else if (wearableSlots[pickup.kind]) {
+    const { items, pickupKey, playerKey } = wearableSlots[pickup.kind];
+    const item = items[pickup[pickupKey]];
+    const previous = p[playerKey];
+    if (previous === item.id) {
+      upgradeOwnedItem(p, item.id, item, f, index);
     } else {
-      const prev = p.headgear;
-      p.headgear = gear.id;
-      recordAchievementEvent(game, 'equip', {kind:'gear'});
+      p[playerKey] = item.id;
+      recordAchievementEvent(game, 'equip', {kind: pickup.kind});
       syncMaxHp(p);
-      if (prev) pickup.gearId = prev;
-      else f.pickups.splice(index, 1);
-      SFX.pickup();
-      const lvl = itemLevel(p, gear.id);
-      toast('WORE: ' + tierName(gear.name, lvl), gear.desc);
-    }
-  } else if (pickup.kind === 'shoes') {
-    const shoe = SHOES[pickup.shoeId];
-    if (p.shoes === shoe.id) {
-      upgradeOwnedItem(p, shoe.id, shoe, f, index);
-    } else {
-      const prev = p.shoes;
-      p.shoes = shoe.id;
-      recordAchievementEvent(game, 'equip', {kind:'shoes'});
-      syncMaxHp(p);
-      if (shoe.id === 'hazmat') {
+      if (item.id === 'hazmat') {
         p.poisonTimer = 0;
         p.freezeTimer = 0;
       }
-      if (prev) pickup.shoeId = prev;
+      if (previous) pickup[pickupKey] = previous;
       else f.pickups.splice(index, 1);
       SFX.pickup();
-      const lvl = itemLevel(p, shoe.id);
-      toast('WORE: ' + tierName(shoe.name, lvl), shoe.desc);
+      toast('WORE: ' + tierName(item.name, itemLevel(p, item.id)), item.desc);
     }
   } else if (pickup.kind === 'lamp') {
     f.pickups.splice(index, 1);
     if (p.lampLevel >= MAX_ITEM_LEVEL) {
-      game.coins += 35;
-      SFX.coin();
-      floatText(p.x, p.y - 16, 'LEGENDARY +35g', '#ffd452');
-      toast('LEGENDARY BRASS LAMP', 'Already Legendary! Salvaged spare lamp for +35 gold.');
+      salvagePickup('LEGENDARY BRASS LAMP', 'spare lamp');
     } else {
       p.lampLevel++;
       recordAchievementEvent(game, 'upgrade', {id:'lamp'});
@@ -534,10 +688,7 @@ function usePickup(pickup) {
   } else if (pickup.kind === 'crown') {
     f.pickups.splice(index, 1);
     if (p.crownLevel >= MAX_ITEM_LEVEL) {
-      game.coins += 150;
-      SFX.coin();
-      floatText(p.x, p.y - 16, 'LEGENDARY +150g', '#ffd452');
-      toast('LEGENDARY CROWN', 'Already Legendary! Salvaged spare boss crown for +150 gold.');
+      salvagePickup('LEGENDARY CROWN', 'spare boss crown', CROWN_SALVAGE_GOLD);
     } else {
       p.crownLevel++;
       recordAchievementEvent(game, 'upgrade', {id:'crown'});
@@ -563,6 +714,7 @@ function usePickup(pickup) {
   } else if (pickup.kind === 'reliquary') {
     f.pickups.splice(index, 1);
     game.escapeMode = true;
+    game.closestToHome = f.depth;
     game.shake = 10;
     f.respawnTimer = 2.6;
     SFX.unlock();
@@ -594,8 +746,8 @@ function interact() {
       if(game.time>=game.crownGateToastAt){game.crownGateToastAt=game.time+1.6;toast('SEALED BY ROYAL OATH','Sealed by royal oath. Wear the Legendary Crown to descend.');floatText(p.x,p.y-20,'LEGENDARY CROWN REQUIRED','#ffe38a');}
       return;
     }
-    const first=!game.crownVaultUnlocked;game.crownVaultUnlocked=true;SFX.royalChord();enterFloor(11,false);
-    if(first)toast('THE CROWN VAULTS OPEN!','FLOOR -11: '+CROWN_VAULT_FLOORS[11].name);
+    SFX.royalChord();
+    enterFloor(11, false, { openingVault: !game.crownVaultUnlocked });
   } else if (interaction.type === 'royalPortal') {
     game.sovereignConquered=true;SFX.royalChord();enterFloor(0,false);
   } else if (interaction.type === 'up') {
@@ -604,6 +756,13 @@ function interact() {
   } else if (interaction.type === 'gravelordShrine') {
     if (!hasCollectedSnail(game) || interaction.ref.state !== 'idle') return;
     game.pendingShrine = interaction.ref;
+    setPaused(true);
+  } else if (interaction.type === 'whiteboard') {
+    showRunHighScore();
+  } else if (interaction.type === 'shady') {
+    SFX.pickup();
+    toast('SHADY FELLA IN A TRENCH COAT', 'Do you want to have a really bad time out there?');
+    game.shadyOffer = true;
     setPaused(true);
   } else if (interaction.type === 'barkeep') {
     SFX.pickup();
@@ -737,7 +896,7 @@ function updatePlayer(dt) {
     if (Math.random() < 0.1) spawnParticles(p.x, p.y - 2, '#6eff54', 1, 22);
     if (p.poisonTimer === 0 && p.shoes !== 'hazmat') {
       floatText(p.x, p.y - 22, 'POISON -1', '#6eff54');
-      combat.damagePlayer(1, 'Toxic Sludge Poison', true);
+      combat.damagePlayer(1, {kind: 'poison', ownerName: p.poisonOwner}, true);
       if (game.mode !== 'play') return;
     }
   }
@@ -958,7 +1117,7 @@ function updatePickups(dt) {
         else {
           p.crownJewels=(p.crownJewels||0)+1;recordAchievementEvent(game,'crownJewel');syncMaxHp(p);SFX.royalChord();
           spawnParticles(p.x,p.y,'#ff85a2',10,95);spawnParticles(p.x,p.y,'#ffe38a',8,80);
-          floatText(p.x,p.y-20,'CROWN JEWEL! +1 MAX HP, +1 ATK ('+p.crownJewels+'/10)','#ff85a2');
+          floatText(p.x,p.y-20,(p.ultra ? 'CROWN JEWEL! +1 ATK (' : 'CROWN JEWEL! +1 MAX HP, +1 ATK (')+p.crownJewels+'/10)','#ff85a2');
         }
         refreshHud();
       }
@@ -1033,99 +1192,13 @@ function updateEffects(dt) {
   game.horrorEyes = game.horrorEyes.filter(eye => dist(p.x, p.y, eye.x, eye.y) >= 58);
 }
 
-const MAX_SKULL_SVG = '<svg class="skull-flame-svg" viewBox="0 0 32 32" aria-hidden="true">' +
-  '<path fill="#ff4d1a" d="M16 1c3 5 9 7 9 14 0 5-4 9-9 9s-9-4-9-9c0-5 4-8 6-11 0 3 2 4 3 4 0-3 0-5 0-7z"/>' +
-  '<path fill="#ffbe2e" d="M16 5c2 4 6 6 6 11 0 4-3 7-6 7s-6-3-6-7c0-4 3-6 4-8 0 2 1 3 2 3 0-2 0-4 0-6z"/>' +
-  '<path fill="#fff4d6" d="M10 15c0-3.5 2.7-6 6-6s6 2.5 6 6c0 2.3-1.2 4-2.5 4.8V23h-7v-3.2C11.2 19 10 17.3 10 15z"/>' +
-  '<rect fill="#14090d" x="12" y="14" width="2.8" height="2.8" rx="0.6"/>' +
-  '<rect fill="#14090d" x="17.2" y="14" width="2.8" height="2.8" rx="0.6"/>' +
-  '<rect fill="#14090d" x="15.2" y="17.5" width="1.6" height="1.8"/>' +
-  '<rect fill="#14090d" x="13.5" y="21" width="1.2" height="2"/><rect fill="#14090d" x="15.4" y="21" width="1.2" height="2"/><rect fill="#14090d" x="17.3" y="21" width="1.2" height="2"/>' +
-  '</svg><span class="auto-tag">AUTO</span>';
-
-function refreshHud() {
-  const f = game.curFloor, p = game.player;
-  ui.hpText.textContent = Math.ceil(p.hp) + '/' + p.maxHp;
-  ui.hpBarFill.style.width = (p.hp / p.maxHp * 100) + '%';
-  if (game.achievements && game.achievements.lastCoins !== game.coins) {
-    game.achievements.lastCoins = game.coins; recordAchievementEvent(game, 'coinsChange');
-  }
-  ui.coinText.textContent = game.coins;
-  ui.bestText.textContent = Math.max(game.highScore, game.coins + getRunAchievementPoints(game));
-
-  ui.floorBadge.classList.toggle('escape-pulse', game.escapeMode);
-  ui.floorTitle.textContent = f.depth === 0 ? 'TAVERN (0)' : (game.escapeMode ? 'ESCAPE -' : 'FLOOR -') + f.depth;
-  if (CROWN_VAULT_FLOORS[f.depth]) ui.floorSub.textContent=CROWN_VAULT_FLOORS[f.depth].name;
-  else if (game.escapeMode) ui.floorSub.textContent = 'RETURN TO THE TAVERN';
-  else if (f.depth === 0) ui.floorSub.textContent = 'SANCTUARY';
-  else if (f.depth === FINAL_DEPTH) ui.floorSub.textContent = 'CLAIM THE RELIQUARY';
-  else ui.floorSub.textContent = f.stairsOpen ? 'STAIRS UNSEALED' : 'WARDENS LEFT · ' + f.initialFoes;
-
-  const w = activeWeapon(p);
-  ui.weaponNameHud.textContent = tierName(w.name, w.level);
-  ui.weaponNameHud.style.color = tierColor(w.level);
-  const isMaxWeapon = w.level >= MAX_ITEM_LEVEL;
-  ui.weaponNameHud.parentElement?.classList.toggle('max-overdrive', isMaxWeapon);
-  if (ui.btnAttack) {
-    const wasMax = ui.btnAttack.classList.contains('max-overdrive');
-    if (isMaxWeapon !== wasMax) {
-      ui.btnAttack.classList.toggle('max-overdrive', isMaxWeapon);
-      if (isMaxWeapon) ui.btnAttack.innerHTML = MAX_SKULL_SVG;
-      else ui.btnAttack.textContent = 'STRIKE';
-    }
-  }
-
-  ui.lampPill.textContent = tierName('LAMP', p.lampLevel);
-  ui.lampPill.style.color = tierColor(p.lampLevel);
-
-  const hLvl = p.headgear ? itemLevel(p, p.headgear) : 1;
-  ui.headPill.textContent = p.headgear ? tierName(HEADGEAR[p.headgear].name.split(' ').at(-1), hLvl) : 'NO HAT';
-  ui.headPill.style.color = p.headgear ? tierColor(hLvl) : '';
-
-  const sLvl = p.shoes ? itemLevel(p, p.shoes) : 1;
-  ui.shoePill.textContent = p.shoes ? tierName(SHOES[p.shoes].short, sLvl) : 'NO SHOES';
-  ui.shoePill.style.color = p.shoes ? tierColor(sLvl) : '';
-  if (ui.crownPill) {
-    if (p.crownLevel > 0) {
-      ui.crownPill.style.display = '';
-      ui.crownPill.textContent = tierName('CROWN', p.crownLevel);
-      ui.crownPill.style.color = tierColor(p.crownLevel) || '#ffd84d';
-    } else {
-      ui.crownPill.style.display = 'none';
-    }
-  }
-  if(ui.jewelPill) {
-    ui.jewelPill.style.display=p.crownJewels>0?'':'none';ui.jewelPill.textContent='♦ '+(p.crownJewels||0)+'/10';
-    const label='Crown Jewels: +'+(p.crownJewels||0)+' Max HP, +'+(p.crownJewels||0)+' Attack';
-    ui.jewelPill.title=label;ui.jewelPill.setAttribute('aria-label',label);
-  }
-  ui.buffBanner.style.display = p.buff ? 'flex' : 'none';
-  if (p.buff) ui.buffName.textContent = p.buff.name;
-  updateMeters();
-}
-
-function updateMeters() {
-  const p = game.player, w = activeWeapon(p);
-  const cool = clamp(p.dashCd / dashCooldown(p), 0, 1);
-  ui.dashCooldownOverlay.style.transform = 'scaleY(' + cool + ')';
-  const flame = w.id === 'flame', laser = w.id === 'laser';
-  ui.weaponMeterWrap.style.display = flame || laser ? 'block' : 'none';
-  ui.weaponAmmoText.style.display = w.id === 'colt' ? 'inline' : 'none';
-  if (flame || laser) {
-    const meter = flame ? p.heat : p.instability;
-    ui.weaponMeterFill.style.width = meter + '%';
-    ui.weaponMeterFill.style.background = meter > 72 ? (flame ? '#ff293b' : '#ff3bff') : w.color;
-  } else if (w.id === 'colt') {
-    const ammo = p.reloadTimer > 0 ? 'RLD' : p.coltAmmo + '/' + w.maxAmmo;
-    if (ammo !== ui.weaponAmmoText.textContent) ui.weaponAmmoText.textContent = ammo;
-  }
-  if (p.buff) ui.buffFill.style.width = clamp(p.buff.timer / p.buff.dur * 100, 0, 100) + '%';
-}
-
 function update(dt) {
   if (game.paused) return;
   game.time += dt;
   if (game.mode !== 'play') return;
+  const { headgear, shoes, hatWear, shoeWear } = game.player;
+  if (headgear) hatWear[headgear] = (hatWear[headgear] || 0) + dt;
+  if (shoes) shoeWear[shoes] = (shoeWear[shoes] || 0) + dt;
   if (game.hitStop > 0) {
     tickAchievementTimers(game, dt);
     game.hitStop -= dt;
@@ -1162,8 +1235,9 @@ function update(dt) {
         hasLineOfSight(game.curFloor, p.x, p.y, puddle.x, puddle.y)) {
       if (p.poisonTimer <= 0) {
         p.poisonTimer = 4;
+        p.poisonOwner = puddle.ownerName;
         floatText(p.x, p.y - 24, 'POISONED!', '#6eff54');
-        combat.damagePlayer(1, 'Toxic Sludge Poison', true);
+        combat.damagePlayer(1, {kind: 'poison', ownerName: p.poisonOwner}, true);
         if (game.mode !== 'play') return;
       }
     }
@@ -1174,17 +1248,117 @@ function update(dt) {
   updateMeters();
 }
 
-ui.btnStartGame?.addEventListener('click', startNewRun);
-ui.btnPlayAgain?.addEventListener('click', startNewRun);
-ui.btnMute?.addEventListener('click', event => {
+function useName(field) {
+  playerName = field.value.trim().slice(0, 24) || playerName;
+  ui.playerName.value = playerName;
+  saveName(playerName);
+}
+
+function answerShady(accept) {
+  if (!game.shadyOffer || !game.paused) return;
+  setPaused(false);
+  if (accept) {
+    game.player.ultra = true;
+    syncMaxHp(game.player);
+    game.curFloor.pickups = game.curFloor.pickups.filter(item => item.kind !== 'heart');
+    refreshHud();
+  }
+  game.toastTimer = 0;
+  ui.toastBanner.classList.remove('show');
+  game.nextInteraction = game.time + 0.25;
+  updatePrompt();
+}
+
+if (hasDOM) {
+  ui.playerName.value ||= playerName;
+  ui.playerName.addEventListener('change', () => useName(ui.playerName));
+  ui.btnStartGame.addEventListener('click', () => { useName(ui.playerName); startNewRun(); });
+  const openSettings = bindSettings(preferences, () => playerName, changes => {
+    Object.assign(preferences, changes);
+    useName(ui.nextName);
+    storePreferences(preferences);
+    applyPreferences();
+    input.reset();
+  }, graphics => renderer.draw(game, graphics));
+  for (const [button, overlay] of [[ui.pauseSettings, ui['pause-overlay']], [ui.endSettingsToggle, ui.endOverlay]]) {
+    button.addEventListener('click', () => openSettings(button, overlay));
+  }
+  ui.pauseHighScore.addEventListener('click', showRunHighScore);
+  for (const button of [ui['btn-resume'], ui.pauseSettings, ui.pauseHighScore, ui['pause-trophies'], ui.btnPlayAgain, ui.endSettingsToggle,
+      ui['btn-shrine-accept'], ui['btn-shrine-cancel'], ui.shadyYes, ui.shadyNo]) {
+    button.addEventListener('pointermove', event => {
+      if (event.pointerType === 'mouse' && !button.disabled && document.activeElement !== button) {
+        button.focus({preventScroll:true});
+      }
+    });
+  }
+  for (const [overlay, ...buttons] of [
+    [ui['pause-overlay'], ui['btn-resume'], ui.pauseSettings, ui.pauseHighScore, ui['pause-trophies']],
+    [ui['shrine-confirm'], ui['btn-shrine-accept'], ui['btn-shrine-cancel']],
+    [ui.endOverlay, ui.btnPlayAgain, ui.endSettingsToggle]
+  ]) {
+    overlay.addEventListener('keydown', event => {
+      const index = buttons.indexOf(event.target);
+      if (index < 0 && event.target !== ui.endTitle) return;
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (!['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (buttons[0].disabled || event.repeat) return;
+      if (event.key === 'ArrowDown') buttons[Math.min(index + 1, buttons.length - 1)].focus();
+      else if (event.key === 'ArrowUp') buttons[Math.max(index - 1, 0)].focus();
+      else if (event.target !== ui.endTitle) event.target.click();
+    });
+  }
+  // A Space released after combat must never activate the newly focused button.
+  ui.endOverlay.addEventListener('keyup', event => {
+    if (event.key === ' ') event.preventDefault();
+  });
+  ui.btnPlayAgain.addEventListener('click', startNewRun);
+  ui.shadyYes.addEventListener('click', () => answerShady(true));
+  ui.shadyNo.addEventListener('click', () => answerShady(false));
+  ui['shady-confirm'].addEventListener('keydown', event => {
+    if (event.code === 'Tab' || ['up','down','left','right'].some(action => preferences.keys[action].includes(event.code))) {
+      event.preventDefault();
+      (document.activeElement === ui.shadyYes ? ui.shadyNo : ui.shadyYes).focus();
+    } else if (preferences.keys.interact.includes(event.code) && !event.repeat) {
+      event.preventDefault();
+      event.stopPropagation();
+      answerShady(document.activeElement === ui.shadyYes);
+    }
+  });
+}
+function applyAudioPreference() {
+  SFX.muted = !preferences.sound;
+  ui.btnMute.title = preferences.sound ? 'Mute audio' : 'Unmute audio';
+  ui.btnMute.setAttribute('aria-pressed', String(preferences.sound));
+}
+
+function applyPreferences() {
+  const keys = preferences.keys;
+  ui.interactKey.textContent = keyLabel(keys.interact[0]);
+  applyAudioPreference();
+  applyGraphicsFilter(ui.gameCanvas, preferences);
+  const pause = keyLabel(keys.pause[0]) + ' / Esc';
+  ui['btn-pause'].title = 'Pause (' + pause + ')';
+  ui['pause-hint'].textContent = 'Press ' + keyLabel(keys.pause[0]) + ' or Esc to resume';
+  const move = ['up','left','down','right'].map(id => keyLabel(keys[id][0])).join(' ');
+  ui.keyboardHint.textContent = 'Move ' + move + ' · Attack ' + keyLabel(keys.attack[0]) +
+    ' · Dash ' + keyLabel(keys.dash[0]) + ' · Use ' + keyLabel(keys.interact[0]) + ' · Swap ' + keyLabel(keys.swap[0]);
+}
+ui.btnMute?.addEventListener('pointerdown', event => event.preventDefault());
+ui.btnMute?.addEventListener('keydown', event => {
+  if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+});
+ui.btnMute?.addEventListener('click', () => {
   SFX.init();
-  SFX.muted = !SFX.muted;
-  ui.btnMute.textContent = SFX.muted ? 'SFX OFF' : 'SFX ON';
-  ui.btnMute.setAttribute('aria-pressed', String(!SFX.muted));
-  if (event.detail > 0) ui.btnMute.blur();
+  preferences.sound = !preferences.sound;
+  storePreferences(preferences);
+  applyAudioPreference();
 });
 
 if (hasDOM) {
+  applyPreferences();
   buildAllSprites();
   ui.titleBestScore.textContent = game.highScore + ' POINTS';
   game.player = createPlayer();
@@ -1204,7 +1378,9 @@ function frame(timestamp) {
       update(STEP);
       accumulator -= STEP;
     }
-    renderer?.draw(game);
+    if (activeSince !== null) refreshDungeonTime();
+    renderer?.draw(game, preferences);
+    if (preferences.showFps && game.mode === 'play') updateFpsCounter(timestamp);
   } else {
     previousTime = timestamp;
     accumulator = 0;
@@ -1213,18 +1389,21 @@ function frame(timestamp) {
 }
 if (hasDOM) {
   const stop = event => event.stopPropagation();
-  ui['btn-pause']?.addEventListener('pointerdown', event => {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    event.stopPropagation();
-    togglePause();
-  });
-  // Keyboard/assistive clicks have no preceding pointerdown.
-  ui['btn-pause']?.addEventListener('click', event => {
-    event.preventDefault();
-    event.stopPropagation();
-    if (event.detail === 0) togglePause();
-  });
+  for (const button of [ui['btn-pause'], ui.resumeIcon]) {
+    const pause = button === ui['btn-pause'];
+    button.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setPaused(pause);
+    });
+    // Touch can deliver the subsequent click to the icon that just appeared.
+    button.addEventListener('click', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.detail === 0) setPaused(pause);
+    });
+  }
   ui['btn-shrine-accept']?.addEventListener('click', event => {
     event.preventDefault(); event.stopPropagation(); acceptShrineConfirmation();
   });

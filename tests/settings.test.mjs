@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { defaultKeys, loadPreferences, storePreferences } from '../src/preferences.js';
+import { gameFixture } from './game-fixture.mjs';
+
+function storage(t) {
+  const values = new Map(), previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {configurable:true, value:{
+    getItem:key => values.get(key) ?? null, setItem:(key, value) => values.set(key, value)
+  }});
+  t.after(() => previous ? Object.defineProperty(globalThis, 'localStorage', previous) : delete globalThis.localStorage);
+}
+
+test('saved controls drive held movement and attacks and Ultra-only starts a one-HP run', async t => {
+  storage(t);
+  const prefs = loadPreferences();
+  prefs.ultra = true;
+  prefs.keys.left[0] = 'KeyZ';
+  prefs.keys.attack[0] = 'KeyF';
+  storePreferences(prefs);
+  const {game, input, startNewRun, browser} = await gameFixture();
+  startNewRun();
+  assert.deepEqual([game.player.ultra, game.player.hp, game.player.maxHp], [true, 1, 1]);
+  browser.dispatch('keydown', {code:'KeyA'});
+  browser.dispatch('keydown', {code:'Space'});
+  assert.equal(input.movement().x, 0);
+  assert.equal(input.attacking(), false);
+  browser.dispatch('keydown', {code:'KeyZ'});
+  browser.dispatch('keydown', {code:'KeyF'});
+  assert.equal(input.movement().x, -1);
+  assert.equal(input.attacking(), true);
+  browser.dispatch('keyup', {code:'KeyF'});
+  assert.equal(input.attacking(), false);
+});
+
+test('a duplicate saved binding falls back to the full playable default layout', t => {
+  storage(t);
+  const prefs = loadPreferences();
+  prefs.keys.attack[0] = prefs.keys.interact[0];
+  prefs.brightness = 130;
+  storePreferences(prefs);
+  assert.deepEqual(loadPreferences().keys, defaultKeys);
+  assert.equal(loadPreferences().brightness, 130);
+});
+
+test('saved field of view changes framing at automatic display resolution', async t => {
+  storage(t);
+  const prefs = loadPreferences();
+  prefs.fieldOfView = 400;
+  storePreferences(prefs);
+  const {game, renderer, elements, startNewRun, metrics} = await gameFixture({width:640, height:480, devicePixelRatio:2});
+  startNewRun();
+  const saved = loadPreferences();
+  assert.equal(saved.fieldOfView, 400);
+  const canvas = elements.get('gameCanvas');
+  metrics.captureTransforms = true;
+  function actorScale(fieldOfView) {
+    metrics.draws.length = 0;
+    renderer.draw(game, {...saved, fieldOfView});
+    return metrics.draws.find(d => d.contextId === canvas.getContext('2d').contextId && d.matrix).matrix[0];
+  }
+  assert.equal(actorScale(100) / actorScale(saved.fieldOfView), 4);
+  assert.deepEqual([canvas.width, canvas.height], [960, 720]);
+});
