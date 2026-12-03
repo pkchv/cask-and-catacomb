@@ -2141,11 +2141,11 @@ test('crowded combat never exceeds 140 particles or 28 floating labels and retai
   assert.equal(game.floatingTexts[0].text,'hit 972');assert.equal(game.floatingTexts.at(-1).text,'hit 999');
 });
 
-test('lighting reuses one white glow stamp on a half-CSS-resolution buffer, caps Retina DPR and restores crisp sprite sampling', async () => {
+test('lighting reuses one white glow stamp on a half-CSS-resolution buffer, supports native Retina DPR and restores crisp sprite sampling', async () => {
   const {gameFixture}=await import('./game-fixture.mjs');
   for(const dpr of [1,1.25,2,3]) {
     const {game,renderer,metrics,elements}=await gameFixture({width:401,height:653,devicePixelRatio:dpr});
-    const canvas=elements.get('gameCanvas');assert.equal(canvas.width,Math.round(401*Math.min(dpr,1.5)));assert.equal(canvas.height,Math.round(653*Math.min(dpr,1.5)));
+    const canvas=elements.get('gameCanvas');assert.equal(canvas.width,Math.round(401*dpr));assert.equal(canvas.height,Math.round(653*dpr));
     const gradient=metrics.gradients[0];assert.deepEqual(gradient.args,[64,64,0,64,64,64]);
     assert.deepEqual(gradient.stops,[[0,'rgba(255, 255, 255, 1)'],[.45,'rgba(255, 255, 255, 0.45)'],[1,'rgba(255, 255, 255, 0)']]);
     const creates=metrics.canvasCreates,gradients=metrics.gradients.length;metrics.draws=[];
@@ -2890,10 +2890,11 @@ test('walking advances visually between fixed updates and snaps to the new floor
   assert.ok(Math.abs(arrival.cameraX - game.camX) < 1e-8);
 });
 
-test('large high-DPI viewports limit extra scene pixels and keep the full viewport', async () => {
+test('Performance mode limits extra scene pixels on large high-DPI viewports', async () => {
   const {gameFixture} = await import('./game-fixture.mjs');
   for (const [width, height] of [[1440, 900], [1920, 1080], [2560, 1440]]) {
-    const {elements} = await gameFixture({width, height, devicePixelRatio:2});
+    const {elements, renderer} = await gameFixture({width, height, devicePixelRatio:2});
+    renderer.setDisplayOptions({highDpi:true, performanceMode:true});
     const canvas = elements.get('gameCanvas');
     assert.equal(canvas.style.width, width + 'px');
     assert.equal(canvas.style.height, height + 'px');
@@ -2910,6 +2911,7 @@ test('scene resolution responds to sustained slow frames and recovers after smoo
   function frames(count, interval) {
     for (let i = 0; i < count; i++) renderer.observeFrame(interval);
   }
+  renderer.setDisplayOptions({highDpi:true, performanceMode:true});
   frames(1, 150);
   frames(30, 16);
   assert.equal(canvas.width, 800);

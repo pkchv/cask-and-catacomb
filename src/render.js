@@ -3,7 +3,7 @@ import { SPRITES } from './sprites.js?v=26';
 import { TILE, FINAL_DEPTH, clamp, dist, rand } from './util.js?v=26';
 import { T, isWalkableTile, getNavigation, hasLineOfSight, tileIndex, tilePoint } from './world.js?v=83';
 
-export function createRenderer(canvas, {highDpi = true, performanceMode = true} = {}) {
+export function createRenderer(canvas, {highDpi = true, performanceMode = false} = {}) {
   if (typeof document === 'undefined' || typeof window === 'undefined' || !canvas?.getContext) {
     return { draw() {} };
   }

@@ -2,7 +2,7 @@ import { createAchievementState, recordAchievementEvent, tickAchievementTimers, 
 import { createAchievementUI } from './ui.js?v=26';
 import { bindHud } from './hud.js?v=83';
 import { bindSettings } from './settings.js?v=85';
-import { applyGraphicsFilter, keyLabel, loadPreferences, storePreferences } from './preferences.js?v=85';
+import { applyGraphicsFilter, keyLabel, loadPreferences, storePreferences } from './preferences.js?v=86';
 import { runFate } from './fate.js?v=82';
 import { bindLedger, favourite, formatTime, recordRun, runFields, saveName, suggestedName } from './ledger.js?v=82';
 import { SFX } from './audio.js?v=26';
@@ -12,7 +12,7 @@ import {
   rollPotionColors, rollScrollQuest, rollDungeonTheme, activeWeapon, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
 } from './content.js?v=26';
 import { bindInputs } from './input.js?v=83';
-import { createRenderer } from './render.js?v=88';
+import { createRenderer } from './render.js?v=89';
 import { buildAllSprites } from './sprites.js?v=26';
 import { TILE, FINAL_DEPTH, clamp, dist, pick, rand, randInt } from './util.js?v=26';
 import {
