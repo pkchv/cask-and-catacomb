@@ -125,6 +125,14 @@ function textElement(tag, className, value) {
 export function runFields(run, fate) {
   const gear = document.createElement('div');
   gear.className = 'ledger-gear';
+  if (run.victory) gear.append(spriteIcon('reliquary', 'Returned the Astral Reliquary'));
+  if (run.mode === 'ultra') {
+    const heart = document.createElement('img');
+    heart.className = 'item-icon ultra-heart';
+    heart.src = './assets/hud-heart.png?v=3';
+    heart.alt = heart.title = 'Ultra-nightmare';
+    gear.append(heart);
+  }
   gear.append(
     gearIcon(WEAPONS[run.weapon], 'Weapon'),
     gearIcon(HEADGEAR[run.hat], 'Hat'),
@@ -168,10 +176,6 @@ function renderRow(run, rank, currentId) {
   const row = document.createElement('li');
   row.className = 'ledger-row' + (run.id === currentId ? ' latest-run' : '');
   const player = textElement('strong', 'ledger-name', run.name);
-  const marks = [];
-  if (run.victory) marks.push(spriteIcon('reliquary', 'Returned the Astral Reliquary'));
-  if (run.mode === 'ultra') marks.push(spriteIcon('shady', 'Ultra-nightmare · Shady Fella in a Trench Coat'));
-  player.prepend(...marks);
   const boardFate = run.fate.replace(/ (?:on floor [−-]\d+|in the Tavern)\.$/, '');
   const { fate, gear, depth, duration, gold } = runFields(run, boardFate);
   // Reserve room for full values before measuring how many rows fit vertically.

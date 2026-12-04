@@ -216,7 +216,8 @@ test('the death recap uses the saved Ultra-nightmare run and reads through its f
   assert.equal(submitted.floors, 12);
   assert.equal(field('endDepth').textContent, '−11');
   assert.equal(field('endGold').title, '1,000,001 gold');
-  assert.equal(field('endLoadout').children.length, 3);
+  assert.deepEqual(field('endLoadout').children.map(icon => icon.title.split(' · ')[0]),
+    ['Ultra-nightmare', 'Weapon', 'Hat', 'Shoes']);
 });
 
 test('record dungeon time and one-way milestones across tavern visits, pauses, detours and replay', async t => {

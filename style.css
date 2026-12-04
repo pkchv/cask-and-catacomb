@@ -115,7 +115,7 @@ button:focus-visible { outline: 2px solid #c5b081; outline-offset: 3px; }
 #hpText[aria-hidden="true"] {
   visibility: hidden;
 }
-.health-line:has(#hpText[aria-hidden="true"]) #healthIcon {
+.health-line:has(#hpText[aria-hidden="true"]) #healthIcon, .ultra-heart {
   filter: grayscale(1) brightness(.72);
 }
 .weapon-hud { position: relative; display: flex; }
@@ -669,7 +669,7 @@ ul.feature-box { list-style: none; text-align: left; }
   .ledger-stats > .ledger-coins { min-width: 6ch; }
   .ledger-rank, .ledger-columns > :first-child,
   .ledger-stats > *, .ledger-columns > :nth-last-child(-n+3) { text-align: right; }
-  .ledger-gear, .ledger-columns > :nth-child(4) { justify-self: center; }
+  .ledger-columns > :nth-child(4) { justify-self: center; }
 }
 .ledger-columns {
   position: sticky; top: 0; z-index: 1;
@@ -683,9 +683,8 @@ ul.feature-box { list-style: none; text-align: left; }
 .ledger-rank, .ledger-name, .ledger-fate { min-width: 0; overflow-wrap: anywhere; }
 .ledger-name { color: #eadac0; }
 .ledger-fate { color: #bdc2b1; }
-.ledger-gear { display: flex; align-items: center; gap: 3px; }
+.ledger-gear { display: flex; justify-content: flex-end; align-items: center; gap: 3px; }
 .item-icon { width: 24px; height: 24px; object-fit: contain; image-rendering: pixelated; text-align: center; color: #888371; }
-.ledger-name .item-icon { width: auto; height: 1em; margin-right: 3px; vertical-align: -.12em; }
 .ledger-stats { display: contents; }
 .ledger-stats > span, .ledger-stats > time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 :where(.ledger-time, .ledger-coins) { min-width: 0; }
@@ -704,7 +703,10 @@ ul.feature-box { list-style: none; text-align: left; }
   .ledger-rank { grid-area: rank; align-self: start; }
   .ledger-name { grid-area: name; }
   .ledger-fate { grid-area: fate; font-size: 18px; }
-  .ledger-gear { grid-area: gear; display: grid; grid-template-columns: repeat(3, 18px); place-items: center; justify-self: center; }
+  #ledgerRows { --gear-count: 3; }
+  #ledgerRows:has(.ledger-gear > :nth-child(4)) { --gear-count: 4; }
+  #ledgerRows:has(.ledger-gear > :nth-child(5)) { --gear-count: 5; }
+  .ledger-gear { grid-area: gear; width: calc(var(--gear-count) * 21px - 3px); }
   .ledger-gear .item-icon { width: 18px; height: 18px; line-height: 18px; }
   .ledger-stats {
     grid-area: stats; display: grid; align-items: baseline;
