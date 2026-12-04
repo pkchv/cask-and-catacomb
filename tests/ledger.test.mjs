@@ -213,15 +213,14 @@ test('the death recap uses the saved Ultra-nightmare run and reads through its f
   const field = id => elements.get(id).children[0];
   assert.equal(submitted.fate, 'Crushed by Crowned Knight');
   assert.equal(field('endSubtitle').textContent, 'Crushed by Crowned Knight · Floor −10');
-  assert.equal(elements.get('endFloors').parentElement.hidden, false);
-  assert.equal(field('endFloors').textContent, 12);
+  assert.equal(submitted.floors, 12);
   assert.equal(field('endDepth').textContent, '−11');
   assert.equal(field('endGold').title, '1,000,001 gold');
   assert.equal(field('endLoadout').children.length, 3);
 });
 
 test('record dungeon time and one-way milestones across tavern visits, pauses, detours and replay', async t => {
-  const {game, startNewRun, enterFloor, usePickup, finishRun, interact, updatePlayer, elements} = await gameFixture();
+  const {game, startNewRun, enterFloor, usePickup, finishRun, interact, updatePlayer} = await gameFixture();
   const saved = [];
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   Object.defineProperty(globalThis, 'localStorage', {configurable:true, value:{
@@ -269,7 +268,6 @@ test('record dungeon time and one-way milestones across tavern visits, pauses, d
     assert.equal(saved.length, before + 1);
     const run = saved.at(-1);
     assert(validRun(run));
-    assert.equal(elements.get('endFloors').parentElement.hidden, true);
     assert.equal(compareRuns({...run, floors:30}, run), 0);
     assert.equal(runScore({...run, floors:30}), runScore(run));
     assert.deepEqual([run.victory, run.depth, run.floors, run.closestToHome, run.elapsedMs, run.fate],

@@ -134,9 +134,7 @@ export function runFields(run, fate) {
   duration.title = run.elapsedMs.toLocaleString('en') + ' ms in the dungeon';
   const gold = textElement('span', 'ledger-coins', formatGold(run.coins));
   gold.title = run.coins.toLocaleString('en') + ' gold';
-  const progress = run.victory ? null : textElement('span', 'ledger-floor', run.floors);
-  if (progress) progress.title = 'New depths and homeward floors reached with the Reliquary';
-  return { fate: textElement('span', 'ledger-fate', fate), gear, progress,
+  return { fate: textElement('span', 'ledger-fate', fate), gear,
     depth: textElement('span', 'ledger-depth', run.depth ? '−' + run.depth : 'Tavern'), duration, gold };
 }
 
@@ -175,11 +173,10 @@ function renderRow(run, rank, currentId) {
   if (run.mode === 'ultra') marks.push(spriteIcon('shady', 'Ultra-nightmare · Shady Fella in a Trench Coat'));
   player.prepend(...marks);
   const boardFate = run.fate.replace(/ (?:on floor [−-]\d+|in the Tavern)\.$/, '');
-  const { fate, gear, progress, depth, duration, gold } = runFields(run, boardFate);
+  const { fate, gear, depth, duration, gold } = runFields(run, boardFate);
   gold.title = run.coins + ' gold';
   const stats = document.createElement('div');
   stats.className = 'ledger-stats';
-  if (progress) stats.append(progress);
   stats.append(depth, duration, gold);
   row.append(textElement('span', 'ledger-rank', rank == null ? '—' : String(rank).padStart(2, '0')),
     player, fate, gear, stats);
@@ -235,7 +232,6 @@ export function bindLedger(bindings = () => defaultKeys) {
     const start = board.starts[page];
     const list = byId('ledgerRows');
     list.replaceChildren();
-    results.classList.remove('wins-only');
     const personal = board.mode === 'personal';
     let rank = start + 1;
     if (!personal) {
@@ -255,7 +251,6 @@ export function bindLedger(bindings = () => defaultKeys) {
       pager.hidden = false;
       rows.pop().row.remove();
     }
-    results.classList.toggle('wins-only', rows.length > 0 && rows.every(({run}) => run.victory));
     fitScoreColumns(rows);
     const end = start + rows.length;
     if (board.starts[page + 1] !== end) board.starts.length = page + 1;

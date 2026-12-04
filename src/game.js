@@ -4,7 +4,7 @@ import { bindHud } from './hud.js?v=86';
 import { bindSettings } from './settings.js?v=87';
 import { applyGraphicsFilter, keyLabel, menuKey, loadPreferences, storePreferences } from './preferences.js?v=88';
 import { runFate } from './fate.js?v=83';
-import { bindLedger, favourite, formatTime, recordRun, runFields, saveName, suggestedName } from './ledger.js?v=92';
+import { bindLedger, favourite, formatTime, recordRun, runFields, saveName, suggestedName } from './ledger.js?v=93';
 import { SFX } from './audio.js?v=26';
 import { createCombat } from './combat.js?v=85';
 import {
@@ -28,7 +28,7 @@ const ui = Object.fromEntries([
   'lampPill', 'headPill', 'shoePill', 'crownPill', 'jewelPill', 'sovereignBadge', 'buffBanner', 'buffName',
   'buffFill', 'toastBanner', 'toastTitle', 'toastDesc', 'interactLabel', 'interactKey', 'btnInteract', 'btnAttack',
   'btnMute', 'game-root', 'dashCooldownOverlay', 'endTitle', 'endSubtitle', 'endMode', 'endRank', 'endLoadout',
-  'endFloors', 'endDepth', 'endTime', 'endGold', 'endNote', 'btnStartGame', 'btnPlayAgain', 'btn-pause', 'pause-overlay', 'btn-resume', 'resumeIcon', 'pause-title', 'pause-hint', 'shrine-confirm', 'btn-shrine-accept', 'btn-shrine-cancel'
+  'endDepth', 'endTime', 'endGold', 'endNote', 'btnStartGame', 'btnPlayAgain', 'btn-pause', 'pause-overlay', 'btn-resume', 'resumeIcon', 'pause-title', 'pause-hint', 'shrine-confirm', 'btn-shrine-accept', 'btn-shrine-cancel'
 ].map(id => [id, hasDOM ? document.getElementById(id) : null]));
 
 const preferences = loadPreferences();
@@ -454,9 +454,6 @@ function finishRun(victory, killer, viaRoyalPortal = false) {
   ui.endMode.textContent = entry.mode === 'ultra' ? 'Ultra-nightmare' : 'Classic';
   ui.endSubtitle.replaceChildren(fields.fate);
   ui.endLoadout.replaceChildren(fields.gear);
-  ui.endFloors.parentElement.hidden = victory;
-  ui.endFloors.replaceChildren();
-  if (fields.progress) ui.endFloors.append(fields.progress);
   ui.endDepth.replaceChildren(fields.depth);
   ui.endTime.replaceChildren(fields.duration);
   ui.endGold.replaceChildren(fields.gold);
