@@ -122,6 +122,8 @@ test('a later LootLocker page can supply the fastest millisecond and the richest
   const rows = elements.get('ledgerRows');
   assert.deepEqual(requests, [0, 9, 18]);
   assert.equal(rows.children[0].children[1].textContent, 'Player 17');
+  const stats = rows.children[0].children.at(-1);
+  assert.deepEqual(stats.children.map(cell => cell.className), ['ledger-depth', 'ledger-time', 'ledger-coins']);
   assert.deepEqual(rows.children.map(row => row.children[0].textContent), ['01', ...Array(7).fill('02')]);
   elements.get('ledgerNext').dispatch('click');
   assert.equal(rows.children[0].children[0].textContent, '09');
@@ -211,6 +213,7 @@ test('the death recap uses the saved Ultra-nightmare run and reads through its f
   const field = id => elements.get(id).children[0];
   assert.equal(submitted.fate, 'Crushed by Crowned Knight');
   assert.equal(field('endSubtitle').textContent, 'Crushed by Crowned Knight · Floor −10');
+  assert.equal(elements.get('endFloors').parentElement.hidden, false);
   assert.equal(field('endFloors').textContent, 12);
   assert.equal(field('endDepth').textContent, '−11');
   assert.equal(field('endGold').title, '1,000,001 gold');
@@ -218,7 +221,7 @@ test('the death recap uses the saved Ultra-nightmare run and reads through its f
 });
 
 test('record dungeon time and one-way milestones across tavern visits, pauses, detours and replay', async t => {
-  const {game, startNewRun, enterFloor, usePickup, finishRun, interact, updatePlayer} = await gameFixture();
+  const {game, startNewRun, enterFloor, usePickup, finishRun, interact, updatePlayer, elements} = await gameFixture();
   const saved = [];
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   Object.defineProperty(globalThis, 'localStorage', {configurable:true, value:{
@@ -265,13 +268,17 @@ test('record dungeon time and one-way milestones across tavern visits, pauses, d
     exit();
     assert.equal(saved.length, before + 1);
     const run = saved.at(-1);
+    assert(validRun(run));
+    assert.equal(elements.get('endFloors').parentElement.hidden, true);
+    assert.equal(compareRuns({...run, floors:30}, run), 0);
+    assert.equal(runScore({...run, floors:30}), runScore(run));
     assert.deepEqual([run.victory, run.depth, run.floors, run.closestToHome, run.elapsedMs, run.fate],
-      [true, 15, 15, 0, 7000, 'Returned via Royal Portal']);
+      [true, 15, undefined, 0, 7000, 'Returned via Royal Portal']);
   }
 
   climbToCourt();
   for (let d = 14; d >= 0; d--) enterFloor(d, true);
-  assert.deepEqual([saved.at(-1).floors, saved.at(-1).fate], [30, 'Returned the Reliquary']);
+  assert.deepEqual([saved.at(-1).floors, saved.at(-1).fate], [undefined, 'Returned the Reliquary']);
 });
 
 test('each Crown Vault ascent counts once across loops, before and after taking the Reliquary', async () => {

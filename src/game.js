@@ -4,7 +4,7 @@ import { bindHud } from './hud.js?v=86';
 import { bindSettings } from './settings.js?v=87';
 import { applyGraphicsFilter, keyLabel, menuKey, loadPreferences, storePreferences } from './preferences.js?v=88';
 import { runFate } from './fate.js?v=83';
-import { bindLedger, favourite, formatTime, recordRun, runFields, saveName, suggestedName } from './ledger.js?v=91';
+import { bindLedger, favourite, formatTime, recordRun, runFields, saveName, suggestedName } from './ledger.js?v=92';
 import { SFX } from './audio.js?v=26';
 import { createCombat } from './combat.js?v=85';
 import {
@@ -328,7 +328,7 @@ function enterFloor(depth, ascending, { openingVault = false, viaRoyalPortal = f
   game.maxDepth = Math.max(game.maxDepth, depth);
   game.floors[depth] ??= depth === 0 ? createTavernFloor() : generateDungeonFloor(depth, p, game.scrollQuest?.targetFloor, game.snailFound ? null : game.snailFloor, game.gravelordRun ? game.gravelordFloor : null);
   if (game.escapeMode && depth < game.curFloor.depth) {
-    if (!viaRoyalPortal) game.returnFloors.add(depth);
+    if (depth > 0) game.returnFloors.add(depth);
     game.closestToHome = Math.min(game.closestToHome, depth);
   }
   const f = game.curFloor = game.floors[depth];
@@ -425,7 +425,7 @@ function finishRun(victory, killer, viaRoyalPortal = false) {
   lastEntry = {
     id: globalThis.crypto?.randomUUID?.() || Date.now() + '-' + Math.random(),
     name: playerName, mode: p.ultra ? 'ultra' : 'normal',
-    depth: game.maxDepth, floors: game.maxDepth + (viaRoyalPortal ? 0 : game.returnFloors.size),
+    depth: game.maxDepth,
     closestToHome: game.closestToHome, elapsedMs: Math.floor(elapsedMs),
     coins: game.coins, weapon: favourite(p.weaponUses, p.weapons[p.activeSlot]),
     hat: favourite(p.hatWear, p.headgear), shoes: favourite(p.shoeWear, p.shoes),
@@ -433,6 +433,7 @@ function finishRun(victory, killer, viaRoyalPortal = false) {
     fate: runFate(victory, killer, viaRoyalPortal)
   };
   const entry = lastEntry;
+  if (!victory) entry.floors = game.maxDepth + game.returnFloors.size;
   const stillViewing = () => lastEntry === entry && (game.mode === 'gameover' || game.mode === 'victory');
   ui.endRank.textContent = '—';
   recordRun(entry, stillViewing).then(rank => {
@@ -453,7 +454,9 @@ function finishRun(victory, killer, viaRoyalPortal = false) {
   ui.endMode.textContent = entry.mode === 'ultra' ? 'Ultra-nightmare' : 'Classic';
   ui.endSubtitle.replaceChildren(fields.fate);
   ui.endLoadout.replaceChildren(fields.gear);
-  ui.endFloors.replaceChildren(fields.progress);
+  ui.endFloors.parentElement.hidden = victory;
+  ui.endFloors.replaceChildren();
+  if (fields.progress) ui.endFloors.append(fields.progress);
   ui.endDepth.replaceChildren(fields.depth);
   ui.endTime.replaceChildren(fields.duration);
   ui.endGold.replaceChildren(fields.gold);

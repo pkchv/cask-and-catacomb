@@ -14,11 +14,12 @@ export function validRun(run) {
   if (!run || typeof run.id !== 'string' || typeof run.name !== 'string' || typeof run.fate !== 'string' ||
       !['normal', 'ultra'].includes(run.mode) || ![run.elapsedMs, run.coins, run.depth].every(count) ||
       run.depth > MAX_BONUS_DEPTH) return false;
-  if (typeof run.victory !== 'boolean' || !count(run.floors) ||
+  if (typeof run.victory !== 'boolean') return false;
+  if (run.victory) return run.depth >= FINAL_DEPTH && run.closestToHome === 0;
+  if (!count(run.floors) ||
       run.floors < run.depth || run.floors > 2 * run.depth) return false;
-  if (run.closestToHome === null) return !run.victory && run.floors === run.depth;
-  return run.depth >= FINAL_DEPTH && count(run.closestToHome) && run.closestToHome <= FINAL_DEPTH &&
-    run.victory === (run.closestToHome === 0);
+  if (run.closestToHome === null) return run.floors === run.depth;
+  return run.depth >= FINAL_DEPTH && count(run.closestToHome) && run.closestToHome > 0 && run.closestToHome <= FINAL_DEPTH;
 }
 
 function milestone(run) {

@@ -1,7 +1,7 @@
 import { defaultKeys, menuKey } from './preferences.js?v=87';
-import { compareRuns, MAX_BOARD_GOLD, MAX_BOARD_SECONDS, runScore, validRun } from './ranking.js?v=26';
+import { compareRuns, MAX_BOARD_GOLD, MAX_BOARD_SECONDS, runScore, validRun } from './ranking.js?v=27';
 import { lootLocker } from './lootlocker-config.js';
-import { fetchRunPage, submitRun } from './lootlocker.js?v=26';
+import { fetchRunPage, submitRun } from './lootlocker.js?v=27';
 import { HEADGEAR, SHOES, WEAPONS } from './content.js?v=26';
 import { gearIcon, spriteIcon } from './item-icons.js?v=82';
 import { pick } from './util.js?v=26';
@@ -134,8 +134,8 @@ export function runFields(run, fate) {
   duration.title = run.elapsedMs.toLocaleString('en') + ' ms in the dungeon';
   const gold = textElement('span', 'ledger-coins', formatGold(run.coins));
   gold.title = run.coins.toLocaleString('en') + ' gold';
-  const progress = textElement('span', 'ledger-floor', run.floors);
-  progress.title = 'New depths and homeward floors reached with the Reliquary';
+  const progress = run.victory ? null : textElement('span', 'ledger-floor', run.floors);
+  if (progress) progress.title = 'New depths and homeward floors reached with the Reliquary';
   return { fate: textElement('span', 'ledger-fate', fate), gear, progress,
     depth: textElement('span', 'ledger-depth', run.depth ? '−' + run.depth : 'Tavern'), duration, gold };
 }
@@ -179,7 +179,8 @@ function renderRow(run, rank, currentId) {
   gold.title = run.coins + ' gold';
   const stats = document.createElement('div');
   stats.className = 'ledger-stats';
-  stats.append(progress, depth, duration, gold);
+  if (progress) stats.append(progress);
+  stats.append(depth, duration, gold);
   row.append(textElement('span', 'ledger-rank', rank == null ? '—' : String(rank).padStart(2, '0')),
     player, fate, gear, stats);
   return {row, run, duration, gold};
@@ -234,6 +235,7 @@ export function bindLedger(bindings = () => defaultKeys) {
     const start = board.starts[page];
     const list = byId('ledgerRows');
     list.replaceChildren();
+    results.classList.remove('wins-only');
     const personal = board.mode === 'personal';
     let rank = start + 1;
     if (!personal) {
@@ -253,6 +255,7 @@ export function bindLedger(bindings = () => defaultKeys) {
       pager.hidden = false;
       rows.pop().row.remove();
     }
+    results.classList.toggle('wins-only', rows.length > 0 && rows.every(({run}) => run.victory));
     fitScoreColumns(rows);
     const end = start + rows.length;
     if (board.starts[page + 1] !== end) board.starts.length = page + 1;

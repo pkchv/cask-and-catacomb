@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&amp;family=VT323&amp;display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="./style.css?v=107">
-  <script id="gameModule" type="module" src="./src/game.js?v=113"></script>
+  <link rel="stylesheet" href="./style.css?v=108">
+  <script id="gameModule" type="module" src="./src/game.js?v=114"></script>
 </head>
 <body>
   <main id="game-root">
@@ -254,7 +254,7 @@
           <button id="personalBoard" type="button" role="tab" aria-controls="ledgerResults" aria-selected="false" tabindex="-1">Personal</button>
         </div>
         <div id="ledgerResults" role="tabpanel" aria-labelledby="normiesBoard">
-          <div class="ledger-columns" aria-hidden="true"><span>#</span><span>Player</span><span>Fate</span><span>Loadout</span><span>Floors</span><span>Depth</span><span>Time</span><span>Gold</span></div>
+          <div class="ledger-columns" aria-hidden="true"><span>#</span><span>Player</span><span>Fate</span><span>Loadout</span><span class="ledger-floor-heading">Floors</span><span>Depth</span><span>Time</span><span>Gold</span></div>
           <ol id="ledgerRows" aria-label="Ranked runs"></ol>
           <p id="ledgerStatus" role="status" hidden></p>
           <p id="ledgerEmpty">No names yet</p>
