@@ -5,6 +5,19 @@ export const defaultKeys = {
   interact: ['KeyE', 'Enter'], swap: ['KeyQ'], pause: ['KeyP']
 };
 
+export function actionForKey(keys, code) {
+  return Object.keys(keys).find(action => keys[action].includes(code));
+}
+
+// Translate physical bindings to the equivalent menu keystroke. Tab and Escape
+// also work in dialogs when the player has customized all gameplay bindings.
+const menuKeys = {attack:'Enter', interact:'Enter', pause:'Escape',
+  up:'ArrowUp', down:'ArrowDown', left:'ArrowLeft', right:'ArrowRight'};
+
+export function menuKey(keys, code) {
+  return menuKeys[actionForKey(keys, code)] ?? (['Escape', 'Tab', 'Home', 'End'].includes(code) ? code : null);
+}
+
 const special = {ArrowUp:'↑', ArrowDown:'↓', ArrowLeft:'←', ArrowRight:'→',
     ShiftLeft:'Left Shift', ShiftRight:'Right Shift', Backquote:'`', Minus:'−', Equal:'=',
     BracketLeft:'[', BracketRight:']', Backslash:'\\', Semicolon:';', Quote:"'", Comma:',', Period:'.', Slash:'/'};
@@ -29,7 +42,7 @@ export function loadPreferences() {
     Number.isInteger(value / step);
   const percent = value => inRange(value, 50, 150, 1) ? value : 100;
   return {ultra: saved?.ultra === true, sound: saved?.sound !== false,
-    showFps: saved?.showFps === true,
+    showFps: saved?.showFps === true, showMilliseconds: saved?.showMilliseconds === true,
     highDpi: saved?.highDpi !== false, performanceMode: saved?.performanceMode === true,
     compassArrows: saved?.compassArrows !== false,
     fieldOfView: inRange(saved?.fieldOfView, 100, 400, 5) ? saved.fieldOfView : 100,

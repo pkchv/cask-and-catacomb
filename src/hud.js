@@ -1,5 +1,5 @@
 import {
-  HEADGEAR, SHOES, MAX_ITEM_LEVEL, MAX_CROWN_JEWELS, activeWeapon, dashCooldown, itemLevel, tierColor, tierName
+  HEADGEAR, SHOES, MAX_ITEM_LEVEL, MAX_CROWN_JEWELS, activeWeapon, dashCooldown, itemLevel, tierName
 } from './content.js?v=26';
 import { gearIcon } from './item-icons.js?v=82';
 import { clamp } from './util.js?v=26';
@@ -19,7 +19,6 @@ function updateGearSlot(element, slot, item, level = 1) {
     element.append(number);
   }
   element.setAttribute('data-item', name);
-  element.style.color = item ? tierColor(level) : '';
 }
 
 export function bindHud(game, ui) {
@@ -28,13 +27,15 @@ export function bindHud(game, ui) {
 
   function refreshHud() {
     const player = game.player;
-    ui.hpText.textContent = `${Math.ceil(player.hp)} (${player.maxHp})`;
+    ui.hpText.setAttribute('aria-hidden', String(player.ultra));
+    if (!player.ultra) ui.hpText.textContent = `${Math.ceil(player.hp)} (${player.maxHp})`;
+    ui.healthIcon.alt = player.ultra ? 'Ultra-nightmare health · 1 HP' : 'Health';
     ui.coinText.textContent = game.coins;
     ui.currentFloor.textContent = String(-game.curFloor.depth);
 
     weapon = activeWeapon(player);
-    ui.weaponMeterWrap.style.display = weapon.id === 'flame' || weapon.id === 'laser' ? 'block' : 'none';
-    ui.weaponAmmoText.style.display = weapon.id === 'colt' ? 'inline' : 'none';
+    ui.weaponMeter.hidden = !(weapon.maxAmmo || weapon.heatPerSwing || weapon.instabilityPerShot);
+    ui.weaponMeter.style.color = weapon.color;
     updateGearSlot(ui.weaponSlot, 'Weapon', weapon, weapon.level);
     const isMaxWeapon = weapon.level >= MAX_ITEM_LEVEL;
     ui.weaponSlot.parentElement?.classList.toggle('max-overdrive', isMaxWeapon);
@@ -67,16 +68,30 @@ export function bindHud(game, ui) {
       ui.dashCooldownOverlay.style.transform = 'scaleY(' + cool + ')';
       previousDashFraction = cool;
     }
-    const flame = weapon.id === 'flame', laser = weapon.id === 'laser';
-    if (flame || laser) {
-      const meter = flame ? player.heat : player.instability;
-      ui.weaponMeterFill.style.width = meter + '%';
-      ui.weaponMeterFill.style.background = meter > 72 ? (flame ? '#ff293b' : '#ff3bff') : weapon.color;
-    } else if (weapon.id === 'colt') {
-      const ammo = player.reloadTimer > 0 ? 'RLD' : player.coltAmmo + '/' + weapon.maxAmmo;
-      if (ammo !== ui.weaponAmmoText.textContent) ui.weaponAmmoText.textContent = ammo;
-    }
+    if (!ui.weaponMeter.hidden) updateWeaponMeter(player);
     if (player.buff) ui.buffFill.style.width = clamp(player.buff.timer / player.buff.dur * 100, 0, 100) + '%';
+  }
+
+  function updateWeaponMeter(player) {
+    const meter = ui.weaponMeter;
+    let fraction, label;
+    if (weapon.maxAmmo) {
+      const reloading = player.reloadTimer > 0;
+      fraction = reloading ? 1 - player.reloadTimer / weapon.reloadTime : player.coltAmmo / weapon.maxAmmo;
+      label = reloading ? 'Reloading' : player.coltAmmo + ' of ' + weapon.maxAmmo + ' rounds';
+    } else {
+      const heat = Boolean(weapon.heatPerSwing);
+      const amount = heat ? player.heat : player.instability;
+      fraction = amount / 100;
+      label = (heat ? 'Heat ' : 'Instability ') + Math.round(amount) + '%';
+      meter.style.color = amount > 72 ? (heat ? '#ff293b' : '#ff3bff') : weapon.color;
+    }
+    const value = clamp(fraction, 0, 1);
+    if (meter.value !== value) meter.value = value;
+    if (meter.title !== label) {
+      meter.title = label;
+      meter.setAttribute('aria-valuetext', label);
+    }
   }
 
   return { refreshHud, updateMeters };

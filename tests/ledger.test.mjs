@@ -28,6 +28,7 @@ test('a delayed acid death remembers its attacker after changing floors', async 
   const {game, startNewRun, enterFloor, combat, updatePlayer, elements} = await gameFixture();
   startNewRun();
   enterFloor(4, false);
+  game.time += 2; // The acid hits after the landing grace period.
   const p = game.player;
   p.hp = 2;
   p.invuln = 0;
@@ -331,12 +332,14 @@ test('Shady Fella offers the pact before descent, caps upgraded HP, and resets o
   usePickup(helmet);
   assert.equal(game.player.hp, 1);
   assert.equal(game.player.maxHp, 1);
-  assert.equal(elements.get('hpText').textContent, '1 (1)');
+  assert.equal(elements.get('hpText').getAttribute('aria-hidden'), 'true');
+  assert.match(elements.get('healthIcon').alt, /Ultra-nightmare/);
   combat.damagePlayer(1, 'Grave Arbalist');
   assert.equal(game.mode, 'gameover');
   startNewRun();
   assert.equal(game.player.ultra, false);
   assert.equal(game.player.hp, 12);
+  assert.equal(elements.get('hpText').getAttribute('aria-hidden'), 'false');
   assert.equal(elements.get('hpText').textContent, '12 (12)');
   enterFloor(1, false);
   enterFloor(0, true);

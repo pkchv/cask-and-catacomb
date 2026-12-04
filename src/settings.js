@@ -1,4 +1,4 @@
-import { assignable, defaultKeys, applyGraphicsFilter, keyLabel } from './preferences.js';
+import { assignable, defaultKeys, applyGraphicsFilter, keyLabel, menuKey } from './preferences.js?v=87';
 
 const actions = {attack:'Attack', interact:'Interact', pause:'Pause', swap:'Swap weapon', dash:'Dash'};
 const directions = {up:'Up', down:'Down', left:'Left', right:'Right'};
@@ -151,7 +151,10 @@ export function bindSettings(preferences, getName, save, drawScene) {
   }
 
   function navigate(event) {
-    const {key, target} = event;
+    const {target} = event;
+    // Keep ordinary typing and caret movement in the name field.
+    const editingName = target === byId('nextName');
+    const key = editingName ? event.key : menuKey(preferences.keys, event.code);
     const tab = byId('tab' + activeTab);
     if (key === 'Escape') {
       event.preventDefault();
@@ -164,6 +167,7 @@ export function bindSettings(preferences, getName, save, drawScene) {
       return;
     }
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    if (!editingName && !key && ['Enter', ' '].includes(event.key)) event.preventDefault();
     if (event.repeat && (key === 'Enter' || key === ' ')) {
       if (target !== byId('nextName') || key === 'Enter') event.preventDefault();
       return;
@@ -179,9 +183,16 @@ export function bindSettings(preferences, getName, save, drawScene) {
       byId('tab' + activeTab).focus();
       return;
     }
-    if (key === 'Enter' && target.type === 'checkbox') {
+    if (key === 'Enter' && (target.tagName === 'BUTTON' || target.type === 'checkbox')) {
       event.preventDefault();
       target.click();
+      return;
+    }
+    if (target.type === 'range' && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+      event.preventDefault();
+      if (key === 'ArrowLeft') target.stepDown();
+      else target.stepUp();
+      target.dispatchEvent(new Event('input', {bubbles:true}));
       return;
     }
     if ((key === 'ArrowLeft' || key === 'ArrowRight') && target.dataset.action) {
@@ -245,7 +256,8 @@ export function bindSettings(preferences, getName, save, drawScene) {
   });
   for (const id of toneControls) byId(id).addEventListener('input', updatePreview);
   byId('settingsForm').addEventListener('submit', () => {
-    save({...draftGraphics(), showFps:byId('showFps').checked, ultra:byId('ultraOnly').checked, sound:byId('soundEffects').checked, keys:draftKeys});
+    save({...draftGraphics(), showMilliseconds:byId('showMilliseconds').checked,
+      showFps:byId('showFps').checked, ultra:byId('ultraOnly').checked, sound:byId('soundEffects').checked, keys:draftKeys});
   });
   for (const button of [backButton, closeButton]) button.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
@@ -260,6 +272,7 @@ export function bindSettings(preferences, getName, save, drawScene) {
     screen = overlay;
     byId('nextName').value = getName();
     byId('ultraOnly').checked = preferences.ultra;
+    byId('showMilliseconds').checked = preferences.showMilliseconds;
     byId('showFps').checked = preferences.showFps;
     byId('soundEffects').checked = preferences.sound;
     for (const id of multipliers) byId(id).value = preferences[id] / 100;

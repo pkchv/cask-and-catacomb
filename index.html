@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&amp;family=VT323&amp;display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="./style.css?v=88">
-  <script id="gameModule" type="module" src="./src/game.js?v=94"></script>
+  <link rel="stylesheet" href="./style.css?v=107">
+  <script id="gameModule" type="module" src="./src/game.js?v=112"></script>
 </head>
 <body>
   <main id="game-root">
@@ -24,21 +24,19 @@
     <section id="hud" class="hidden" aria-label="Player status">
       <div class="hud-row">
         <div class="vitals-panel">
-          <div class="vital-line"><img class="vital-icon" src="./assets/hud-heart.png?v=3" alt="Health"><span id="hpText">12 (12)</span></div>
-          <div class="vital-line"><img class="vital-icon" src="./assets/hud-coin.png?v=2" alt="Gold"><span id="coinText">0</span></div>
+          <div class="vital-line health-line"><img id="healthIcon" class="vital-icon" src="./assets/hud-heart.png?v=3" alt="Health"><span id="hpText">12 (12)</span></div>
           <div class="vital-line"><img class="vital-icon" src="./assets/hud-floor.png" alt="Current floor"><span id="currentFloor">0</span></div>
-          <div class="vital-line"><img class="vital-icon" src="./assets/hud-clock.png" alt="Dungeon time"><span id="dungeonTime">00:00:00</span></div>
+          <div class="vital-line"><img class="vital-icon" src="./assets/hud-coin.png?v=2" alt="Gold"><span id="coinText">0</span></div>
         </div>
-        <span id="fpsCounter" hidden></span>
         <button id="btn-pause" class="icon-btn hidden" type="button" aria-label="Pause game" title="Pause (P / Esc)" aria-pressed="false">
           <img src="./assets/hud-pause.png" alt="">
         </button>
+        <span id="fpsCounter" hidden></span>
       </div>
       <div class="hud-loadout" role="group" aria-label="Equipped loadout">
         <div class="weapon-hud">
           <span id="weaponSlot" class="hud-slot"></span>
-          <div id="weaponMeterWrap"><div id="weaponMeterFill"></div></div>
-          <span id="weaponAmmoText"></span>
+          <progress id="weaponMeter" max="1" value="0" aria-label="Weapon status" hidden></progress>
         </div>
         <span id="lampPill" class="hud-slot"></span>
         <span id="headPill" class="hud-slot"></span>
@@ -46,6 +44,7 @@
         <span id="crownPill" class="hud-slot" style="display:none"></span>
         <span id="jewelPill" style="display:none"></span>
       </div>
+      <span id="dungeonTime" role="timer" aria-label="Dungeon time">00:00:00</span>
       <div id="buffBanner" class="hud-panel">
         <div id="buffName"></div>
         <div id="buffTrack"><div id="buffFill"></div></div>
@@ -109,9 +108,7 @@
         <label class="name-field">Player name<input id="playerName" maxlength="24" autocomplete="off" spellcheck="false"></label>
         <div class="menu-actions">
           <button id="btnStartGame" class="primary-btn is-selected" type="button" autofocus>ENTER THE TAVERN</button>
-          <button id="title-trophies" class="primary-btn" type="button">🏆 TROPHIES</button>
         </div>
-        <p class="controls-hint">Touch: Stick + Buttons<br><span id="keyboardHint"></span></p>
         <noscript><p class="controls-hint">Enable JavaScript to play.</p></noscript>
       </section>
     </div>
@@ -120,53 +117,27 @@
       // The welcome controls can receive input before the game module finishes loading.
       (() => {
         const start = document.getElementById('btnStartGame');
-        const trophies = document.getElementById('title-trophies');
         const name = document.getElementById('playerName');
-        const menu = start.parentElement;
-        let pendingButton;
+        let startRequested = false;
 
         function rememberClick(event) {
-          const button = event.target.closest('button');
-          if (button) {
-            event.stopImmediatePropagation();
-            pendingButton = button;
-          }
+          event.stopImmediatePropagation();
+          startRequested = true;
         }
-        menu.addEventListener('click', rememberClick, true);
+        start.addEventListener('click', rememberClick, true);
         document.getElementById('gameModule').addEventListener('load', () => {
-          menu.removeEventListener('click', rememberClick, true);
-          pendingButton?.click();
+          start.removeEventListener('click', rememberClick, true);
+          document.removeEventListener('keydown', earlyKeys);
+          if (startRequested) start.click();
         }, {once: true});
 
-        function select(button) {
-          start.classList.toggle('is-selected', button === start);
-          trophies.classList.toggle('is-selected', button === trophies);
+        function earlyKeys(event) {
+          if (event.target !== document.body || event.key !== 'Enter' || event.repeat ||
+              event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+          event.preventDefault();
+          start.click();
         }
-        menu.addEventListener('focusin', event => select(event.target));
-        menu.addEventListener('focusout', event => {
-          if (!menu.contains(event.relatedTarget)) select(start);
-        });
-        for (const button of [start, trophies]) {
-          button.addEventListener('pointerenter', event => {
-            if (event.pointerType !== 'mouse') return;
-            if (document.activeElement !== name) button.focus({preventScroll: true});
-            select(button);
-          });
-        }
-        menu.addEventListener('pointerleave', () => select(document.activeElement === trophies ? trophies : start));
-        document.addEventListener('keydown', event => {
-          if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
-          const onPage = event.target === document.body && !document.getElementById('titleOverlay').classList.contains('hidden')
-            && document.getElementById('trophy-modal').classList.contains('hidden');
-          if (!onPage && !menu.contains(event.target)) return;
-          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-            event.preventDefault();
-            (event.key === 'ArrowDown' ? trophies : start).focus();
-          } else if (onPage && event.key === 'Enter' && !event.repeat) {
-            event.preventDefault();
-            start.click();
-          }
-        });
+        document.addEventListener('keydown', earlyKeys);
         name.addEventListener('keydown', event => {
           if (event.key === 'Enter' && !event.repeat && !event.isComposing) {
             event.preventDefault();
@@ -193,7 +164,7 @@
           <button id="btn-resume" class="primary-btn" type="button">RESUME</button>
           <button id="pauseSettings" class="primary-btn" type="button" aria-haspopup="dialog" aria-controls="endSettings">Settings</button>
           <button id="pauseHighScore" class="primary-btn" type="button" aria-haspopup="dialog" aria-controls="ledger">High scores</button>
-          <button id="pause-trophies" class="primary-btn" type="button">🏆 TROPHIES</button>
+          <button id="pause-trophies" class="primary-btn" type="button">TROPHIES</button>
         </div>
       </section>
     </div>
@@ -224,6 +195,7 @@
         <div class="menu-actions">
           <button id="btnPlayAgain" class="primary-btn" type="button">RISE AGAIN</button>
           <button id="endSettingsToggle" class="primary-btn" type="button" aria-haspopup="dialog" aria-controls="endSettings">Settings</button>
+          <small id="endAttackHint" aria-live="polite"></small>
         </div>
       </section>
     </div>
@@ -242,8 +214,9 @@
         <div class="settings-content">
           <section id="panelPlayer" role="tabpanel" aria-labelledby="tabPlayer">
             <label class="name-field">Player name<input id="nextName" maxlength="24" autocomplete="off" spellcheck="false"></label>
-            <label class="check-setting"><span>Ultra-nightmare only</span><input id="ultraOnly" type="checkbox"></label>
+            <label class="check-setting"><span>Auto ultra-nightmare</span><input id="ultraOnly" type="checkbox"></label>
             <label class="check-setting"><span>Compass arrows</span><input id="compassArrows" type="checkbox" checked></label>
+            <label class="check-setting"><span>Atomic clock</span><input id="showMilliseconds" type="checkbox"></label>
             <label class="check-setting"><span>Show FPS</span><input id="showFps" type="checkbox"></label>
           </section>
           <section id="panelGraphics" role="tabpanel" aria-labelledby="tabGraphics" hidden>
@@ -273,17 +246,19 @@
       </form>
     </dialog>
     <dialog id="ledger" aria-labelledby="ledgerTitle">
-      <header class="dialog-heading"><h2 id="ledgerTitle">High scores</h2><button id="closeLedger" class="dialog-close" type="button" aria-label="Close high scores">×</button></header>
-      <div class="board-switch" role="tablist" aria-label="High score boards">
-        <button id="normiesBoard" type="button" role="tab" aria-controls="ledgerResults" aria-selected="true" tabindex="0">Classic</button>
-        <button id="ultraBoard" type="button" role="tab" aria-controls="ledgerResults" aria-selected="false" tabindex="-1">Ultra-nightmare</button>
-        <button id="personalBoard" type="button" role="tab" aria-controls="ledgerResults" aria-selected="false" tabindex="-1">Personal</button>
-      </div>
-      <div id="ledgerResults" role="tabpanel" aria-labelledby="normiesBoard">
-        <div class="ledger-columns" aria-hidden="true"><span>#</span><span>Player</span><span>Fate</span><span>Loadout</span><span>Floors</span><span>Depth</span><span>Time</span><span>Gold</span></div>
-        <ol id="ledgerRows" aria-label="Ranked runs"></ol>
-        <p id="ledgerStatus" role="status" hidden></p>
-        <p id="ledgerEmpty">No names yet</p>
+      <div class="ledger-content">
+        <header class="dialog-heading"><h2 id="ledgerTitle">High scores</h2><button id="closeLedger" class="dialog-close" type="button" aria-label="Close high scores">×</button></header>
+        <div class="board-switch" role="tablist" aria-label="High score boards">
+          <button id="normiesBoard" type="button" role="tab" aria-controls="ledgerResults" aria-selected="true" tabindex="0">Classic</button>
+          <button id="ultraBoard" type="button" role="tab" aria-controls="ledgerResults" aria-selected="false" tabindex="-1">Ultra-nightmare</button>
+          <button id="personalBoard" type="button" role="tab" aria-controls="ledgerResults" aria-selected="false" tabindex="-1">Personal</button>
+        </div>
+        <div id="ledgerResults" role="tabpanel" aria-labelledby="normiesBoard">
+          <div class="ledger-columns" aria-hidden="true"><span>#</span><span>Player</span><span>Fate</span><span>Loadout</span><span>Floors</span><span>Depth</span><span>Time</span><span>Gold</span></div>
+          <ol id="ledgerRows" aria-label="Ranked runs"></ol>
+          <p id="ledgerStatus" role="status" hidden></p>
+          <p id="ledgerEmpty">No names yet</p>
+        </div>
       </div>
       <nav id="ledgerPager" aria-label="Scoreboard pages" hidden>
         <button id="ledgerPrev" type="button" aria-label="Previous page" title="Previous page (↑)">↑</button>

@@ -1,4 +1,4 @@
-import { defaultKeys } from './preferences.js';
+import { actionForKey, defaultKeys } from './preferences.js?v=87';
 
 // A browser can omit the click when a player taps a menu with a second
 // finger while their first is still on the joystick.
@@ -57,9 +57,9 @@ export function bindInputs({ playing, attack, dash, interact, swap, enableSound,
   window.addEventListener('keydown', event => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const { code } = event;
-    const action = Object.keys(defaultKeys).find(id => bindings()[id].includes(code));
+    const action = actionForKey(bindings(), code);
     const pauseKey = action === 'pause' || code === 'Escape';
-    const resumeKey = pauseKey || code === 'Enter' || code === 'Space';
+    const resumeKey = pauseKey || action === 'attack' || action === 'interact';
     if (paused() && confirming()) {
       if (pauseKey) {
         event.preventDefault();

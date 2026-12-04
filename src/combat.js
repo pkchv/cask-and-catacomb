@@ -4,12 +4,10 @@ import { MAX_CROWN_JEWELS, CROWN_VAULT_FLOORS, canSpawnCrownJewel, MAGIC_BONUSES
 import { TILE, clamp, dist, rand, randInt } from './util.js?v=26';
 import {
   stampBlightCluster, raycastBeam, isWalkableTile, collidesWorld, findVinePath, freezeFloorArea, getNavigation, hasLineOfSight, isPointOnIce, isPointSolid, makeEnemy, moveWithCollision,
-  nearestWalkablePoint, pickFleeHeading, spawnLootAt, spawnVaultLootAt, tileIndex, tilePoint, updateFloorClearance
-} from './world.js?v=83';
+  enemyRadius, findEnemyPlacement, overlapsSpawnBox, nearestWalkablePoint, pickFleeHeading, spawnLootAt, spawnVaultLootAt, tileIndex, tilePoint, updateFloorClearance
+} from './world.js?v=84';
 
 const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
-// Keep oversized boss artwork compatible with the narrowest dungeon corridors.
-const enemyRadius = enemy => Math.min(enemy.size * 0.38, TILE / 2 - 1);
 const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 function pointToSegment(px, py, x1, y1, x2, y2) {
@@ -47,9 +45,17 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     if (previous !== floor.initialFoes) refreshHud();
   }
 
+  function protectedOnArrival() {
+    const landing = game.arrival;
+    if (!landing) return false;
+    if (game.time < landing.until && overlapsSpawnBox(game.player, landing)) return true;
+    game.arrival = null;
+    return false;
+  }
+
   function damagePlayer(amount, source, backfire = false, cause = 'other') {
     const p = game.player;
-    if (game.mode !== 'play' || (!backfire && (p.invuln > 0 || p.dashTime > 0))) return false;
+    if (game.mode !== 'play' || (!backfire && (p.invuln > 0 || p.dashTime > 0 || protectedOnArrival()))) return false;
     const armor = helmetArmor(p);
     const raw = amount * (1 - armor);
     const damage = Math.max(1, Math.floor(raw) + (Math.random() < (raw - Math.floor(raw)) ? 1 : 0));
@@ -135,9 +141,9 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       if(room&&f.enemies.filter(e=>e.hp>0&&e.x/TILE>=room.x&&e.x/TILE<room.x+room.w&&e.y/TILE>=room.y&&e.y/TILE<room.y+room.h).length>=8)return;
     }
     const candidate = { x: enemy.x + rand(-spread, spread), y: enemy.y + rand(-spread, spread) };
-    const position = collidesWorld(f, candidate.x, candidate.y, 8)
-      ? nearestWalkablePoint(f, candidate) : candidate;
-    f.enemies.push(makeEnemy(type, position, f.depth, false, mini));
+    const mob = makeEnemy(type, candidate, f.depth, false, mini);
+    const position = findEnemyPlacement(f, mob, game.player, enemy, 5);
+    if (position) f.enemies.push(Object.assign(mob, position));
   }
 
   function enemySlain(enemy, cause = 'other', weaponId = null) {
@@ -819,6 +825,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
     if (game.mode !== 'play' || game.paused || p.atkCd > 0 || p.stun > 0 || p.freezeTimer > 0 || game.hitStop > 0) return;
     const w = activeWeapon(p);
     if (w.id === 'colt' && p.reloadTimer > 0) return;
+    game.arrival = null;
 
     let speed = p.buff?.id === 'fast' ? 0.58 : 1;
     if (p.headgear === 'hat') {
@@ -981,13 +988,13 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
 
   const GRAVELORD_MINIONS = new Set(['glArbalist', 'glSludge', 'glTickDrone']);
 
-  function findGravelordSpawn(origin, minRadius = 56, maxRadius = 104) {
+  function findGravelordSpawn(origin, radius, minRadius = 56, maxRadius = 104) {
     const f = game.curFloor;
     const valid = pt => {
       const d2 = (pt.x - origin.x) ** 2 + (pt.y - origin.y) ** 2;
-      return d2 >= minRadius ** 2 && d2 <= maxRadius ** 2 &&
+      return d2 >= minRadius ** 2 && d2 <= maxRadius ** 2 && !overlapsSpawnBox(pt, game.player, radius) &&
         isWalkableTile(f, Math.floor(pt.x / TILE), Math.floor(pt.y / TILE)) &&
-        !collidesWorld(f, pt.x, pt.y, 9) && hasLineOfSight(f, origin.x, origin.y, pt.x, pt.y) &&
+        !collidesWorld(f, pt.x, pt.y, radius) && hasLineOfSight(f, origin.x, origin.y, pt.x, pt.y) &&
         !(f.props || []).some(pr => pr.hp > 0 && (pr.x - pt.x) ** 2 + (pr.y - pt.y) ** 2 < 20 ** 2) &&
         !(f.enemies || []).some(e => e.hp > 0 && e !== origin && (e.x - pt.x) ** 2 + (e.y - pt.y) ** 2 < 20 ** 2);
     };
@@ -1008,10 +1015,11 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
   function summonGravelordMinion(boss, type) {
     const f = game.curFloor;
     if ((f.enemies || []).filter(e => e.hp > 0 && GRAVELORD_MINIONS.has(e.type)).length >= 8) return;
-    const pt = findGravelordSpawn(boss);
+    const minion = makeEnemy(type, boss, f.depth);
+    const pt = findGravelordSpawn(boss, Math.max(9, enemyRadius(minion))) ??
+      findEnemyPlacement(f, minion, game.player, boss, 5);
     if (!pt) return;
-    const minion = makeEnemy(type, pt, f.depth);
-    f.enemies.push(minion);
+    f.enemies.push(Object.assign(minion, pt));
     particles(pt.x, pt.y, '#b8ffd0', 9, 75);
     floatText(pt.x, pt.y - 16, 'BONE-CURSED!', '#b8ffd0');
   }
@@ -1069,8 +1077,11 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       }
       if (shrine.animT >= 0.8) game.shake = Math.max(game.shake || 0, Math.min(7, (shrine.animT - 0.8) * 7));
       if (shrine.animT >= 1.8) {
-        shrine.state = 'done';
         const boss = makeEnemy('gravelord', shrine, f.depth);
+        const position = findEnemyPlacement(f, boss, game.player);
+        if (!position) return;
+        Object.assign(boss, position);
+        shrine.state = 'done';
         recordAchievementEvent(game, 'gravelordAwaken');
         boss.state = 'chase';
         f.enemies.push(boss);
@@ -1621,6 +1632,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
   function updateEnemies(dt) {
     const f = game.curFloor;
     const p = game.player;
+    const landingProtected = protectedOnArrival();
     if (p?.grabbedBy && (p.grabbedBy.hp <= 0 || !f.enemies.includes(p.grabbedBy))) {
       p.grabbedBy = null;
     }
@@ -1636,7 +1648,8 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
       e.mudSlowT = Math.max(0, (e.mudSlowT || 0) - dt);
       if (e.freezeT <= 0) e.animT += dt;
       if (collidesWorld(f, e.x, e.y, enemyRadius(e))) {
-        Object.assign(e, nearestWalkablePoint(f, e, enemyRadius(e)));
+        const position = nearestWalkablePoint(f, e, enemyRadius(e));
+        Object.assign(e, overlapsSpawnBox(position, p, enemyRadius(e)) ? findEnemyPlacement(f, e, p, p) : position);
       }
       e.hurtFlash -= dt;
       e.atkCd -= dt;
@@ -1650,7 +1663,7 @@ export function createCombat(game, { particles = () => {}, floatText = () => {},
           if (e.hp <= 0) continue;
         }
       }
-      if (e.freezeT > 0) continue;
+      if (e.freezeT > 0 || landingProtected) continue;
       chaseEnemy(e, dt);
       if (game.mode !== 'play') return;
       if (e.grabbing) continue;

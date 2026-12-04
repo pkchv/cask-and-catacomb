@@ -33,6 +33,45 @@ test('saved controls drive held movement and attacks and Ultra-only starts a one
   assert.equal(input.attacking(), false);
 });
 
+test('a remapped Attack confirms results after a pause or deliberate hold, even through a burst', async t => {
+  storage(t);
+  const prefs = loadPreferences();
+  prefs.keys.attack = ['KeyF', 'Enter'];
+  prefs.keys.interact = ['KeyE', 'KeyU'];
+  storePreferences(prefs);
+  const {startNewRun, finishRun, elements} = await gameFixture();
+  startNewRun();
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  t.mock.timers.enable({apis:['setTimeout']});
+  finishRun(false, 'zombie');
+  t.mock.timers.tick(100);
+  const result = elements.get('endOverlay'), button = elements.get('btnPlayAgain');
+  let confirmations = 0;
+  button.click = () => confirmations++;
+  function key(type, code, repeat = false) {
+    result.dispatch(type, {code, key:code === 'Enter' ? 'Enter' : 'f', target:button, repeat});
+  }
+
+  now = 100;
+  key('keydown', 'Enter', true);
+  key('keyup', 'Enter');
+  for (let i = 0; i < 12; i++) {
+    now += 150;
+    key('keydown', 'KeyF');
+    key('keyup', 'KeyF');
+  }
+  assert.equal(confirmations, 0);
+  key('keydown', 'Enter');
+  now += 180;
+  key('keyup', 'Enter');
+  assert.equal(confirmations, 1);
+  now += 350;
+  key('keydown', 'KeyF');
+  key('keyup', 'KeyF');
+  assert.equal(confirmations, 2);
+});
+
 test('a duplicate saved binding falls back to the full playable default layout', t => {
   storage(t);
   const prefs = loadPreferences();
@@ -97,4 +136,30 @@ test('High DPI and Performance mode independently control scene resolution', asy
   assert.equal(canvas.width, 800);
   assert.equal(canvas.height, 600);
   assert.equal(canvas.style.width, '800px');
+});
+
+test('Show milliseconds displays active dungeon time and freezes it during pause', async t => {
+  storage(t);
+  const prefs = loadPreferences();
+  assert.equal(prefs.showMilliseconds, false);
+  storePreferences({...prefs, showMilliseconds: true});
+  const {startNewRun, enterFloor, frame, game, elements} = await gameFixture();
+  let now = 100;
+  t.mock.method(performance, 'now', () => now);
+  startNewRun();
+  const clock = elements.get('dungeonTime');
+  assert.equal(clock.textContent, '00:00:00.000');
+  now += 5000;
+  enterFloor(1, false);
+  now += 1007;
+  frame(now);
+  assert.equal(clock.textContent, '00:00:01.007');
+  game.setPaused(true);
+  now += 5000;
+  frame(now);
+  assert.equal(clock.textContent, '00:00:01.007');
+  game.setPaused(false);
+  now += 993;
+  frame(now);
+  assert.equal(clock.textContent, '00:00:02.000');
 });

@@ -1,7 +1,8 @@
+import { defaultKeys, menuKey } from './preferences.js?v=87';
 import { getHighScore, updateHighScore, getRunAchievementPoints, loadSavedAchievements } from './achievements.js?v=26';
 import { SFX } from './audio.js?v=26';
 const COLORS={base:'#e8cc8e',silver:'#cfd9e8',gold:'#ffd84d',odd:'#7be89c'};
-export function createAchievementUI(game) {
+export function createAchievementUI(game, bindings = () => defaultKeys) {
   if(typeof document==='undefined')return {notify(){},reset(){},showEnd(){}};
   const el=id=>document.getElementById(id);
   let timer=null, active=false, generation=0, returnFocus=null;
@@ -48,15 +49,19 @@ export function createAchievementUI(game) {
     el('trophy-best').textContent='All-Time High Score: '+Math.max(game.highScore||0,getHighScore());
     el('trophy-modal').classList.remove('hidden');el('trophy-close').focus?.();
   }
-  el('title-trophies')?.addEventListener('click',open);el('pause-trophies')?.addEventListener('click',open);
+  el('pause-trophies')?.addEventListener('click',open);
   el('trophy-close')?.addEventListener('click',close);
   if(typeof window!=='undefined')window.addEventListener('keydown',event=>{
     if(el('trophy-modal')?.classList.contains('hidden')!==false)return;
     event.stopImmediatePropagation?.();
-    if(['Escape','KeyP','Tab','Space','Enter'].includes(event.code)){
-      event.preventDefault?.();
-      if(event.code==='Escape'||event.code==='Enter'||event.code==='Space')close();else el('trophy-close')?.focus?.();
-    }
+    const key = menuKey(bindings(), event.code);
+    if (key === 'Escape' || key === 'Enter') {
+      event.preventDefault();
+      if (!event.repeat) close();
+    } else if (key === 'Tab') {
+      event.preventDefault();
+      el('trophy-close')?.focus?.();
+    } else if (event.key === ' ' || event.key === 'Enter') event.preventDefault();
   },true);
   return {notify,reset,showEnd};
 }
