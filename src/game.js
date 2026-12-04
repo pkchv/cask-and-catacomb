@@ -4,7 +4,7 @@ import { bindHud } from './hud.js?v=86';
 import { bindSettings } from './settings.js?v=87';
 import { applyGraphicsFilter, keyLabel, menuKey, loadPreferences, storePreferences } from './preferences.js?v=88';
 import { runFate } from './fate.js?v=83';
-import { bindLedger, favourite, formatTime, recordRun, runFields, saveName, suggestedName } from './ledger.js?v=95';
+import { bindLedger, favourite, formatTime, recordRun, runFields, saveName, suggestedName } from './ledger.js?v=96';
 import { SFX } from './audio.js?v=26';
 import { createCombat } from './combat.js?v=85';
 import {
@@ -41,7 +41,7 @@ let displayedTimeMs = -1;
 const game = {
   achievements: createAchievementState(),
   mode: 'title', paused: false, setPaused, togglePause, tavernSpeechIdx: 0, time: 0, hitStop: 0, shake: 0,
-  maxDepth: 0, closestToHome: null, returnFloors: new Set(), escapeMode: false, coins: 0, kills: 0, highScore: getHighScore(),
+  maxDepth: 0, escapeMode: false, coins: 0, kills: 0, highScore: getHighScore(),
   toastTimer: 0, horrorFlicker: 0, nextInteraction: 0,
   arrival: null, floors: [], curFloor: null, player: null,
   camX: 0, camY: 0,
@@ -327,10 +327,6 @@ function enterFloor(depth, ascending, { openingVault = false, viaRoyalPortal = f
   p.poisonGroundT = 0;
   game.maxDepth = Math.max(game.maxDepth, depth);
   game.floors[depth] ??= depth === 0 ? createTavernFloor() : generateDungeonFloor(depth, p, game.scrollQuest?.targetFloor, game.snailFound ? null : game.snailFloor, game.gravelordRun ? game.gravelordFloor : null);
-  if (game.escapeMode && depth < game.curFloor.depth) {
-    if (depth > 0) game.returnFloors.add(depth);
-    game.closestToHome = Math.min(game.closestToHome, depth);
-  }
   const f = game.curFloor = game.floors[depth];
   updateDungeonClock();
   for (const group of ['projectiles', 'puddles', 'hexes', 'iceBursts', 'vines', 'explosions', 'slashes', 'beams', 'spawners', 'particles', 'floatingTexts', 'horrorEyes']) {
@@ -426,14 +422,13 @@ function finishRun(victory, killer, viaRoyalPortal = false) {
     id: globalThis.crypto?.randomUUID?.() || Date.now() + '-' + Math.random(),
     name: playerName, mode: p.ultra ? 'ultra' : 'normal',
     depth: game.maxDepth,
-    closestToHome: game.closestToHome, elapsedMs: Math.floor(elapsedMs),
+    elapsedMs: Math.floor(elapsedMs),
     coins: game.coins, weapon: favourite(p.weaponUses, p.weapons[p.activeSlot]),
     hat: favourite(p.hatWear, p.headgear), shoes: favourite(p.shoeWear, p.shoes),
     victory,
     fate: runFate(victory, killer, viaRoyalPortal)
   };
   const entry = lastEntry;
-  if (!victory) entry.floors = game.maxDepth + game.returnFloors.size;
   const stillViewing = () => lastEntry === entry && (game.mode === 'gameover' || game.mode === 'victory');
   ui.endRank.textContent = '—';
   recordRun(entry, stillViewing).then(rank => {
@@ -489,7 +484,7 @@ function startNewRun() {
     achievements: createAchievementState(),
     crownVaultUnlocked: false, sovereignConquered: false, crownGateToastAt: 0,
     gravelordRun: Math.random() < 0.25, gravelordFloor: randInt(2, 9), gravelordDefeated: false, gravelordAwakened: false, snailConsumed: false, pendingShrine: null,
-    mode: 'play', paused: false, tavernSpeechIdx: randInt(0, TAVERN_NPC_LINES.length - 1), time: 0, hitStop: 0, shake: 0, maxDepth: 0, closestToHome: null, returnFloors: new Set(), escapeMode: false,
+    mode: 'play', paused: false, tavernSpeechIdx: randInt(0, TAVERN_NPC_LINES.length - 1), time: 0, hitStop: 0, shake: 0, maxDepth: 0, escapeMode: false,
     coins: 0, kills: 0, crownTributeLevel: 0, potionColors: rollPotionColors(), scrollQuest: rollScrollQuest(), dungeonTheme: rollDungeonTheme(), snailFloor: randInt(1, FINAL_DEPTH), snailFound: false, floors: [], player: createPlayer()
   });
   elapsedMs = 0;
@@ -748,7 +743,6 @@ function usePickup(pickup) {
   } else if (pickup.kind === 'reliquary') {
     f.pickups.splice(index, 1);
     game.escapeMode = true;
-    game.closestToHome = f.depth;
     game.shake = 10;
     f.respawnTimer = 2.6;
     SFX.unlock();

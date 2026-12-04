@@ -53,14 +53,12 @@ test('suggested names distinguish identical word rolls within the name field lim
 
 test('exact mission ranking refines descending LootLocker scores', () => {
   const base = {id:'run', name:'Ash', mode:'normal', fate:'Lost.',
-    depth:10, floors:10, elapsedMs:120, coins:1, victory:false, closestToHome:null};
-  const won = {...base, victory:true, closestToHome:0, floors:20};
-  const carrying = {...base, depth:13, floors:13, closestToHome:10};
+    depth:10, elapsedMs:120, coins:1, victory:false};
+  const won = {...base, victory:true};
   const order = [
     {...won, depth:15, elapsedMs:1e6}, {...won, depth:13, elapsedMs:999},
-    {...won, elapsedMs:100, coins:2}, {...won, elapsedMs:101}, won,
-    {...carrying, closestToHome:2, floors:23}, {...carrying, floors:15}, {...carrying, coins:99999},
-    {...base, depth:15, floors:15, coins:99999}, base
+    {...won, elapsedMs:100, coins:2}, {...won, elapsedMs:100}, won,
+    {...base, depth:15}, {...base, depth:13, coins:99999}, {...base, depth:13}, base
   ];
   for (const run of order) {
     assert(validRun(run));
@@ -71,18 +69,26 @@ test('exact mission ranking refines descending LootLocker scores', () => {
   assert.equal(compareRuns(base, {...base, elapsedMs:900}), 0);
   assert(compareRuns(won, {...won, elapsedMs:121, coins:999e6}) < 0);
   assert(!validRun({...base, victory:undefined}));
-  assert(!validRun({...base, floors:undefined}));
-  assert(!validRun({...base, closestToHome:undefined}));
+  assert(!validRun({...won, depth:9}));
+  assert(!validRun({...base, elapsedMs:-1}));
+  assert.equal(compareRuns({...base, floors:19, closestToHome:1}, base), 0);
+});
+
+test('new entries use the same LootLocker score bands as published wins and depth-ranked losses', () => {
+  const run = {depth:10, victory:true, elapsedMs:3123, coins:27};
+  assert.equal(runScore(run), 976_999_996);
+  assert.equal(runScore({...run, depth:15}), 981_999_996);
+  assert.equal(runScore({...run, victory:false}), 10_000_027);
 });
 
 test('a millisecond or coin breaks an otherwise equal rank even beyond the display limits', () => {
-  const win = {depth:15, floors:30, victory:true, closestToHome:0, coins:999_000_000, elapsedMs:360_000_000};
+  const win = {depth:15, victory:true, coins:999_000_000, elapsedMs:360_000_000};
   const richer = {...win, coins:win.coins + 1};
   const slower = {...richer, elapsedMs:win.elapsedMs + 1};
   assert.deepEqual([slower, win, richer].sort(compareRuns), [richer, win, slower]);
   assert.equal(compareRuns({...win}, win), 0);
   assert.equal(runScore(slower), runScore(win));
-  const explorer = {...win, floors:15, victory:false, closestToHome:null};
+  const explorer = {...win, victory:false};
   assert(compareRuns({...explorer, coins:explorer.coins + 1}, explorer) < 0);
   assert.equal(compareRuns({...explorer, elapsedMs:1}, explorer), 0);
 });
@@ -96,7 +102,7 @@ function openTavernWhiteboard({game, startNewRun, interact}) {
 }
 
 test('a later LootLocker page can supply the fastest millisecond and the richest equal-time win on page one', async t => {
-  const base = {mode:'normal', depth:13, floors:23, victory:true, closestToHome:0, fate:'Returned.', coins:1};
+  const base = {mode:'normal', depth:13, victory:true, fate:'Returned.', coins:1};
   const runs = Array.from({length:19}, (_, i) => ({
     ...base, id:String(i), name:'Player ' + i,
     elapsedMs:i === 18 ? 2000 : 1010 - Math.min(i, 10),
@@ -132,7 +138,7 @@ test('a later LootLocker page can supply the fastest millisecond and the richest
 
 test('Personal uses each shared board place, including outsiders, ties, pending uploads and discarded scores', async t => {
   const run = (id, mode, coins) => ({
-    id, name:id, mode, coins, depth:1, floors:1, closestToHome:null,
+    id, name:id, mode, coins, depth:1,
     victory:false, elapsedMs:2000, fate:'Lost.'
   });
   const normal = [run('Visitor','normal',100), run('My normal','normal',70), run('Tied normal','normal',70)];
@@ -213,14 +219,15 @@ test('the death recap uses the saved Ultra-nightmare run and reads through its f
   const field = id => elements.get(id).children[0];
   assert.equal(submitted.fate, 'Crushed by Crowned Knight');
   assert.equal(field('endSubtitle').textContent, 'Crushed by Crowned Knight · Floor −10');
-  assert.equal(submitted.floors, 12);
+  assert(!('floors' in submitted));
+  assert(!('closestToHome' in submitted));
   assert.equal(field('endDepth').textContent, '−11');
   assert.equal(field('endGold').title, '1,000,001 gold');
   assert.deepEqual(field('endLoadout').children.map(icon => icon.title.split(' · ')[0]),
     ['Ultra-nightmare', 'Weapon', 'Hat', 'Shoes']);
 });
 
-test('record dungeon time and one-way milestones across tavern visits, pauses, detours and replay', async t => {
+test('record dungeon time and deepest depth across tavern visits, pauses, detours and replay', async t => {
   const {game, startNewRun, enterFloor, usePickup, finishRun, interact, updatePlayer} = await gameFixture();
   const saved = [];
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -249,7 +256,7 @@ test('record dungeon time and one-way milestones across tavern visits, pauses, d
   for (const depth of [9, 8, 9, 8, 9, 10, 11]) enterFloor(depth, depth < game.curFloor.depth);
   now += 3047.8;
   finishRun(false, {kind:'grapple', ownerName:'Crowned Knight'});
-  assert.deepEqual([saved[0].elapsedMs, saved[0].floors, saved[0].depth, saved[0].closestToHome], [9047, 13, 11, 8]);
+  assert.deepEqual([saved[0].elapsedMs, saved[0].depth], [9047, 11]);
 
   const climbToCourt = () => {
     startNewRun();
@@ -269,36 +276,13 @@ test('record dungeon time and one-way milestones across tavern visits, pauses, d
     assert.equal(saved.length, before + 1);
     const run = saved.at(-1);
     assert(validRun(run));
-    assert.equal(compareRuns({...run, floors:30}, run), 0);
-    assert.equal(runScore({...run, floors:30}), runScore(run));
-    assert.deepEqual([run.victory, run.depth, run.floors, run.closestToHome, run.elapsedMs, run.fate],
-      [true, 15, undefined, 0, 7000, 'Returned via Royal Portal']);
+    assert.deepEqual([run.victory, run.depth, run.elapsedMs, run.fate],
+      [true, 15, 7000, 'Returned via Royal Portal']);
   }
 
   climbToCourt();
   for (let d = 14; d >= 0; d--) enterFloor(d, true);
-  assert.deepEqual([saved.at(-1).floors, saved.at(-1).fate], [undefined, 'Returned the Reliquary']);
-});
-
-test('each Crown Vault ascent counts once across loops, before and after taking the Reliquary', async () => {
-  const {game, startNewRun, enterFloor, usePickup} = await gameFixture();
-  startNewRun();
-  const go = depth => enterFloor(depth, depth < game.curFloor.depth);
-  const score = () => runScore({ depth:game.maxDepth,
-    floors:game.maxDepth + game.returnFloors.size, closestToHome:game.closestToHome, coins:17, victory:false});
-  for (let d=1; d<=13; d++) go(d);
-  for (const d of [12,11,10]) go(d);
-  assert.equal(game.returnFloors.size, 0);
-  usePickup(game.curFloor.pickups.find(item => item.kind === 'reliquary'));
-  for (const d of [11,12,13]) go(d);
-  const atBottom = score();
-  for (const d of [12,11]) go(d);
-  const afterClimb = score();
-  assert.equal(game.maxDepth + game.returnFloors.size, 15);
-  assert(afterClimb > atBottom);
-  for (const d of [12,13,12,11,12,13,12,11]) go(d);
-  assert.equal(game.maxDepth + game.returnFloors.size, 15);
-  assert.equal(score(), afterClimb);
+  assert.deepEqual([saved.at(-1).depth, saved.at(-1).fate], [15, 'Returned the Reliquary']);
 });
 
 test('a tavern cat grants gold once and still heals on later visits', async () => {

@@ -15,7 +15,7 @@ test('generic boards retain individual runs, renew an expired session and reques
   const priorKey = lootLocker.gameKey;
   lootLocker.gameKey = 'dev_test';
   t.after(() => { lootLocker.gameKey = priorKey; });
-  const slower = {id:'a', mode:'ultra', name:'Ash', closestToHome:null, victory:false, depth:5, floors:5, elapsedMs:31000, coins:1_000_000_000_000, fate:'Lost in the vault'};
+  const slower = {id:'a', mode:'ultra', name:'Ash', victory:false, depth:5, elapsedMs:31000, coins:1_000_000_000_000, fate:'Lost in the vault'};
   const faster = {...slower, id:'b', elapsedMs:30000, coins:99};
   let sessions = 0, submits = 0;
   t.mock.method(globalThis, 'fetch', async (url, init) => {
