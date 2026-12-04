@@ -174,6 +174,9 @@ function renderRow(run, rank, currentId) {
   player.prepend(...marks);
   const boardFate = run.fate.replace(/ (?:on floor [−-]\d+|in the Tavern)\.$/, '');
   const { fate, gear, depth, duration, gold } = runFields(run, boardFate);
+  // Reserve room for full values before measuring how many rows fit vertically.
+  duration.textContent = clockTime(run.elapsedMs, true);
+  gold.textContent = String(run.coins);
   gold.title = run.coins + ' gold';
   const stats = document.createElement('div');
   stats.className = 'ledger-stats';

@@ -649,11 +649,27 @@ ul.feature-box { list-style: none; text-align: left; }
 }
 #ledgerResults { overflow: auto; min-height: 44px; overscroll-behavior: contain; }
 #ledgerRows { list-style: none; padding: 0; margin: 0; }
-.ledger-columns, .ledger-row {
-  display: grid;
-  grid-template-columns: 2.5rem minmax(0, 1fr) minmax(0, 1.4fr) 5rem 4rem clamp(6.25rem, 15cqi, 10rem) clamp(4.25rem, 13cqi, 8.5rem);
-  gap: 10px;
-  align-items: center;
+.ledger-columns, .ledger-row { display: grid; align-items: center; }
+@container scores (width > 800px) {
+  #ledgerResults {
+    display: grid;
+    grid-template-columns: minmax(2ch, max-content) minmax(0, 1fr) minmax(0, 1.15fr)
+      max-content max-content fit-content(13ch) fit-content(10ch);
+    column-gap: clamp(12px, 2cqi, 24px);
+    align-content: start;
+  }
+  #ledgerRows, .ledger-columns, .ledger-row {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+  #ledgerEmpty, #ledgerStatus { grid-column: 1 / -1; }
+  .ledger-depth { min-width: 5ch; }
+  .ledger-stats > .ledger-time { min-width: 8ch; }
+  .ledger-stats > .ledger-coins { min-width: 6ch; }
+  .ledger-rank, .ledger-columns > :first-child,
+  .ledger-stats > *, .ledger-columns > :nth-last-child(-n+3) { text-align: right; }
+  .ledger-gear, .ledger-columns > :nth-child(4) { justify-self: center; }
 }
 .ledger-columns {
   position: sticky; top: 0; z-index: 1;
@@ -672,18 +688,18 @@ ul.feature-box { list-style: none; text-align: left; }
 .ledger-name .item-icon { width: auto; height: 1em; margin-right: 3px; vertical-align: -.12em; }
 .ledger-stats { display: contents; }
 .ledger-stats > span, .ledger-stats > time { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ledger-stats > :is(.ledger-time, .ledger-coins) { min-width: 0; }
+:where(.ledger-time, .ledger-coins) { min-width: 0; }
 .ledger-coins { color: #e4c47f; }
 .ledger-coins, .ledger-columns > :last-child { text-align: right; }
 #ledgerEmpty { text-align: center; }
 #ledgerRows:empty ~ :is(#ledgerEmpty, #ledgerStatus) { margin: 38px 0; min-height: 24px; line-height: 24px; }
 
-@media (max-width: 880px) {
+@container scores (width <= 800px) {
   .ledger-columns { display: none; }
   .ledger-row {
-    grid-template-columns: 2rem minmax(0, 1fr) 4rem minmax(18.5rem, .95fr);
+    grid-template-columns: 3ch minmax(0, 1fr) max-content minmax(16rem, .95fr);
     grid-template-areas: "rank name gear stats" "rank fate gear stats";
-    gap: 4px 10px; padding: 12px 0;
+    gap: 4px 12px; padding: 12px 0;
   }
   .ledger-rank { grid-area: rank; align-self: start; }
   .ledger-name { grid-area: name; }
@@ -700,6 +716,7 @@ ul.feature-box { list-style: none; text-align: left; }
     font-size: 15px; line-height: 1; text-transform: uppercase;
   }
   .ledger-stats > .ledger-depth::before { content: "Depth"; }
+  .ledger-time { text-align: center; }
   .ledger-stats > .ledger-time::before { content: "Time"; }
   .ledger-stats > .ledger-coins::before { content: "Gold"; }
 }
@@ -713,12 +730,14 @@ ul.feature-box { list-style: none; text-align: left; }
     grid-template-columns: max-content minmax(0, auto) max-content;
   }
   #ledger .board-switch button { min-width: 44px; white-space: normal; overflow-wrap: anywhere; }
+}
+@container scores (width < 570px) {
   .ledger-row {
-    grid-template-columns: 1.6rem minmax(0, 1fr) auto;
+    grid-template-columns: 3ch minmax(0, 1fr) max-content;
     grid-template-areas: "rank name gear" ". fate fate" ". stats stats";
-    gap: 4px 6px;
+    gap: 4px 8px;
   }
-  .ledger-stats { margin-top: 5px; }
+  .ledger-stats { margin-top: 4px; }
 }
 @media (max-width: 389px) {
   .ledger-stats { grid-column: 1 / -1; gap: 4px; font-size: 16px; }

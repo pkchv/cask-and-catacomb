@@ -4,7 +4,7 @@ import { bindHud } from './hud.js?v=86';
 import { bindSettings } from './settings.js?v=87';
 import { applyGraphicsFilter, keyLabel, menuKey, loadPreferences, storePreferences } from './preferences.js?v=88';
 import { runFate } from './fate.js?v=83';
-import { bindLedger, favourite, formatTime, recordRun, runFields, saveName, suggestedName } from './ledger.js?v=93';
+import { bindLedger, favourite, formatTime, recordRun, runFields, saveName, suggestedName } from './ledger.js?v=94';
 import { SFX } from './audio.js?v=26';
 import { createCombat } from './combat.js?v=85';
 import {
