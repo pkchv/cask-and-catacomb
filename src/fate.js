@@ -25,8 +25,8 @@ const hazards = {
   laserBackfire: 'Stray Laser backfired'
 };
 
-export function runFate(victory, source, sovereignConquered) {
-  if (victory) return sovereignConquered ? 'Returned via Royal Portal' : 'Returned the Reliquary';
+export function runFate(victory, source, viaRoyalPortal) {
+  if (victory) return viaRoyalPortal ? 'Returned via Royal Portal' : 'Returned the Reliquary';
   if (typeof source === 'string') return hazards[source] || 'Slain by ' + source;
   if (hazards[source?.kind]) return hazards[source.kind];
   const name = source?.ownerName || source?.name;

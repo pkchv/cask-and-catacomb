@@ -218,7 +218,7 @@ test('the death recap uses the saved Ultra-nightmare run and reads through its f
 });
 
 test('record dungeon time and one-way milestones across tavern visits, pauses, detours and replay', async t => {
-  const {game, startNewRun, enterFloor, usePickup, finishRun} = await gameFixture();
+  const {game, startNewRun, enterFloor, usePickup, finishRun, interact, updatePlayer} = await gameFixture();
   const saved = [];
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   Object.defineProperty(globalThis, 'localStorage', {configurable:true, value:{
@@ -248,14 +248,30 @@ test('record dungeon time and one-way milestones across tavern visits, pauses, d
   finishRun(false, {kind:'grapple', ownerName:'Crowned Knight'});
   assert.deepEqual([saved[0].elapsedMs, saved[0].floors, saved[0].depth, saved[0].closestToHome], [9047, 13, 11, 8]);
 
-  startNewRun();
-  enterFloor(10, false);
-  game.curFloor.pickups.push(relic);
-  usePickup(relic);
-  enterFloor(15, false);
-  now += 7000;
-  enterFloor(0, false);
-  assert.deepEqual([saved[1].victory, saved[1].elapsedMs, saved[1].floors, saved[1].closestToHome], [true, 7000, 16, 0]);
+  const climbToCourt = () => {
+    startNewRun();
+    enterFloor(10, false);
+    usePickup(game.curFloor.pickups.find(item => item.kind === 'reliquary'));
+    for (let d = 11; d <= 15; d++) enterFloor(d, false);
+  };
+  for (const exit of [interact, () => updatePlayer(1/60)]) {
+    climbToCourt();
+    for (let d = 14; d >= 10; d--) enterFloor(d, true);
+    for (let d = 11; d <= 15; d++) enterFloor(d, false);
+    game.curFloor.royalPortal = {x:game.player.x, y:game.player.y, active:true};
+    game.time += 1;
+    now += 7000;
+    const before = saved.length;
+    exit();
+    assert.equal(saved.length, before + 1);
+    const run = saved.at(-1);
+    assert.deepEqual([run.victory, run.depth, run.floors, run.closestToHome, run.elapsedMs, run.fate],
+      [true, 15, 15, 0, 7000, 'Returned via Royal Portal']);
+  }
+
+  climbToCourt();
+  for (let d = 14; d >= 0; d--) enterFloor(d, true);
+  assert.deepEqual([saved.at(-1).floors, saved.at(-1).fate], [30, 'Returned the Reliquary']);
 });
 
 test('each Crown Vault ascent counts once across loops, before and after taking the Reliquary', async () => {

@@ -3,7 +3,7 @@ import { createAchievementUI } from './ui.js?v=28';
 import { bindHud } from './hud.js?v=86';
 import { bindSettings } from './settings.js?v=87';
 import { applyGraphicsFilter, keyLabel, menuKey, loadPreferences, storePreferences } from './preferences.js?v=88';
-import { runFate } from './fate.js?v=82';
+import { runFate } from './fate.js?v=83';
 import { bindLedger, favourite, formatTime, recordRun, runFields, saveName, suggestedName } from './ledger.js?v=91';
 import { SFX } from './audio.js?v=26';
 import { createCombat } from './combat.js?v=85';
@@ -310,7 +310,13 @@ function positionPlayer(position) {
   game.player.vy = 0;
 }
 
-function enterFloor(depth, ascending, { openingVault = false } = {}) {
+function returnViaRoyalPortal() {
+  game.sovereignConquered = true;
+  SFX.royalChord();
+  enterFloor(0, false, { viaRoyalPortal: true });
+}
+
+function enterFloor(depth, ascending, { openingVault = false, viaRoyalPortal = false } = {}) {
   if(depth<0||depth>MAX_BONUS_DEPTH)return;
   if(game.curFloor?.vaultMines)game.curFloor.vaultMines=game.mines;
   const from = game.curFloor?.depth;
@@ -322,7 +328,7 @@ function enterFloor(depth, ascending, { openingVault = false } = {}) {
   game.maxDepth = Math.max(game.maxDepth, depth);
   game.floors[depth] ??= depth === 0 ? createTavernFloor() : generateDungeonFloor(depth, p, game.scrollQuest?.targetFloor, game.snailFound ? null : game.snailFloor, game.gravelordRun ? game.gravelordFloor : null);
   if (game.escapeMode && depth < game.curFloor.depth) {
-    game.returnFloors.add(depth);
+    if (!viaRoyalPortal) game.returnFloors.add(depth);
     game.closestToHome = Math.min(game.closestToHome, depth);
   }
   const f = game.curFloor = game.floors[depth];
@@ -346,7 +352,7 @@ function enterFloor(depth, ascending, { openingVault = false } = {}) {
   recordAchievementEvent(game, 'floorChange', {from, to: depth});
 
   if (depth === 0 && game.escapeMode) {
-    finishRun(true);
+    finishRun(true, null, viaRoyalPortal);
     return;
   }
   if (depth === 0) {
@@ -397,7 +403,7 @@ const ATTACK_CONFIRM_HOLD_MS = 180;
 let lastResultAttack = 0;
 let resultPress = null;
 
-function finishRun(victory, killer) {
+function finishRun(victory, killer, viaRoyalPortal = false) {
   if (game.mode !== 'play') return;
   game.mode = victory ? 'victory' : 'gameover';
   updateDungeonClock();
@@ -419,12 +425,12 @@ function finishRun(victory, killer) {
   lastEntry = {
     id: globalThis.crypto?.randomUUID?.() || Date.now() + '-' + Math.random(),
     name: playerName, mode: p.ultra ? 'ultra' : 'normal',
-    depth: game.maxDepth, floors: game.maxDepth + game.returnFloors.size,
+    depth: game.maxDepth, floors: game.maxDepth + (viaRoyalPortal ? 0 : game.returnFloors.size),
     closestToHome: game.closestToHome, elapsedMs: Math.floor(elapsedMs),
     coins: game.coins, weapon: favourite(p.weaponUses, p.weapons[p.activeSlot]),
     hat: favourite(p.hatWear, p.headgear), shoes: favourite(p.shoeWear, p.shoes),
     victory,
-    fate: runFate(victory, killer, game.sovereignConquered)
+    fate: runFate(victory, killer, viaRoyalPortal)
   };
   const entry = lastEntry;
   const stillViewing = () => lastEntry === entry && (game.mode === 'gameover' || game.mode === 'victory');
@@ -777,7 +783,7 @@ function interact() {
     SFX.royalChord();
     enterFloor(11, false, { openingVault: !game.crownVaultUnlocked });
   } else if (interaction.type === 'royalPortal') {
-    game.sovereignConquered=true;SFX.royalChord();enterFloor(0,false);
+    returnViaRoyalPortal();
   } else if (interaction.type === 'up') {
     SFX.stairs();
     enterFloor(f.depth - 1, true);
@@ -1058,7 +1064,7 @@ function updatePlayer(dt) {
   game.camX += (p.x - game.camX) * Math.min(1, dt * 10);
   game.camY += (p.y - game.camY) * Math.min(1, dt * 10);
   if(f.royalPortal?.active&&dist(p.x,p.y,f.royalPortal.x,f.royalPortal.y)<16) {
-    game.sovereignConquered=true;SFX.royalChord();enterFloor(0,false);
+    returnViaRoyalPortal();
   }
 }
 
