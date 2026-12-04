@@ -128,8 +128,8 @@ export function runFields(run, fate) {
   if (run.victory) gear.append(spriteIcon('reliquary', 'Returned the Astral Reliquary'));
   if (run.mode === 'ultra') {
     const heart = document.createElement('img');
-    heart.className = 'item-icon ultra-heart';
-    heart.src = './assets/hud-heart.png?v=3';
+    heart.className = 'item-icon';
+    heart.src = './assets/ultra-heart.png';
     heart.alt = heart.title = 'Ultra-nightmare';
     gear.append(heart);
   }

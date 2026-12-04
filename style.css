@@ -115,7 +115,7 @@ button:focus-visible { outline: 2px solid #c5b081; outline-offset: 3px; }
 #hpText[aria-hidden="true"] {
   visibility: hidden;
 }
-.health-line:has(#hpText[aria-hidden="true"]) #healthIcon, .ultra-heart {
+.health-line:has(#hpText[aria-hidden="true"]) #healthIcon {
   filter: grayscale(1) brightness(.72);
 }
 .weapon-hud { position: relative; display: flex; }
