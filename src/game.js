@@ -1,49 +1,49 @@
 import { createAchievementState, recordAchievementEvent, tickAchievementTimers, getHighScore } from './achievements.js?v=26';
-import { createAchievementUI } from './ui.js?v=26';
-import { bindHud } from './hud.js?v=83';
-import { bindSettings } from './settings.js?v=85';
-import { applyGraphicsFilter, keyLabel, loadPreferences, storePreferences } from './preferences.js?v=86';
-import { runFate } from './fate.js?v=82';
-import { bindLedger, favourite, formatTime, recordRun, runFields, saveName, suggestedName } from './ledger.js?v=82';
+import { createAchievementUI } from './ui.js?v=28';
+import { bindHud } from './hud.js?v=86';
+import { bindSettings } from './settings.js?v=87';
+import { applyGraphicsFilter, keyLabel, menuKey, loadPreferences, storePreferences } from './preferences.js?v=88';
+import { runFate } from './fate.js?v=83';
+import { bindLedger, favourite, formatTime, recordRun, runFields, saveName, suggestedName } from './ledger.js?v=97';
 import { SFX } from './audio.js?v=26';
-import { createCombat } from './combat.js?v=84';
+import { createCombat } from './combat.js?v=85';
 import {
   WEAPONS, HEADGEAR, SHOES, MAGIC_BONUSES, MAX_ITEM_LEVEL, MAX_CROWN_JEWELS, MAX_BONUS_DEPTH, CROWN_VAULT_FLOORS, isWearingLegendaryCrown, CROWN_MESSAGES, TAVERN_NPC_LINES, hasCollectedSnail, consumeSnailForShrine,
   rollPotionColors, rollScrollQuest, rollDungeonTheme, activeWeapon, getWeaponStats, goldMultiplier, itemLevel, tierColor, tierName
 } from './content.js?v=26';
-import { bindInputs } from './input.js?v=83';
-import { createRenderer } from './render.js?v=89';
+import { bindInputs } from './input.js?v=84';
+import { createRenderer } from './render.js?v=90';
 import { buildAllSprites } from './sprites.js?v=26';
 import { TILE, FINAL_DEPTH, clamp, dist, pick, rand, randInt } from './util.js?v=26';
 import {
-  createTavernFloor, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth, resolveWallStuck, isPointOnIce, updateFloorIce
-} from './world.js?v=83';
+  createTavernFloor, enemyRadius, findEnemyPlacement, overlapsSpawnBox, generateDungeonFloor, hasLineOfSight, makeEnemy, moveWithCollision, pickEnemyTypeForDepth, resolveWallStuck, isPointOnIce, updateFloorIce
+} from './world.js?v=84';
 
 const hasDOM = typeof document !== 'undefined';
 const ui = Object.fromEntries([
-  'ledger', 'playerName', 'pauseSettings', 'pauseHighScore', 'pause-trophies', 'keyboardHint', 'nextName', 'endSettingsToggle', 'shady-confirm', 'shadyYes', 'shadyNo',
-  'gameCanvas', 'hud', 'touchControls', 'titleOverlay', 'endOverlay',
-  'hpText', 'fpsCounter',
-  'coinText', 'currentFloor', 'dungeonTime', 'titleBestScore', 'weaponSlot', 'weaponMeterWrap',
-  'weaponMeterFill', 'weaponAmmoText', 'lampPill', 'headPill', 'shoePill', 'crownPill', 'jewelPill', 'sovereignBadge', 'buffBanner', 'buffName',
+  'ledger', 'playerName', 'pauseSettings', 'pauseHighScore', 'pause-trophies', 'nextName', 'endSettingsToggle', 'shady-confirm', 'shadyYes', 'shadyNo',
+  'gameCanvas', 'hud', 'touchControls', 'titleOverlay', 'endOverlay', 'endAttackHint',
+  'healthIcon', 'hpText', 'fpsCounter',
+  'coinText', 'currentFloor', 'dungeonTime', 'titleBestScore', 'weaponSlot', 'weaponMeter',
+  'lampPill', 'headPill', 'shoePill', 'crownPill', 'jewelPill', 'sovereignBadge', 'buffBanner', 'buffName',
   'buffFill', 'toastBanner', 'toastTitle', 'toastDesc', 'interactLabel', 'interactKey', 'btnInteract', 'btnAttack',
   'btnMute', 'game-root', 'dashCooldownOverlay', 'endTitle', 'endSubtitle', 'endMode', 'endRank', 'endLoadout',
-  'endFloors', 'endDepth', 'endTime', 'endGold', 'endNote', 'btnStartGame', 'btnPlayAgain', 'btn-pause', 'pause-overlay', 'btn-resume', 'resumeIcon', 'pause-title', 'pause-hint', 'shrine-confirm', 'btn-shrine-accept', 'btn-shrine-cancel'
+  'endDepth', 'endTime', 'endGold', 'endNote', 'btnStartGame', 'btnPlayAgain', 'btn-pause', 'pause-overlay', 'btn-resume', 'resumeIcon', 'pause-title', 'pause-hint', 'shrine-confirm', 'btn-shrine-accept', 'btn-shrine-cancel'
 ].map(id => [id, hasDOM ? document.getElementById(id) : null]));
 
 const preferences = loadPreferences();
 let playerName = suggestedName();
-const openLedger = hasDOM ? bindLedger(code => preferences.keys.interact.includes(code)) : null;
+const openLedger = hasDOM ? bindLedger(() => preferences.keys) : null;
 let lastEntry;
 let activeSince = null;
 let elapsedMs = 0;
-let displayedSeconds = -1;
+let displayedTimeMs = -1;
 const game = {
   achievements: createAchievementState(),
   mode: 'title', paused: false, setPaused, togglePause, tavernSpeechIdx: 0, time: 0, hitStop: 0, shake: 0,
-  maxDepth: 0, closestToHome: null, returnFloors: new Set(), escapeMode: false, coins: 0, kills: 0, highScore: getHighScore(),
+  maxDepth: 0, escapeMode: false, coins: 0, kills: 0, highScore: getHighScore(),
   toastTimer: 0, horrorFlicker: 0, nextInteraction: 0,
-  floors: [], curFloor: null, player: null,
+  arrival: null, floors: [], curFloor: null, player: null,
   camX: 0, camY: 0,
   potionColors: rollPotionColors(), scrollQuest: rollScrollQuest(), dungeonTheme: rollDungeonTheme(), snailFloor: randInt(1, FINAL_DEPTH), snailFound: false,
   gravelordRun: Math.random() < 0.25, gravelordFloor: randInt(2, 9),
@@ -71,7 +71,7 @@ function refreshHud() {
   }
   renderHud();
 }
-const achievementUI = createAchievementUI(game);
+const achievementUI = createAchievementUI(game, () => preferences.keys);
 game.onAchievementUnlock = () => achievementUI.notify();
 
 const combat = createCombat(game, {
@@ -140,10 +140,11 @@ function syncPauseUi() {
 
 function refreshDungeonTime() {
   const runningMs = activeSince === null ? 0 : performance.now() - activeSince;
-  const seconds = Math.floor((elapsedMs + runningMs) / 1000);
-  if (seconds === displayedSeconds) return;
-  displayedSeconds = seconds;
-  ui.dungeonTime.textContent = formatTime(seconds * 1000);
+  const precision = preferences.showMilliseconds ? 1 : 1000;
+  const timeMs = Math.floor((elapsedMs + runningMs) / precision) * precision;
+  if (timeMs === displayedTimeMs) return;
+  displayedTimeMs = timeMs;
+  ui.dungeonTime.textContent = formatTime(timeMs, preferences.showMilliseconds);
 }
 
 function updateDungeonClock() {
@@ -309,7 +310,13 @@ function positionPlayer(position) {
   game.player.vy = 0;
 }
 
-function enterFloor(depth, ascending, { openingVault = false } = {}) {
+function returnViaRoyalPortal() {
+  game.sovereignConquered = true;
+  SFX.royalChord();
+  enterFloor(0, false, { viaRoyalPortal: true });
+}
+
+function enterFloor(depth, ascending, { openingVault = false, viaRoyalPortal = false } = {}) {
   if(depth<0||depth>MAX_BONUS_DEPTH)return;
   if(game.curFloor?.vaultMines)game.curFloor.vaultMines=game.mines;
   const from = game.curFloor?.depth;
@@ -320,10 +327,6 @@ function enterFloor(depth, ascending, { openingVault = false } = {}) {
   p.poisonGroundT = 0;
   game.maxDepth = Math.max(game.maxDepth, depth);
   game.floors[depth] ??= depth === 0 ? createTavernFloor() : generateDungeonFloor(depth, p, game.scrollQuest?.targetFloor, game.snailFound ? null : game.snailFloor, game.gravelordRun ? game.gravelordFloor : null);
-  if (game.escapeMode && depth < game.curFloor.depth) {
-    game.returnFloors.add(depth);
-    game.closestToHome = Math.min(game.closestToHome, depth);
-  }
   const f = game.curFloor = game.floors[depth];
   updateDungeonClock();
   for (const group of ['projectiles', 'puddles', 'hexes', 'iceBursts', 'vines', 'explosions', 'slashes', 'beams', 'spawners', 'particles', 'floatingTexts', 'horrorEyes']) {
@@ -335,10 +338,17 @@ function enterFloor(depth, ascending, { openingVault = false } = {}) {
   game.nextInteraction = game.time + 0.18;
   positionPlayer(ascending && depth===10 && f.crownReturnPos ? f.crownReturnPos : ascending ? f.spawnDown : f.spawnUp);
 
+  game.arrival = depth > 0 ? {x: p.x, y: p.y, until: game.time + 1.5} : null;
+  for (const enemy of f.enemies) {
+    if (enemy.hp > 0 && overlapsSpawnBox(enemy, p, enemyRadius(enemy))) {
+      Object.assign(enemy, findEnemyPlacement(f, enemy, p, p));
+    }
+  }
+
   recordAchievementEvent(game, 'floorChange', {from, to: depth});
 
   if (depth === 0 && game.escapeMode) {
-    finishRun(true);
+    finishRun(true, null, viaRoyalPortal);
     return;
   }
   if (depth === 0) {
@@ -383,7 +393,13 @@ function enterFloor(depth, ascending, { openingVault = false } = {}) {
   updatePrompt();
 }
 
-function finishRun(victory, killer) {
+const END_SCREEN_INPUT_GUARD_MS = 100;
+const ATTACK_TAP_GAP_MS = 350;
+const ATTACK_CONFIRM_HOLD_MS = 180;
+let lastResultAttack = 0;
+let resultPress = null;
+
+function finishRun(victory, killer, viaRoyalPortal = false) {
   if (game.mode !== 'play') return;
   game.mode = victory ? 'victory' : 'gameover';
   updateDungeonClock();
@@ -405,12 +421,12 @@ function finishRun(victory, killer) {
   lastEntry = {
     id: globalThis.crypto?.randomUUID?.() || Date.now() + '-' + Math.random(),
     name: playerName, mode: p.ultra ? 'ultra' : 'normal',
-    depth: game.maxDepth, floors: game.maxDepth + game.returnFloors.size,
-    closestToHome: game.closestToHome, elapsedMs: Math.floor(elapsedMs),
+    depth: game.maxDepth,
+    elapsedMs: Math.floor(elapsedMs),
     coins: game.coins, weapon: favourite(p.weaponUses, p.weapons[p.activeSlot]),
     hat: favourite(p.hatWear, p.headgear), shoes: favourite(p.shoeWear, p.shoes),
     victory,
-    fate: runFate(victory, killer, game.sovereignConquered)
+    fate: runFate(victory, killer, viaRoyalPortal)
   };
   const entry = lastEntry;
   const stillViewing = () => lastEntry === entry && (game.mode === 'gameover' || game.mode === 'victory');
@@ -433,7 +449,6 @@ function finishRun(victory, killer) {
   ui.endMode.textContent = entry.mode === 'ultra' ? 'Ultra-nightmare' : 'Classic';
   ui.endSubtitle.replaceChildren(fields.fate);
   ui.endLoadout.replaceChildren(fields.gear);
-  ui.endFloors.replaceChildren(fields.progress);
   ui.endDepth.replaceChildren(fields.depth);
   ui.endTime.replaceChildren(fields.duration);
   ui.endGold.replaceChildren(fields.gold);
@@ -449,12 +464,15 @@ function finishRun(victory, killer) {
   ui.btnPlayAgain.disabled = true;
   ui.endOverlay.classList.remove('hidden');
   ui.endTitle.focus({ preventScroll: true });
+  lastResultAttack = performance.now();
+  resultPress = null;
+  ui.endAttackHint.textContent = '';
   setTimeout(() => {
     if (!stillViewing()) return;
     ui.btnPlayAgain.disabled = false;
     ui.endSettingsToggle.disabled = false;
     ui.btnPlayAgain.focus({ preventScroll: true });
-  }, 1000);
+  }, END_SCREEN_INPUT_GUARD_MS);
 }
 
 function startNewRun() {
@@ -466,7 +484,7 @@ function startNewRun() {
     achievements: createAchievementState(),
     crownVaultUnlocked: false, sovereignConquered: false, crownGateToastAt: 0,
     gravelordRun: Math.random() < 0.25, gravelordFloor: randInt(2, 9), gravelordDefeated: false, gravelordAwakened: false, snailConsumed: false, pendingShrine: null,
-    mode: 'play', paused: false, tavernSpeechIdx: randInt(0, TAVERN_NPC_LINES.length - 1), time: 0, hitStop: 0, shake: 0, maxDepth: 0, closestToHome: null, returnFloors: new Set(), escapeMode: false,
+    mode: 'play', paused: false, tavernSpeechIdx: randInt(0, TAVERN_NPC_LINES.length - 1), time: 0, hitStop: 0, shake: 0, maxDepth: 0, escapeMode: false,
     coins: 0, kills: 0, crownTributeLevel: 0, potionColors: rollPotionColors(), scrollQuest: rollScrollQuest(), dungeonTheme: rollDungeonTheme(), snailFloor: randInt(1, FINAL_DEPTH), snailFound: false, floors: [], player: createPlayer()
   });
   elapsedMs = 0;
@@ -725,7 +743,6 @@ function usePickup(pickup) {
   } else if (pickup.kind === 'reliquary') {
     f.pickups.splice(index, 1);
     game.escapeMode = true;
-    game.closestToHome = f.depth;
     game.shake = 10;
     f.respawnTimer = 2.6;
     SFX.unlock();
@@ -760,7 +777,7 @@ function interact() {
     SFX.royalChord();
     enterFloor(11, false, { openingVault: !game.crownVaultUnlocked });
   } else if (interaction.type === 'royalPortal') {
-    game.sovereignConquered=true;SFX.royalChord();enterFloor(0,false);
+    returnViaRoyalPortal();
   } else if (interaction.type === 'up') {
     SFX.stairs();
     enterFloor(f.depth - 1, true);
@@ -1041,7 +1058,7 @@ function updatePlayer(dt) {
   game.camX += (p.x - game.camX) * Math.min(1, dt * 10);
   game.camY += (p.y - game.camY) * Math.min(1, dt * 10);
   if(f.royalPortal?.active&&dist(p.x,p.y,f.royalPortal.x,f.royalPortal.y)<16) {
-    game.sovereignConquered=true;SFX.royalChord();enterFloor(0,false);
+    returnViaRoyalPortal();
   }
 }
 
@@ -1085,8 +1102,11 @@ function updateAmbience(dt) {
     if (Math.random() < 0.35) spawnParticles(spawner.x, spawner.y, '#9c42ff', 1, 30);
     spawner.t -= dt;
     if (spawner.t <= 0) {
-      f.enemies.push(makeEnemy(spawner.type, spawner, f.depth, f.depth>=11 && Math.random()<CROWN_VAULT_FLOORS[f.depth].wardenChance));
-      spawnParticles(spawner.x, spawner.y, '#c56bff', 12, 85);
+      const enemy = makeEnemy(spawner.type, spawner, f.depth, f.depth>=11 && Math.random()<CROWN_VAULT_FLOORS[f.depth].wardenChance);
+      if (!overlapsSpawnBox(enemy, p, enemyRadius(enemy))) {
+        f.enemies.push(enemy);
+        spawnParticles(spawner.x, spawner.y, '#c56bff', 12, 85);
+      }
       game.spawners.splice(i, 1);
     }
   }
@@ -1321,41 +1341,72 @@ if (hasDOM) {
       }
     });
   }
+  const titleStart = ui.btnStartGame;
   for (const [overlay, ...buttons] of [
+    [ui.titleOverlay, titleStart],
     [ui['pause-overlay'], ui['btn-resume'], ui.pauseSettings, ui.pauseHighScore, ui['pause-trophies']],
     [ui['shrine-confirm'], ui['btn-shrine-accept'], ui['btn-shrine-cancel']],
+    [ui['shady-confirm'], ui.shadyYes, ui.shadyNo],
     [ui.endOverlay, ui.btnPlayAgain, ui.endSettingsToggle]
   ]) {
-    overlay.addEventListener('keydown', event => {
+    const welcome = overlay === ui.titleOverlay;
+    const results = overlay === ui.endOverlay;
+    const shady = overlay === ui['shady-confirm'];
+    (welcome ? document : overlay).addEventListener('keydown', event => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
       const index = buttons.indexOf(event.target);
-      if (index < 0 && event.target !== ui.endTitle) return;
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
-      if (!['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) return;
+      const onTitlePage = welcome && game.mode === 'title' && event.target === document.body;
+      if (index < 0 && !onTitlePage && event.target !== ui.endTitle && event.target !== ui.resumeIcon) return;
+      const key = menuKey(preferences.keys, event.code);
+      if (key === 'Escape') return; // Game input owns pause and cancellation.
+      const toggle = shady && ['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(key);
+      if (!toggle && !['Enter', 'ArrowDown', 'ArrowUp'].includes(key)) {
+        if (event.key === ' ' || event.key === 'Enter') event.preventDefault();
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
-      if (buttons[0].disabled || event.repeat) return;
-      if (event.key === 'ArrowDown') buttons[Math.min(index + 1, buttons.length - 1)].focus();
-      else if (event.key === 'ArrowUp') buttons[Math.max(index - 1, 0)].focus();
+      if (event.repeat) return;
+      if (results && preferences.keys.attack.includes(event.code)) {
+        const now = performance.now();
+        // An isolated tap confirms on release. During a burst, a deliberate
+        // short hold can confirm without waiting for the tapping to subside.
+        resultPress = buttons[0].disabled || index < 0 ? null : {
+          code:event.code, button:event.target, start:now, inBurst:now - lastResultAttack < ATTACK_TAP_GAP_MS
+        };
+        lastResultAttack = now;
+        return;
+      }
+      if (buttons[0].disabled) return;
+      if (toggle) buttons[index === 0 ? 1 : 0].focus();
+      else if (key === 'ArrowDown') buttons[Math.min(Math.max(0, index) + 1, buttons.length - 1)].focus();
+      else if (key === 'ArrowUp') buttons[Math.max(index - 1, 0)].focus();
+      else if (onTitlePage) titleStart.click();
       else if (event.target !== ui.endTitle) event.target.click();
     });
   }
-  // A Space released after combat must never activate the newly focused button.
+  ui.endOverlay.addEventListener('focusout', () => { resultPress = null; });
+  window.addEventListener('blur', () => { resultPress = null; });
   ui.endOverlay.addEventListener('keyup', event => {
     if (event.key === ' ') event.preventDefault();
+    if (!preferences.keys.attack.includes(event.code)) return;
+    event.preventDefault();
+    const now = performance.now();
+    lastResultAttack = now;
+    if (resultPress?.code !== event.code) return;
+    const press = resultPress;
+    resultPress = null;
+    if (press.button !== event.target || press.button.disabled) return;
+    if (press.inBurst && now - press.start < ATTACK_CONFIRM_HOLD_MS) {
+      ui.endAttackHint.textContent = 'Hold ' + keyLabel(event.code) + ' to confirm';
+      return;
+    }
+    ui.endAttackHint.textContent = '';
+    press.button.click();
   });
   ui.btnPlayAgain.addEventListener('click', startNewRun);
   ui.shadyYes.addEventListener('click', () => answerShady(true));
   ui.shadyNo.addEventListener('click', () => answerShady(false));
-  ui['shady-confirm'].addEventListener('keydown', event => {
-    if (event.code === 'Tab' || ['up','down','left','right'].some(action => preferences.keys[action].includes(event.code))) {
-      event.preventDefault();
-      (document.activeElement === ui.shadyYes ? ui.shadyNo : ui.shadyYes).focus();
-    } else if (preferences.keys.interact.includes(event.code) && !event.repeat) {
-      event.preventDefault();
-      event.stopPropagation();
-      answerShady(document.activeElement === ui.shadyYes);
-    }
-  });
 }
 function applyAudioPreference() {
   SFX.muted = !preferences.sound;
@@ -1364,6 +1415,9 @@ function applyAudioPreference() {
 }
 
 function applyPreferences() {
+  ui['game-root'].classList.toggle('show-fps', preferences.showFps);
+  displayedTimeMs = -1;
+  refreshDungeonTime();
   const keys = preferences.keys;
   ui.interactKey.textContent = keyLabel(keys.interact[0]);
   applyAudioPreference();
@@ -1371,9 +1425,6 @@ function applyPreferences() {
   const pause = keyLabel(keys.pause[0]) + ' / Esc';
   ui['btn-pause'].title = 'Pause (' + pause + ')';
   ui['pause-hint'].textContent = 'Press ' + keyLabel(keys.pause[0]) + ' or Esc to resume';
-  const move = ['up','left','down','right'].map(id => keyLabel(keys[id][0])).join(' ');
-  ui.keyboardHint.textContent = 'Move ' + move + ' · Attack ' + keyLabel(keys.attack[0]) +
-    ' · Dash ' + keyLabel(keys.dash[0]) + ' · Use ' + keyLabel(keys.interact[0]) + ' · Swap ' + keyLabel(keys.swap[0]);
 }
 ui.btnMute?.addEventListener('pointerdown', event => event.preventDefault());
 ui.btnMute?.addEventListener('keydown', event => {

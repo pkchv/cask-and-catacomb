@@ -334,6 +334,94 @@ test('Void Warlock fires slow six-second homing orbs with a larger hit radius', 
   assert.equal(game.projectiles.length, 0);
 });
 
+function assertSpawnClear(enemy, player) {
+  const edge = 48 + Math.min(enemy.size * 0.38, 11);
+  assert(Math.max(Math.abs(enemy.x - player.x), Math.abs(enemy.y - player.y)) >= edge,
+    enemy.name + ' overlaps the player spawn box');
+}
+
+test('sludge splits outside the player box and skips splits in a sealed pocket', () => {
+  for (const sealed of [false, true]) {
+    const {game, player, enemy, combat} = meleeFixture('sword', 'sludge');
+    const f = game.curFloor;
+    if (sealed) {
+      for (const row of f.grid) row.fill(T.WALL);
+      f.grid[Math.floor(enemy.y / 24)][Math.floor(enemy.x / 24)] = T.FLOOR;
+    }
+    combat.damageEnemy(enemy, enemy.hp + 1);
+    const minis = f.enemies.filter(e => e.isMini);
+    assert.equal(minis.length, sealed ? 0 : 2);
+    for (const mini of minis) assertSpawnClear(mini, player);
+  }
+});
+
+test('portal warnings recheck the player box on the frame the mob appears', async () => {
+  const {gameFixture} = await import('./game-fixture.mjs');
+  const {game, startNewRun, enterFloor, update} = await gameFixture();
+  startNewRun();
+  enterFloor(1, false);
+  const f = game.curFloor, p = game.player;
+  f.enemies.length = 0;
+  f.respawnTimer = Infinity;
+  const room = f.rooms[0];
+  const warning = {x:(room.cx + 0.5) * 24, y:(room.cy + 0.5) * 24, t:0.01, type:'bat'};
+  const far = f.spawnTiles.find(pt => Math.hypot(pt.x - warning.x, pt.y - warning.y) > 160);
+  game.spawners.push(warning, {...far, type:'spitter', t:0.01});
+  // The center is outside the box on one axis, but the bat's hitbox still overlaps it.
+  p.x = warning.x + 49;
+  p.y = warning.y + 35;
+  update(0.02);
+  assert.equal(game.spawners.length, 0);
+  assert.deepEqual(f.enemies.map(e => e.type), ['spitter']);
+});
+
+test('both stairs and the Crown return clear living defenders without replacing them', async () => {
+  const {gameFixture} = await import('./game-fixture.mjs');
+  const {game, startNewRun, enterFloor} = await gameFixture();
+  startNewRun();
+  for (const [depth, ascending, landing] of [[2,false,'spawnUp'], [2,true,'spawnDown'], [10,true,'crownReturnPos']]) {
+    const f = game.floors[depth] ??= generateDungeonFloor(depth);
+    const guard = makeEnemy('knight', f[landing], depth, true, false, true);
+    guard.hp = 2;
+    f.enemies.push(guard);
+    enterFloor(depth, ascending);
+    assert.equal(game.player.x, f[landing].x);
+    assert.equal(game.player.y, f[landing].y);
+    assert(f.enemies.includes(guard) && guard.isFloorBoss && guard.hp === 2);
+    assert(!collidesWorld(f, guard.x, guard.y, 11));
+    for (const e of f.enemies) assertSpawnClear(e, game.player);
+  }
+});
+
+test('arrival prevents a ready shot until the player waits, leaves, or attacks', async () => {
+  const {gameFixture} = await import('./game-fixture.mjs');
+  const {game, startNewRun, enterFloor, combat, update} = await gameFixture();
+  startNewRun();
+  for (const end of ['wait', 'leave', 'attack']) {
+    enterFloor(1, false);
+    const f = game.curFloor, p = game.player;
+    const shooter = makeEnemy('crossbowman', p, 1);
+    Object.assign(shooter, {hp:1000, state:'aiming', stateT:0.001, telegraphX:p.x, telegraphY:p.y});
+    f.enemies = [shooter];
+    game.paused = true;
+    update(3);
+    game.paused = false;
+    game.time += 1.49;
+    combat.updateEnemies(0.02);
+    assert.equal(game.projectiles.length, 0);
+    assert.equal(combat.damagePlayer(1, shooter), false);
+    if (end === 'wait') game.time += 0.02;
+    if (end === 'leave') {
+      p.x += 50;
+      combat.updateEnemies(0.0001);
+      p.x -= 50;
+    }
+    if (end === 'attack') combat.attack();
+    combat.updateEnemies(0.02);
+    assert(game.projectiles.some(shot => shot.from === 'enemy'), end);
+  }
+});
+
 test('Lich summons frail Dread Skeletons while normal floors exclude them', () => {
   const { enemy, game, combat } = meleeFixture('sword', 'lich');
   enemy.atkCd = 0;
@@ -343,6 +431,7 @@ test('Lich summons frail Dread Skeletons while normal floors exclude them', () =
     combat.updateEnemies(1 / 60);
     const summons = game.curFloor.enemies.filter(e => e.type === 'dreadSkeleton');
     assert.equal(summons.length, 2);
+    for (const summon of summons) assertSpawnClear(summon, game.player);
     assert(summons.every(e => e.hp === 2 && e.spd === 122 && !e.isInitial));
     for (let depth = 1; depth <= 10; depth++) {
       const floor = generateDungeonFloor(depth);
@@ -496,10 +585,9 @@ test('item upgrades persist through swapping, cap at Lv.6 and salvage duplicates
   game.slashes=[{weaponId:'ghostraffe',x:200,y:170,angle:0,range:150,life:0.11,maxLife:0.22}];
   p.weapons=['ghostraffe'];renderer.draw(game);
   assert(elements.get('weaponSlot').children[0].title.includes('LEGENDARY'));
-  assert.equal(elements.get('weaponSlot').style.color,'#ffd84d');
+  assert.equal(elements.get('weaponSlot').children[1].textContent,'6');
   p.itemLevels.ghostraffe=1;p.headgear=null;p.shoes=null;p.lampLevel=1;refreshHud();
-  assert.equal(elements.get('weaponSlot').style.color,'');
-  assert.equal(elements.get('headPill').style.color,'');
+  assert.equal(elements.get('weaponSlot').children[1].textContent,'1');
   // Rollers retain their full tangent velocity when their other axis hits a wall.
   const floor=game.curFloor;
   for(let y=1;y<floor.h-1;y++)floor.grid[y][7]=T.WALL;
@@ -2237,7 +2325,10 @@ test('shrine USE confirmation pauses safely, cancellation preserves the Snail, a
   combat.updateGravelord(1.01);assert.equal(s.state,'done');assert.equal(f.enemies.filter(e=>e.type==='gravelord').length,1);
   assert.deepEqual(new Set(f.enemies.filter(e=>e.type!=='gravelord').map(e=>e.type)),new Set(['glArbalist','glSludge','glTickDrone']));
   assert(f.blightTiles.length>=4&&f.blightTiles.length<=6);assert(f.blightTiles.every(t=>isWalkableTile(f,t.tx,t.ty)));
-  for(const e of f.enemies)assert.equal(collidesWorld(f,e.x,e.y,9),false);
+  for(const e of f.enemies) {
+    assertSpawnClear(e, game.player);
+    assert.equal(collidesWorld(f,e.x,e.y,9),false);
+  }
   combat.updateGravelord(2);assert.equal(f.enemies.filter(e=>e.type==='gravelord').length,1);
   enterFloor(0,true);enterFloor(2,false);assert.equal(game.curFloor,f);assert.equal(s.state,'done');
 });
@@ -2698,7 +2789,7 @@ test('surprise DOM trophies show saved unlocks only and recycle one timed toast 
     const el=id=>document.getElementById(id);
     for(const id of ['lifetime-trophies','run-trophies']){const c=el(id);c.children=[];c.appendChild=row=>c.children.push(row);}
     el('trophy-modal').classList.add('hidden');const ui=createAchievementUI(g);g.onAchievementUnlock=ui.notify;
-    el('title-trophies').dispatch('click');assert.equal(el('trophy-empty').style.display,'');assert.equal(el('lifetime-trophies').children.length,0);
+    el('pause-trophies').dispatch('click');assert.equal(el('trophy-empty').style.display,'');assert.equal(el('lifetime-trophies').children.length,0);
     el('trophy-close').dispatch('click');assert(el('trophy-modal').classList.contains('hidden'));
     a.recordAchievementEvent(g,'snailCollect');a.recordAchievementEvent(g,'gravelordAwaken');
     assert.equal(el('ach-title').textContent,'Wet Friend');assert.equal(g.achievements.toastQueue.length,1);assert.equal(timers.shift().ms,2200);
@@ -2708,7 +2799,7 @@ test('surprise DOM trophies show saved unlocks only and recycle one timed toast 
     timers.shift().fn();assert.equal(el('ach-title').textContent,'Bald');timers.shift().fn();timers.shift().fn();
     assert(el('ach-title').textContent.startsWith('I Came Into This Basement'));assert.equal(timers.shift().ms,2200);
     ui.showEnd();assert.equal(Number(el('endScore').textContent),123+a.getRunAchievementPoints(g));assert(!el('newHighScore').classList.contains('hidden'));
-    el('title-trophies').dispatch('click');
+    el('pause-trophies').dispatch('click');
     const titles=el('lifetime-trophies').children.map(row=>row.textContent).join('\n');
     assert(titles.includes('Wet Friend'));assert(!titles.includes('Spider-Hater'));assert(!titles.includes('???'));assert(!titles.includes('/ 70'));
     ui.reset();
@@ -2949,27 +3040,41 @@ test('HUD meters switch with equipped weapons and return the dash indicator to r
   const {gameFixture} = await import('./game-fixture.mjs');
   const {game, elements, startNewRun, usePickup, update} = await gameFixture();
   startNewRun();
-  const heat = elements.get('weaponMeterWrap');
-  const ammo = elements.get('weaponAmmoText');
+  const meter = elements.get('weaponMeter');
   const dash = elements.get('dashCooldownOverlay');
   function equip(weaponId) {
     const pickup = {kind: 'weapon', weaponId, x: game.player.x, y: game.player.y};
     game.curFloor.pickups.push(pickup);
     usePickup(pickup);
   }
-  assert.equal(heat.style.display, 'none');
+  assert.equal(meter.hidden, true);
   equip('flame');
   game.player.heat = 30;
   game.player.dashCd = 0.1;
   update(1 / 60);
-  assert.equal(heat.style.display, 'block');
-  assert.equal(elements.get('weaponMeterFill').style.width, game.player.heat + '%');
+  assert.equal(meter.hidden, false);
+  assert.equal(meter.value, game.player.heat / 100);
   assert.notEqual(dash.style.transform, 'scaleY(0)');
+  equip('laser');
+  game.player.instability = 80;
+  update(1 / 60);
+  assert.equal(meter.hidden, false);
+  assert.equal(meter.value, game.player.instability / 100);
+  assert.equal(meter.style.color, '#ff3bff');
   equip('colt');
   game.player.coltAmmo = 2;
   for (let i = 0; i < 7; i++) update(1 / 60);
-  assert.equal(heat.style.display, 'none');
-  assert.equal(ammo.style.display, 'inline');
-  assert.equal(ammo.textContent, '2/' + getWeaponStats(game.player, 'colt').maxAmmo);
+  const colt = getWeaponStats(game.player, 'colt');
+  assert.equal(meter.hidden, false);
+  assert.equal(meter.value, 2 / colt.maxAmmo);
+  game.player.coltAmmo = 0;
+  game.player.reloadTimer = colt.reloadTime / 2;
+  update(1 / 60);
+  assert.equal(meter.value, 1 - game.player.reloadTimer / colt.reloadTime);
+  assert.equal(meter.title, 'Reloading');
+  while (game.player.reloadTimer > 0) update(1 / 60);
+  assert.equal(meter.value, 1);
+  equip('bow');
+  assert.equal(meter.hidden, true);
   assert.equal(dash.style.transform, 'scaleY(0)');
 });

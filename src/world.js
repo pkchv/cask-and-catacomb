@@ -465,6 +465,44 @@ export function collidesWorld(floor, x, y, radius) {
   return isTileSolid(floor, x1, y2) || (x2 !== x1 && isTileSolid(floor, x2, y2));
 }
 
+// Boss artwork can be wider than a corridor. Use the movement hitbox for placement too.
+export const enemyRadius = enemy => Math.min(enemy.size * 0.38, TILE / 2 - 1);
+
+export function overlapsSpawnBox(point, player, radius = 0) {
+  const edge = 2 * TILE + radius;
+  return Math.abs(point.x - player.x) < edge && Math.abs(point.y - player.y) < edge;
+}
+
+export function findEnemyPlacement(floor, enemy, player, origin = enemy, maxSteps = Infinity) {
+  const radius = enemyRadius(enemy);
+  const clear = point => !overlapsSpawnBox(point, player, radius) &&
+    !floor.props.some(p => p.hp > 0 && dist(p.x, p.y, point.x, point.y) < radius + 9) &&
+    !floor.enemies.some(e => e !== enemy && e.hp > 0 && dist(e.x, e.y, point.x, point.y) < radius + enemyRadius(e));
+  if (!collidesWorld(floor, enemy.x, enemy.y, radius) && clear(enemy) &&
+      hasLineOfSight(floor, origin.x, origin.y, enemy.x, enemy.y)) return {x: enemy.x, y: enemy.y};
+
+  // Search outwards through connected tiles. A split or summon stays near its source.
+  const start = tileIndex(floor, origin);
+  const visited = new Set([start]);
+  let frontier = [start];
+  for (let steps = 0; frontier.length && steps <= maxSteps; steps++) {
+    const next = [];
+    for (const index of frontier) {
+      const x = index % floor.w, y = Math.floor(index / floor.w);
+      const point = center(x, y);
+      if (!collidesWorld(floor, point.x, point.y, radius) && clear(point)) return point;
+      for (const [dx, dy] of CARDINAL_STEPS) {
+        const neighbor = index + dx + dy * floor.w;
+        if (visited.has(neighbor) || isTileSolid(floor, x + dx, y + dy)) continue;
+        visited.add(neighbor);
+        next.push(neighbor);
+      }
+    }
+    frontier = next;
+  }
+  return null;
+}
+
 export function nearestWalkablePoint(floor, point, radius = 9) {
   let nearest = floor.spawnUp;
   let best = Infinity;

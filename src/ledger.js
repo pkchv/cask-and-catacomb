@@ -1,6 +1,7 @@
-import { compareRuns, MAX_BOARD_GOLD, MAX_BOARD_SECONDS, runScore, validRun } from './ranking.js?v=26';
+import { defaultKeys, menuKey } from './preferences.js?v=87';
+import { compareRuns, MAX_BOARD_GOLD, MAX_BOARD_SECONDS, runScore, validRun } from './ranking.js?v=28';
 import { lootLocker } from './lootlocker-config.js';
-import { fetchRunPage, submitRun } from './lootlocker.js?v=26';
+import { fetchRunPage, submitRun } from './lootlocker.js?v=28';
 import { HEADGEAR, SHOES, WEAPONS } from './content.js?v=26';
 import { gearIcon, spriteIcon } from './item-icons.js?v=82';
 import { pick } from './util.js?v=26';
@@ -39,10 +40,16 @@ export function favourite(usage, fallback) {
 const compactGold = new Intl.NumberFormat('en', {notation: 'compact', maximumFractionDigits: 1});
 export const formatGold = value => compactGold.format(Math.min(value, MAX_BOARD_GOLD)).replace('K', 'k');
 
-export function formatTime(elapsedMs) {
-  const total = Math.min(Math.floor(elapsedMs / 1000), MAX_BOARD_SECONDS);
-  return [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60]
+function clockTime(ms, showMilliseconds) {
+  const total = Math.floor(ms / 1000);
+  const clock = [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60]
     .map(part => String(part).padStart(2, '0')).join(':');
+  return showMilliseconds ? clock + '.' + String(ms % 1000).padStart(3, '0') : clock;
+}
+
+export function formatTime(elapsedMs, showMilliseconds = false) {
+  const ms = Math.min(Math.floor(elapsedMs), (MAX_BOARD_SECONDS + 1) * 1000 - 1);
+  return clockTime(ms, showMilliseconds);
 }
 
 function saveRun(run) {
@@ -118,6 +125,14 @@ function textElement(tag, className, value) {
 export function runFields(run, fate) {
   const gear = document.createElement('div');
   gear.className = 'ledger-gear';
+  if (run.victory) gear.append(spriteIcon('reliquary', 'Returned the Astral Reliquary'));
+  if (run.mode === 'ultra') {
+    const heart = document.createElement('img');
+    heart.className = 'item-icon';
+    heart.src = './assets/ultra-heart.png';
+    heart.alt = heart.title = 'Ultra-nightmare';
+    gear.append(heart);
+  }
   gear.append(
     gearIcon(WEAPONS[run.weapon], 'Weapon'),
     gearIcon(HEADGEAR[run.hat], 'Hat'),
@@ -127,28 +142,52 @@ export function runFields(run, fate) {
   duration.title = run.elapsedMs.toLocaleString('en') + ' ms in the dungeon';
   const gold = textElement('span', 'ledger-coins', formatGold(run.coins));
   gold.title = run.coins.toLocaleString('en') + ' gold';
-  const progress = textElement('span', 'ledger-floor', run.floors);
-  progress.title = 'New depths and homeward floors reached with the Reliquary';
-  return { fate: textElement('span', 'ledger-fate', fate), gear, progress,
+  return { fate: textElement('span', 'ledger-fate', fate), gear,
     depth: textElement('span', 'ledger-depth', run.depth ? '−' + run.depth : 'Tavern'), duration, gold };
+}
+
+function fitScoreColumns(rows) {
+  const showHours = rows.some(({run}) => run.elapsedMs >= 3_600_000);
+  // Whole seconds suffice when they distinguish every distinct finish time.
+  const times = new Set(rows.map(({run}) => run.elapsedMs));
+  const seconds = new Set(Array.from(times, ms => Math.floor(ms / 1000)));
+  const showMilliseconds = seconds.size < times.size;
+  const fields = rows.map(({run, duration, gold}) => {
+    const clock = clockTime(run.elapsedMs, showMilliseconds);
+    const time = document.createElement('span');
+    time.textContent = showHours ? clock : clock.slice(3);
+    duration.replaceChildren(time);
+    const coins = document.createElement('span');
+    coins.textContent = String(run.coins);
+    gold.replaceChildren(coins);
+    return {duration, time, gold, coins, run};
+  });
+  // Read all widths before changing text so the whole time column shares one precision.
+  const overflows = (text, cell) => text.getBoundingClientRect().width > cell.getBoundingClientRect().width + 0.05;
+  const hideMilliseconds = showMilliseconds && fields.some(({time, duration}) => overflows(time, duration));
+  const compactCoins = fields.filter(({coins, gold}) => overflows(coins, gold));
+  if (hideMilliseconds) {
+    for (const {time} of fields) time.textContent = time.textContent.split('.')[0];
+  }
+  for (const {coins, run} of compactCoins) coins.textContent = compactGold.format(run.coins).replace('K', 'k');
 }
 
 function renderRow(run, rank, currentId) {
   const row = document.createElement('li');
   row.className = 'ledger-row' + (run.id === currentId ? ' latest-run' : '');
   const player = textElement('strong', 'ledger-name', run.name);
-  const marks = [];
-  if (run.victory) marks.push(spriteIcon('reliquary', 'Returned the Astral Reliquary'));
-  if (run.mode === 'ultra') marks.push(spriteIcon('shady', 'Ultra-nightmare · Shady Fella in a Trench Coat'));
-  player.prepend(...marks);
   const boardFate = run.fate.replace(/ (?:on floor [−-]\d+|in the Tavern)\.$/, '');
-  const { fate, gear, progress, depth, duration, gold } = runFields(run, boardFate);
+  const { fate, gear, depth, duration, gold } = runFields(run, boardFate);
+  // Reserve room for full values before measuring how many rows fit vertically.
+  duration.textContent = clockTime(run.elapsedMs, true);
+  gold.textContent = String(run.coins);
+  gold.title = run.coins + ' gold';
   const stats = document.createElement('div');
   stats.className = 'ledger-stats';
-  stats.append(progress, depth, duration, gold);
+  stats.append(depth, duration, gold);
   row.append(textElement('span', 'ledger-rank', rank == null ? '—' : String(rank).padStart(2, '0')),
     player, fate, gear, stats);
-  return row;
+  return {row, run, duration, gold};
 }
 
 async function readThrough(sources, mode, needsMore, count) {
@@ -182,7 +221,7 @@ function publishedRuns(sources, mode) {
   return [...scores.values()].sort(compareRuns);
 }
 
-export function bindLedger(isUseKey = code => code === 'KeyE') {
+export function bindLedger(bindings = () => defaultKeys) {
   const byId = id => document.getElementById(id);
   const dialog = byId('ledger');
   const buttons = { normal: byId('normiesBoard'), ultra: byId('ultraBoard'), personal: byId('personalBoard') };
@@ -205,20 +244,22 @@ export function bindLedger(isUseKey = code => code === 'KeyE') {
     if (!personal) {
       while (rank > 1 && runs[start] && compareRuns(runs[rank - 2], runs[start]) === 0) rank--;
     }
-    runs.slice(start, start + maxRows).forEach((run, i) => {
+    const rows = runs.slice(start, start + maxRows).map((run, i) => {
       if (personal) rank = board.places.get(run.id);
       else if (i && compareRuns(run, runs[start + i - 1])) rank = start + i + 1;
-      list.append(renderRow(run, rank, latestId));
+      return renderRow(run, rank, latestId);
     });
+    for (const {row} of rows) list.append(row);
     const total = Math.max(runs.length, board.total);
     byId('ledgerEmpty').hidden = runs.length > 0 || !status.hidden;
     pager.hidden = start === 0 && list.children.length >= total;
     // Keep the footer in the measurement once it becomes necessary.
     while (list.children.length > 1 && results.scrollHeight > results.clientHeight) {
       pager.hidden = false;
-      list.lastElementChild.remove();
+      rows.pop().row.remove();
     }
-    const end = start + list.children.length;
+    fitScoreColumns(rows);
+    const end = start + rows.length;
     if (board.starts[page + 1] !== end) board.starts.length = page + 1;
     board.end = end;
     prev.disabled = page === 0 || board.loading;
@@ -349,8 +390,21 @@ export function bindLedger(isUseKey = code => code === 'KeyE') {
       if (state === board) render();
     });
   }
+  const viewport = window.visualViewport;
+  function positionDialog() {
+    if (!viewport || !dialog.open) return;
+    dialog.style.setProperty('--viewport-x', viewport.offsetLeft + 'px');
+    dialog.style.setProperty('--viewport-y', viewport.offsetTop + 'px');
+  }
+  function sizeDialog() {
+    if (!viewport) return;
+    dialog.style.setProperty('--viewport-width', viewport.width + 'px');
+    dialog.style.setProperty('--viewport-height', viewport.height + 'px');
+    positionDialog();
+  }
   function refit() {
     if (!dialog.open) return;
+    sizeDialog();
     for (const state of boards.values()) {
       state.page = 0;
       state.starts = [0];
@@ -358,6 +412,8 @@ export function bindLedger(isUseKey = code => code === 'KeyE') {
     render();
   }
   window.addEventListener('resize', refit);
+  viewport?.addEventListener('resize', refit);
+  viewport?.addEventListener('scroll', positionDialog);
   document.fonts?.addEventListener('loadingdone', refit);
   prev.addEventListener('click', () => changePage(-1));
   next.addEventListener('click', () => changePage(1));
@@ -385,18 +441,24 @@ export function bindLedger(isUseKey = code => code === 'KeyE') {
   dialog.addEventListener('keydown', event => {
     event.stopPropagation();
     if (event.altKey || event.ctrlKey || event.metaKey) return;
-    const arrow = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.code);
-    const closeKey = !arrow && isUseKey(event.code) && !(['Space', 'Enter'].includes(event.code) && event.target.tagName === 'BUTTON');
-    const tabEdge = event.target === buttons[board.mode] && ['Home', 'End'].includes(event.code);
-    if (!arrow && !closeKey && !tabEdge) return;
+    const keys = bindings();
+    const key = menuKey(keys, event.code);
+    const arrow = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key);
+    const closeKey = key === 'Escape' || keys.interact.includes(event.code);
+    const tabEdge = event.target === buttons[board.mode] && ['Home', 'End'].includes(key);
+    if (!arrow && !closeKey && !tabEdge && key !== 'Enter') {
+      if ([' ', 'Enter'].includes(event.key)) event.preventDefault();
+      return;
+    }
     event.preventDefault();
     if (event.repeat) return;
     if (closeKey) dialog.close();
-    else if (event.code === 'ArrowUp' || event.code === 'ArrowDown') changePage(event.code === 'ArrowUp' ? -1 : 1);
+    else if (key === 'Enter') event.target.closest('button')?.click();
+    else if (key === 'ArrowUp' || key === 'ArrowDown') changePage(key === 'ArrowUp' ? -1 : 1);
     else {
-      const step = event.code === 'ArrowRight' ? 1 : -1;
+      const step = key === 'ArrowRight' ? 1 : -1;
       let index = (tabs.indexOf(board.mode) + step + tabs.length) % tabs.length;
-      if (tabEdge) index = event.code === 'Home' ? 0 : tabs.length - 1;
+      if (tabEdge) index = key === 'Home' ? 0 : tabs.length - 1;
       show(tabs[index]);
       buttons[board.mode].focus({ preventScroll: true });
     }
@@ -407,6 +469,7 @@ export function bindLedger(isUseKey = code => code === 'KeyE') {
     sources.clear();
     latestId = id;
     dialog.showModal();
+    sizeDialog();
     show(mode);
     buttons[mode].focus({preventScroll:true});
   };
