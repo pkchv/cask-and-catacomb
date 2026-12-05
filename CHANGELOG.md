@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The mobile gamepad has round, translucent buttons and a fixed Use button that lights up near an interaction. Players can steer, attack, and tap another action with separate fingers. Players can also slide from Attack and release on Use to interact.
+
 - Dungeon arrivals clear nearby enemies and give the player up to 1.5 seconds of protection. Attacking or leaving the landing area ends it early. Portal spawns, summons, and sludge splits check for clearance around the player.
 - Attack confirms menu choices using the player’s key bindings. Rapid combat taps are filtered on the results screen, while a deliberate press can confirm quickly.
 - The HUD shows health, floor, and gold on the left, FPS at the top right, and the dungeon timer at the bottom right. The **Atomic clock** setting adds milliseconds to the timer. In Ultra-nightmare, the heart turns grey immediately and the HP numbers disappear.
